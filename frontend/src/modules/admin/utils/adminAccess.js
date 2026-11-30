@@ -79,7 +79,6 @@ const ROUTE_RULES = [
   [/^\/admin\/delivery-boys(\/|$)/, "delivery_partners"],
   [/^\/admin\/sos-alerts(\/|$)/, "sos_alerts"],
   [/^\/admin\/delivery-pincodes(\/|$)/, "delivery_pincodes"],
-  [/^\/admin\/employees(\/|$)/, "employees"],
   [/^\/admin\/support-tickets(\/|$)/, "support_tickets"],
   [/^\/admin\/moderation(\/|$)/, "reviews"],
   [/^\/admin\/notifications(\/|$)/, "notifications"],

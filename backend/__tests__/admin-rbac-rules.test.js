@@ -69,7 +69,6 @@ describe("admin role-based access: path rules", () => {
         ["POST", "/api/products"],
         ["PUT", "/api/settings"],
         ["PUT", "/api/admin/settings/platform"],
-        ["GET", "/api/employees"],
         ["GET", "/api/emi/admin/quotes"],
         ["GET", "/api/admin/coupons"],
       ]) {
@@ -204,9 +203,6 @@ describe("admin role-based access: path rules", () => {
       ["GET", "/api/admin/users", "customers"],
       ["GET", "/api/admin/users/1", "customers"],
       ["POST", "/api/admin/users/1/notify", "customers"],
-      ["GET", "/api/employees", "employees"],
-      ["POST", "/api/employees", "employees"],
-      ["GET", "/api/employees/leaderboard", "employees"],
       ["GET", "/api/admin/wallet-data", "wallet"],
       ["GET", "/api/admin/finance/summary", "wallet"],
       ["GET", "/api/admin/finance/export-statement", "wallet"],

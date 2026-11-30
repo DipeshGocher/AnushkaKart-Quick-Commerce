@@ -289,7 +289,6 @@ const STAFF_PASSWORD = "StaffPass@12345";
         ["get", "/api/orders/seller-orders"],
         ["put", "/api/orders/status/ORD1"],
         ["put", "/api/settings"],
-        ["get", "/api/employees"],
         ["get", "/api/admin/coupons"],
         ["get", "/api/emi/admin/quotes"],
         ["post", "/api/notifications/broadcast"],

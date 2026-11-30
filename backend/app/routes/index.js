@@ -23,7 +23,6 @@ import healthRoute from "./healthRoutes.js";
 import metricsRoute from "./metricsRoutes.js";
 
 import authOtpRoute from "../modules/otp/otp.routes.js";
-import employeeRoute from "./employeeRoutes.js";
 import translationRoute from "./translationRoutes.js";
 import legalPageRoute from "./legalPageRoutes.js";
 import attributeRoute from "./attributeRoutes.js";
@@ -76,7 +75,6 @@ const setupRoutes = (app) => {
     router.use("/admin/faqs", faqRoute);
     router.use("/public/faqs", faqRoute); // For public access without admin prefix
 
-    router.use("/employees", employeeRoute);
     router.use("/translate", translationRoute);
     router.use("/legal", legalPageRoute);
     router.use("/attributes", attributeRoute);
