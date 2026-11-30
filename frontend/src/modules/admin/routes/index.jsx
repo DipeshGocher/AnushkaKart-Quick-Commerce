@@ -24,7 +24,6 @@ import {
   Sparkles,
   User,
   AlertTriangle,
-  UserCheck,
   ScrollText,
   Image as ImageIcon,
   Palette,
@@ -106,8 +105,6 @@ const AdminProfile = React.lazy(() => import("../pages/AdminProfile"));
 
 const SOSAlerts = React.lazy(() => import("../pages/SOSAlerts"));
 
-const EmployeeManagement = React.lazy(() => import("../pages/EmployeeManagement"));
-const EmployeeDetail = React.lazy(() => import("../pages/EmployeeDetail"));
 const LegalPageEditor = React.lazy(() => import("../pages/LegalPageEditor"));
 const DeliveryPincodes = React.lazy(() => import("../pages/DeliveryPincodes"));
 const FinanceSettings = React.lazy(() => import("../pages/FinanceSettings"));
@@ -210,7 +207,6 @@ const navItems = [
     ],
   },
   { label: "Customers", path: "/admin/customers", icon: Users, color: "sky", module: "customers" },
-  { label: "Employees", path: "/admin/employees", icon: UserCheck, color: "green", module: "employees" },
   { label: "Wallet", path: "/admin/wallet", icon: Wallet, color: "violet", module: "wallet" },
   {
     label: "Money Requests",
@@ -352,8 +348,6 @@ export const adminRoutes = [
   // the Seller Ledger page was removed (the Wallet page shows the totals); old links still land somewhere useful
   { path: "seller-transactions", element: <Navigate to="/admin/wallet" replace /> },
   { path: "cash-collection", element: <CashCollection /> },
-  { path: "employees", element: <EmployeeManagement /> },
-  { path: "employees/:id", element: <EmployeeDetail /> },
   { path: "customers", element: <CustomerManagement /> },
   { path: "customers/:id", element: <CustomerDetail /> },
   { path: "faqs", element: <FAQManagement /> },

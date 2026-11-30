@@ -26,7 +26,6 @@ export const ADMIN_MODULES = [
   { key: "delivery_partners", label: "Delivery Drivers", group: "People" },
   { key: "sos_alerts", label: "SOS Alerts", group: "People" },
   { key: "delivery_pincodes", label: "Delivery Pincodes", group: "People" },
-  { key: "employees", label: "Employees (Referral)", group: "People" },
 
   { key: "support_tickets", label: "Help Tickets", group: "Customer Support" },
   { key: "reviews", label: "Review Content", group: "Customer Support" },
@@ -87,7 +86,6 @@ const RULES = [
   ["*", /^\/translate(\/|$)/, ANY],
   ["*", /^\/maps(\/|$)/, ANY],
   ["*", /^\/media(\/|$)/, ANY],
-  [READ, /^\/employees\/validate\//, ANY],
 
   // ── Notifications ──
   ["*", /^\/notifications\/(broadcast|history|stats|campaigns)(\/|$)/, "notifications"],
@@ -133,7 +131,6 @@ const RULES = [
   [READ, /^\/admin\/delivery-partners(\/|$)/, ["delivery_partners", "orders", "returns"]],
   ["*", /^\/admin\/delivery-partners(\/|$)/, "delivery_partners"],
   ["*", /^\/admin\/sos-alerts(\/|$)/, "sos_alerts"],
-  ["*", /^\/employees(\/|$)/, "employees"],
 
   // ── Money ──
   ["*", /^\/admin\/(wallet-data|seller-transactions)$/, "wallet"],

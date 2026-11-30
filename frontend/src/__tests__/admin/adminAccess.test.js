@@ -195,7 +195,6 @@ describe("menu and server stay in step", () => {
       delivery_partners: "/admin/delivery-boys/active",
       sos_alerts: "/admin/sos-alerts",
       delivery_pincodes: "/admin/delivery-pincodes",
-      employees: "/admin/employees",
       support_tickets: "/admin/support-tickets",
       reviews: "/admin/moderation",
       notifications: "/admin/notifications",
