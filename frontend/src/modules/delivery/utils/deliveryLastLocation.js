@@ -47,8 +47,9 @@ export function getCachedDeliveryPartnerLocation(
 /**
  * Try live GPS (strict), then browser cached position (looser), then localStorage.
  * @param {(result: { lat: number, lng: number, fromCache: boolean }) => void} onSuccess
- * @param {() => void} [onHardFail] - no live fix and no valid localStorage
- * @param {{ maxCacheAgeMs?: number, geoOptions?: PositionOptions }} [options]
+ * @param {(error?: GeolocationPositionError) => void} [onHardFail] - no live fix and no valid localStorage
+ *        (receives the last location error when there was one: code 1 = blocked, 2 = no signal, 3 = too slow)
+ * @param {{ maxCacheAgeMs?: number, geoOptions?: PositionOptions, looseTimeoutMs?: number }} [options]
  */
 export function getCurrentPositionWithCache(onSuccess, onHardFail, options = {}) {
   const maxCacheAgeMs =
@@ -61,7 +62,7 @@ export function getCurrentPositionWithCache(onSuccess, onHardFail, options = {})
   const looseOpts = {
     enableHighAccuracy: false,
     maximumAge: 120000,
-    timeout: 15000,
+    timeout: options.looseTimeoutMs ?? 15000,
   };
 
   const finishLive = (pos) => {
@@ -71,13 +72,13 @@ export function getCurrentPositionWithCache(onSuccess, onHardFail, options = {})
     onSuccess({ lat, lng, fromCache: false });
   };
 
-  const tryLocalStorage = () => {
+  const tryLocalStorage = (lastError) => {
     const c = getCachedDeliveryPartnerLocation(maxCacheAgeMs);
     if (c) {
       onSuccess({ lat: c.lat, lng: c.lng, fromCache: true });
       return;
     }
-    onHardFail?.();
+    onHardFail?.(lastError);
   };
 
   if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -90,7 +91,7 @@ export function getCurrentPositionWithCache(onSuccess, onHardFail, options = {})
     () => {
       navigator.geolocation.getCurrentPosition(
         finishLive,
-        tryLocalStorage,
+        (err) => tryLocalStorage(err),
         looseOpts,
       );
     },

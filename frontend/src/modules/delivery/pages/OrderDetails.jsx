@@ -20,6 +20,7 @@ import Card from "@/shared/components/ui/Card";
 import { toast } from "sonner";
 import { deliveryApi } from "../services/deliveryApi";
 import { Loader2 } from "lucide-react";
+import { locationProblem } from "../utils/locationProblem";
 import { describeStore, storeCoords, storeNavigationUrl } from "../utils/storeLocation";
 import DeliveryTrackingMap from "../components/DeliveryTrackingMap";
 import DeliverySlideButton from "../components/DeliverySlideButton";
@@ -176,6 +177,8 @@ const OrderDetails = () => {
   const [step, setStep] = useState(1); // Internal rider flow: 1 pickup, 2 at store, 3 delivery, 4 delivered
   const [itemsExpanded, setItemsExpanded] = useState(false);
   const [isSlideComplete, setIsSlideComplete] = useState(false);
+  // true from the tap until the step is saved: the big button shows what it is doing and cannot be tapped twice
+  const [actionLabel, setActionLabel] = useState("");
   const [dragX, setDragX] = useState(0);
   const [showOtpInput, setShowOtpInput] = useState(false);
   const [showDropOtpInput, setShowDropOtpInput] = useState(false);
@@ -422,6 +425,7 @@ const OrderDetails = () => {
   ]);
 
   const handleNextStep = async () => {
+    if (actionLabel) return; // already working on the previous tap
     const currentStep = steps[step - 1];
 
     try {
@@ -449,11 +453,16 @@ const OrderDetails = () => {
           return;
         }
       } else {
+        setActionLabel("Getting your location...");
         const location = await new Promise((resolve, reject) => {
-          getCurrentPositionWithCache(resolve, reject, {
+          getCurrentPositionWithCache(resolve, (geoError) => reject(locationProblem(geoError)), {
             maxCacheAgeMs: 20 * 60 * 1000,
+            // the first (GPS) try waits up to 12 s, the second up to 8 s: not the old silent 35 s
+            geoOptions: { enableHighAccuracy: true, maximumAge: 10000, timeout: 12000 },
+            looseTimeoutMs: 8000,
           });
         });
+        setActionLabel("Saving...");
 
         if (step === 1) {
           const res = await deliveryApi.markArrivedAtStore(order.orderId, {
@@ -486,8 +495,26 @@ const OrderDetails = () => {
       }
     } catch (error) {
       console.error("Failed to update status", error);
-      const message = error.response?.data?.message || "Failed to update status";
-      toast.error(message);
+      const message = error.locationMessage || error.response?.data?.message || "Failed to update status";
+      toast.error(message, { duration: error.locationMessage ? 9000 : 5000 });
+      setIsSlideComplete(false);
+
+      // The server says this step is not possible (for example the seller already packed it, or it was already
+      // saved): show the real state instead of leaving a button that cannot work.
+      if (error.response?.status === 409 && order?.orderId) {
+        try {
+          const fresh = await deliveryApi.getOrderDetails(order.orderId);
+          const ord = fresh?.data?.result;
+          if (ord) {
+            setOrder(ord);
+            setStep(getPersistedRiderStep(ord));
+          }
+        } catch {
+          // the next tap or the live updates will bring it up to date
+        }
+      }
+    } finally {
+      setActionLabel("");
     }
   };
 
@@ -1315,9 +1342,15 @@ const OrderDetails = () => {
                 setIsSlideComplete(true);
                 handleNextStep();
               }}
-              className={`w-full h-14 rounded-xl font-bold text-lg text-white shadow-md transition-all active:scale-95 ${steps[step - 1]?.color || "bg-primary"}`}
+              disabled={Boolean(actionLabel)}
+              className={`w-full h-14 rounded-xl font-bold text-lg text-white shadow-md transition-all active:scale-95 disabled:opacity-80 ${steps[step - 1]?.color || "bg-primary"}`}
             >
-              {isReturn
+              {actionLabel ? (
+                <span className="flex items-center justify-center gap-2">
+                  <Loader2 className="animate-spin" size={20} />
+                  {actionLabel}
+                </span>
+              ) : isReturn
                 ? step === 1 ? "ARRIVED AT CUSTOMER"
                   : step === 3 ? "ARRIVED AT SELLER"
                     : steps[step - 1]?.action
