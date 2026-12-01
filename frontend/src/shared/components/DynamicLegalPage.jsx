@@ -141,7 +141,7 @@ const DEFAULT_LEGAL_PAGES = {
 
   <div>
     <h3 class="text-base font-bold text-slate-900 mb-1">5. Your Privacy Rights & Account Management</h3>
-    <p>You have full control over your information. You can review, update, or request the deletion of your account and personal data at any time through the in-app Profile Settings or by reaching out to our Grievance Officer at <strong>support@anushkaconnect.com</strong>.</p>
+    <p>You have full control over your information. You can review, update, or request the deletion of your account and personal data at any time through the in-app Profile Settings or by reaching out to our Grievance Officer at <strong>{{SUPPORT_EMAIL}}</strong>.</p>
   </div>
 </div>
 `
@@ -214,7 +214,7 @@ const DEFAULT_LEGAL_PAGES = {
 
   <div>
     <h3 class="text-base font-bold text-slate-900 mb-1">5. Data Protection & Account Management</h3>
-    <p>All rider operational logs and payout histories are encrypted and stored securely. You may review your profile details or request account deactivation at any time through Rider Support at <strong>delivery-support@anushkaconnect.com</strong>.</p>
+    <p>All rider operational logs and payout histories are encrypted and stored securely. You may review your profile details or request account deactivation at any time through Rider Support at <strong>{{SUPPORT_EMAIL}}</strong>.</p>
   </div>
 </div>
 `
@@ -290,7 +290,9 @@ const DynamicLegalPage = ({ type: propType, audience: propAudience, onBack }) =>
                      DEFAULT_LEGAL_PAGES.terms.customer;
 
     const title = page?.title || defaults.title;
-    const content = page?.content || defaults.content;
+    // The owner's own support e-mail (Settings). The built-in texts hold {{SUPPORT_EMAIL}} instead of a fixed address.
+    const supportEmail = settings?.supportEmail || '';
+    const content = String(page?.content || defaults.content).split('{{SUPPORT_EMAIL}}').join(supportEmail || 'our support team');
     const badgeLabel = defaults.badge || (resolvedType === 'privacy' ? 'DATA PRIVACY POLICY' : 'TERMS & CONDITIONS');
     const subtitle = defaults.subtitle || `Applicable to ${appName}.`;
     const lastUpdated = page?.updatedAt
@@ -379,18 +381,20 @@ const DynamicLegalPage = ({ type: propType, audience: propAudience, onBack }) =>
                     )}
 
                     {/* Official Contact Info */}
+                    {supportEmail && (
                     <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-500">
                         <div>
                             <p className="font-bold text-slate-700">Official Grievance Desk</p>
                             <p className="text-[11px] text-slate-400">For inquiries or compliance requests</p>
                         </div>
                         <a
-                            href={`mailto:${resolvedAudience === 'seller' ? 'seller-support@anushkaconnect.com' : resolvedAudience === 'delivery' ? 'delivery-support@anushkaconnect.com' : 'support@anushkaconnect.com'}`}
+                            href={`mailto:${supportEmail}`}
                             className="font-bold text-primary hover:underline"
                         >
-                            {resolvedAudience === 'seller' ? 'seller-support@anushkaconnect.com' : resolvedAudience === 'delivery' ? 'delivery-support@anushkaconnect.com' : 'support@anushkaconnect.com'}
+                            {supportEmail}
                         </a>
                     </div>
+                    )}
                 </article>
             </main>
         </div>

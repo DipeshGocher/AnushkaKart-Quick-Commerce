@@ -372,7 +372,7 @@ const OrdersListPage = ({ group: groupParam }) => {
                     utrSubmittedAt: o.utrSubmittedAt ? new Date(o.utrSubmittedAt).toLocaleString('en-IN') : null,
                     paymentRejectedReason: o.paymentRejectedReason,
                     date: new Date(o.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }),
-                    payment: o.paymentMode === 'UPI_QR' ? 'UPI QR' : o.payment?.method === 'cod' ? 'COD' : 'Digital',
+                    payment: o.paymentMode === 'UPI_QR' ? 'UPI QR' : (o.paymentMode === 'COD' || o.payment?.method === 'cod') ? 'COD' : 'Online',
                     fulfillmentType: o.fulfillmentType || 'LOCAL',
                     shiprocket: o.shiprocket || null,
                     escalated: Boolean(o.deliverySearchMeta?.escalated),
@@ -477,17 +477,25 @@ const OrdersListPage = ({ group: groupParam }) => {
         [orders]
     );
 
+    // Every number here is counted from the real orders. (They used to include made-up figures such as
+    // "18m prep time" and "98.2% delivery rate".)
     const stats = useMemo(() => {
-        const totalEarnings = summary.totalAmount;
-        const activeOrders = summary.activeOrders;
-
+        const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+        if (group === 'completed') {
+            return [
+                { label: 'Delivered Order Value', value: inr(summary.totalAmount), icon: IndianRupee, color: 'emerald' },
+                { label: 'Delivered', value: summary.delivered, icon: CheckCircle2, color: 'blue' },
+                { label: 'Cancelled', value: summary.cancelled, icon: Package, color: 'amber' },
+                { label: 'Returns', value: summary.returned, icon: RotateCcw, color: 'fuchsia' },
+            ];
+        }
         return [
-            { label: 'Total Earnings', value: `₹${totalEarnings.toLocaleString('en-IN')}`, trend: '+12.5%', icon: IndianRupee, color: 'emerald' },
-            { label: 'Active Orders', value: activeOrders, trend: '+5', icon: ShoppingBag, color: 'blue' },
-            { label: 'Average Prep Time', value: '18m', trend: '-2m', icon: Clock, color: 'amber' },
-            { label: 'Delivery Rate', value: '98.2%', trend: '+0.4%', icon: CheckCircle2, color: 'fuchsia' },
+            { label: 'Active Orders', value: summary.activeOrders, icon: ShoppingBag, color: 'blue' },
+            { label: 'New (waiting for seller)', value: summary.pending, icon: Clock, color: 'amber' },
+            { label: 'Being prepared', value: (summary.confirmed || 0) + (summary.packed || 0), icon: Package, color: 'fuchsia' },
+            { label: 'On the way', value: summary.outForDelivery, icon: Truck, color: 'emerald' },
         ];
-    }, [summary]);
+    }, [summary, group]);
 
     const filteredOrders = useMemo(() => {
         return safeOrders.filter(order => {

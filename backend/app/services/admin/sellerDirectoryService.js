@@ -345,6 +345,26 @@ export async function getActiveSellersData({
                   ],
                 },
               },
+              // What the seller really earns and what the admin keeps from the delivered orders.
+              // (totalRevenue above is what the customers paid, delivery fee included.)
+              sellerEarning: {
+                $sum: {
+                  $cond: [
+                    { $eq: ["$status", "delivered"] },
+                    { $ifNull: ["$paymentBreakdown.sellerPayoutTotal", 0] },
+                    0,
+                  ],
+                },
+              },
+              adminCommission: {
+                $sum: {
+                  $cond: [
+                    { $eq: ["$status", "delivered"] },
+                    { $ifNull: ["$paymentBreakdown.adminProductCommissionTotal", 0] },
+                    0,
+                  ],
+                },
+              },
               lastOrderAt: { $max: "$createdAt" },
             },
           },
@@ -382,6 +402,26 @@ export async function getActiveSellersData({
                   ],
                 },
               },
+              // What the seller really earns and what the admin keeps from the delivered orders.
+              // (totalRevenue above is what the customers paid, delivery fee included.)
+              sellerEarning: {
+                $sum: {
+                  $cond: [
+                    { $eq: ["$status", "delivered"] },
+                    { $ifNull: ["$paymentBreakdown.sellerPayoutTotal", 0] },
+                    0,
+                  ],
+                },
+              },
+              adminCommission: {
+                $sum: {
+                  $cond: [
+                    { $eq: ["$status", "delivered"] },
+                    { $ifNull: ["$paymentBreakdown.adminProductCommissionTotal", 0] },
+                    0,
+                  ],
+                },
+              },
             },
           },
         ])
@@ -398,6 +438,8 @@ export async function getActiveSellersData({
     const deliveredOrders = Number(orderStats.deliveredOrders || 0);
     const pendingOrders = Number(orderStats.pendingOrders || 0);
     const totalRevenue = Number(orderStats.totalRevenue || 0);
+    const sellerEarning = Number(orderStats.sellerEarning || 0);
+    const adminCommission = Number(orderStats.adminCommission || 0);
     const activeProductCount = Number(productStats.activeProductCount || 0);
     const productCount = Number(productStats.productCount || 0);
     const fulfillmentRate = totalOrders
@@ -432,14 +474,23 @@ export async function getActiveSellersData({
       totalOrders,
       deliveredOrders,
       pendingOrders,
-      totalRevenue,
-      avgOrderValue: totalOrders ? totalRevenue / totalOrders : 0,
+      totalRevenue, // what customers paid for the delivered orders (gross)
+      sellerEarning,
+      adminCommission,
+      // revenue only counts delivered orders, so the average is over delivered orders too
+      avgOrderValue: deliveredOrders ? totalRevenue / deliveredOrders : 0,
+      avgSellerEarning: deliveredOrders ? sellerEarning / deliveredOrders : 0,
       fulfillmentRate,
       productCount,
       activeProductCount,
       serviceRadius: Number(seller.serviceRadius || 5),
       location: getSellerDisplayLocation(seller),
       city: seller.address || "Location not set",
+      // the store has a real map pin (the unset default is [0, 0]); riders navigate to it
+      locationPinned:
+        Array.isArray(seller.location?.coordinates) &&
+        seller.location.coordinates.length >= 2 &&
+        (Math.abs(Number(seller.location.coordinates[0])) > 1e-5 || Math.abs(Number(seller.location.coordinates[1])) > 1e-5),
       latitude: Array.isArray(seller.location?.coordinates)
         ? seller.location.coordinates[1] ?? null
         : null,
@@ -457,6 +508,8 @@ export async function getActiveSellersData({
   const pagedItems = filteredSortedSellers.slice(skip, skip + limit);
 
   const totalRevenue = overallOrderStats[0]?.totalRevenue || 0;
+  const totalSellerEarning = overallOrderStats[0]?.sellerEarning || 0;
+  const totalAdminCommission = overallOrderStats[0]?.adminCommission || 0;
   const totalOrders = overallOrderStats[0]?.totalOrders || 0;
   const newThisMonth = allActiveSellers.filter((seller) => {
     const createdAt = seller.createdAt ? new Date(seller.createdAt) : null;
@@ -493,6 +546,8 @@ export async function getActiveSellersData({
       totalActiveSellers: totalActiveCount,
       totalOrders,
       totalRevenue,
+      totalSellerEarning,
+      totalAdminCommission,
       newThisMonth,
       highVolume,
       averageRevenuePerSeller: totalActiveCount ? totalRevenue / totalActiveCount : 0,

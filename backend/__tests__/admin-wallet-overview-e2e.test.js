@@ -51,7 +51,7 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
 
   test("empty platform: all four numbers are 0", async () => {
     const r = await callSummary();
-    expect(r.overview).toEqual({ platformHolds: 0, owedToPartners: 0, owedToSellers: 0, owedToRiders: 0, riderCash: 0, courierCash: 0, ourEarning: 0, ourEarningCashPending: 0 });
+    expect(r.overview).toEqual({ platformHolds: 0, owedToPartners: 0, owedToSellers: 0, sellerOnHold: 0, owedToRiders: 0, riderCash: 0, courierCash: 0, ourEarning: 0, ourEarningCashPending: 0 });
   });
 
   test("each number counts exactly what it should", async () => {

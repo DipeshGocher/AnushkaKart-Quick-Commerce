@@ -124,13 +124,13 @@ const Dashboard = () => {
 
   const stats = [
     {
-      label: "Total Revenue",
+      label: "Total Earnings",
       value: statsData?.overview?.totalSales || "₹0",
       change: null,
       icon: DollarSign,
       iconBg: "bg-brand-50",
       iconColor: "text-brand-600",
-      description: "All-time delivered payout",
+      description: "Your share after commission (delivered)",
       path: "/seller/earnings",
     },
     {
@@ -144,7 +144,7 @@ const Dashboard = () => {
       path: "/seller/orders",
     },
     {
-      label: "Avg Order Value",
+      label: "Avg Earning per Order",
       value: statsData?.overview?.avgOrderValue || "₹0",
       change: null,
       icon: Package,

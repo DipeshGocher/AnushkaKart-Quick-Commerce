@@ -1,28 +1,84 @@
-// Premium Billing & Financial Configuration System
-import React, { useState, useEffect } from 'react';
+// Fees & Charges: what the customer pays for delivery, what the rider earns, and what is left for the admin
+import React, { useState, useEffect, useMemo } from 'react';
 import Card from '@shared/components/ui/Card';
 import {
     RotateCcw,
     Save,
     Info,
     Truck,
-    Settings,
-    Zap,
-    MapPin,
-    History,
-    Bike
+    Bike,
+    AlertTriangle,
+    CheckCircle2,
+    Wallet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@shared/components/ui/Toast';
 import { adminApi } from '../services/adminApi';
+import {
+    describeCustomerCharge,
+    describeRiderPay,
+    marginVerdict,
+} from '../utils/deliveryMargin';
+
+/** One box to fill in: what it is called, whether it must be filled, and an easy sentence about it. */
+const Field = ({ label, help, value, onChange, step, unit }) => (
+    <div className="space-y-2">
+        <div className="flex items-center gap-2">
+            <label className="text-xs font-black text-slate-700">{label}</label>
+            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">Required</span>
+        </div>
+        <div className="relative">
+            {unit === '₹' && <span className="absolute left-5 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">₹</span>}
+            <input
+                type="number"
+                min="0"
+                step={step}
+                value={value}
+                onChange={onChange}
+                className={cn(
+                    "w-full py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none focus:ring-2 focus:ring-brand-200",
+                    unit === '₹' ? 'pl-10 pr-5' : 'px-5'
+                )}
+            />
+            {unit === 'km' && <span className="absolute right-5 top-1/2 -translate-y-1/2 text-xs font-black text-slate-400">km</span>}
+        </div>
+        <p className="text-[11px] font-medium text-slate-500 leading-relaxed">{help}</p>
+    </div>
+);
+
+const ModeSwitch = ({ value, onChange, fixedLabel, distanceLabel }) => (
+    <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
+        {[
+            ['fixed', fixedLabel],
+            ['distance', distanceLabel],
+        ].map(([key, label]) => (
+            <button
+                key={key}
+                type="button"
+                onClick={() => onChange(key)}
+                className={cn(
+                    "px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all",
+                    value === key ? "bg-slate-900 text-white shadow-md" : "text-slate-500 hover:text-slate-900"
+                )}
+            >{label}</button>
+        ))}
+    </div>
+);
+
+const Example = ({ children, tone = 'text-brand-600' }) => (
+    <div className="mt-8 p-4 rounded-2xl bg-slate-50 ring-1 ring-slate-100 flex items-start gap-3">
+        <div className={cn("p-2 bg-white rounded-xl shadow-xs shrink-0", tone)}>
+            <Info className="h-4 w-4" />
+        </div>
+        <p className="text-xs font-bold text-slate-800 leading-relaxed pt-1">{children}</p>
+    </div>
+);
 
 const BillingCharges = () => {
     const { showToast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
 
     const [config, setConfig] = useState({
-        platformFee: 0,
-        freeDeliveryThreshold: 0,
         handlingFeeStrategy: "highest_category_fee",
         // Customer
         customerPricingType: 'distance',
@@ -41,10 +97,7 @@ const BillingCharges = () => {
     useEffect(() => {
         const fetchSettings = async () => {
             try {
-                const [platformRes, deliveryRes] = await Promise.all([
-                    adminApi.getPlatformSettings(),
-                    adminApi.getDeliveryFinanceSettings(),
-                ]);
+                const deliveryRes = await adminApi.getDeliveryFinanceSettings();
 
                 if (deliveryRes.data?.success && deliveryRes.data.result) {
                     const s = deliveryRes.data.result;
@@ -72,6 +125,8 @@ const BillingCharges = () => {
         fetchSettings();
     }, []);
 
+    const verdict = useMemo(() => marginVerdict(config), [config]);
+
     const handleSave = async () => {
         try {
             setIsSaving(true);
@@ -89,7 +144,12 @@ const BillingCharges = () => {
                 riderExtraPerKm: config.riderExtraPerKm,
             });
 
-            showToast('Delivery finance settings updated', 'success');
+            showToast(
+                verdict.level === 'loss'
+                    ? 'Saved. Please note: on some distances you lose money on delivery (see "What you keep").'
+                    : 'Delivery fees saved',
+                verdict.level === 'loss' ? 'warning' : 'success'
+            );
         } catch (error) {
             console.error('Failed to update fees settings', error);
             showToast('Failed to update fees settings', 'error');
@@ -101,6 +161,7 @@ const BillingCharges = () => {
     const handleInputChange = (field, value) => {
         setConfig(prev => ({ ...prev, [field]: parseFloat(value) || 0 }));
     };
+    const field = (name) => (e) => handleInputChange(name, e.target.value);
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-12">
@@ -113,13 +174,11 @@ const BillingCharges = () => {
                             <RotateCcw className="h-5 w-5 text-red-600" />
                         </div>
                     </h1>
-                    <p className="admin-description mt-1">Set up delivery fees, platform charges, and free delivery limits.</p>
+                    <p className="admin-description mt-1">
+                        Choose what the customer pays for delivery and what the rider earns for it. Free delivery is given with a Coupon.
+                    </p>
                 </div>
                 <div className="flex items-center gap-3">
-                    <button className="flex items-center gap-2 px-5 py-3 bg-white ring-1 ring-slate-200 text-slate-700 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-all shadow-sm">
-                        <History className="h-4 w-4 text-slate-400" />
-                        AUDIT LOGS
-                    </button>
                     <button
                         onClick={handleSave}
                         disabled={isSaving}
@@ -140,210 +199,186 @@ const BillingCharges = () => {
 
             <div className="max-w-4xl mx-auto text-left">
                 <div className="space-y-8">
-                    
+
+                    {/* How it works */}
+                    <div className="p-5 rounded-3xl bg-brand-50/60 ring-1 ring-brand-100 text-xs font-semibold text-slate-700 leading-relaxed">
+                        <p className="font-black text-slate-900 mb-1">How delivery money works</p>
+                        <p>1. The <b>customer</b> pays a delivery charge at checkout. 2. The <b>rider</b> is paid for the same delivery. 3. What is <b>left over is yours</b>. Fill in the two cards below, then check the third card to see how much you keep.</p>
+                    </div>
+
                     {/* Customer Delivery Fee Settings */}
                     <Card className="border-none shadow-xl ring-1 ring-slate-100 bg-white rounded-[32px] overflow-hidden">
                         <div className="p-6 border-b border-slate-50 bg-slate-50/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                            <div className="flex items-center gap-3 flex-wrap">
-                                <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-3">
+                            <div>
+                                <h3 className="text-sm font-black text-slate-900 flex items-center gap-3">
                                     <Truck className="h-4 w-4 text-brand-500" />
-                                    Customer Delivery Charge
+                                    1. What the customer pays for delivery
                                 </h3>
-                                {config.customerPricingType === 'distance' ? (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                        Active: Distance Based
-                                    </span>
-                                ) : (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 ring-1 ring-blue-200">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
-                                        Active: Fixed Price
-                                    </span>
-                                )}
+                                <p className="text-[11px] font-medium text-slate-500 mt-1">Shown to the customer at checkout, for orders delivered by your own riders.</p>
                             </div>
-                            <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
-                                <button
-                                    onClick={() => setConfig(prev => ({...prev, customerPricingType: 'fixed'}))}
-                                    className={cn(
-                                        "px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all",
-                                        config.customerPricingType === 'fixed'
-                                            ? "bg-slate-900 text-white shadow-md"
-                                            : "text-slate-500 hover:text-slate-900"
-                                    )}
-                                >Fixed Price</button>
-                                <button
-                                    onClick={() => setConfig(prev => ({...prev, customerPricingType: 'distance'}))}
-                                    className={cn(
-                                        "px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all",
-                                        config.customerPricingType === 'distance'
-                                            ? "bg-slate-900 text-white shadow-md"
-                                            : "text-slate-500 hover:text-slate-900"
-                                    )}
-                                >Distance Based</button>
-                            </div>
+                            <ModeSwitch
+                                value={config.customerPricingType}
+                                onChange={(v) => setConfig(prev => ({ ...prev, customerPricingType: v }))}
+                                fixedLabel="Same for every order"
+                                distanceLabel="By distance"
+                            />
                         </div>
                         <div className="p-8">
                             {config.customerPricingType === 'distance' ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                    <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Base Distance (km)</label>
-                                        <input
-                                            type="number" step="0.1"
-                                            value={config.customerBaseDistance}
-                                            onChange={(e) => handleInputChange('customerBaseDistance', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Base Charge (₹)</label>
-                                        <input
-                                            type="number"
-                                            value={config.customerBaseCharge}
-                                            onChange={(e) => handleInputChange('customerBaseCharge', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Extra Per Km (₹)</label>
-                                        <input
-                                            type="number"
-                                            value={config.customerExtraPerKm}
-                                            onChange={(e) => handleInputChange('customerExtraPerKm', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
+                                    <Field
+                                        label="Starting distance"
+                                        unit="km"
+                                        step="0.1"
+                                        value={config.customerBaseDistance}
+                                        onChange={field('customerBaseDistance')}
+                                        help="Up to this distance the customer pays only the starting charge. For example 4."
+                                    />
+                                    <Field
+                                        label="Starting charge"
+                                        unit="₹"
+                                        value={config.customerBaseCharge}
+                                        onChange={field('customerBaseCharge')}
+                                        help="What the customer pays for a delivery within the starting distance. For example 30."
+                                    />
+                                    <Field
+                                        label="Extra charge for every km after that"
+                                        unit="₹"
+                                        value={config.customerExtraPerKm}
+                                        onChange={field('customerExtraPerKm')}
+                                        help="Added for each extra km. A part of a km counts as a full km. For example 6."
+                                    />
                                 </div>
                             ) : (
-                                <div className="space-y-6">
-                                    <div className="space-y-3 max-w-md">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Fixed Charge (₹)</label>
-                                        <input
-                                            type="number"
-                                            value={config.customerFixedCharge}
-                                            onChange={(e) => handleInputChange('customerFixedCharge', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
+                                <div className="max-w-md">
+                                    <Field
+                                        label="Delivery charge"
+                                        unit="₹"
+                                        value={config.customerFixedCharge}
+                                        onChange={field('customerFixedCharge')}
+                                        help="The customer pays this amount on every order, whether the delivery is near or far."
+                                    />
                                 </div>
                             )}
-
-                            {/* One-Line Live Formula Banner */}
-                            <div className="mt-8 p-4 rounded-2xl bg-slate-50 ring-1 ring-slate-100 flex items-start sm:items-center gap-3">
-                                <div className="p-2 bg-white rounded-xl shadow-xs shrink-0 text-brand-600">
-                                    <Info className="h-4 w-4" />
-                                </div>
-                                <div className="text-xs">
-                                    <span className="font-bold text-slate-400 uppercase text-[10px] tracking-wider block">Live Checkout Calculation:</span>
-                                    <p className="font-bold text-slate-800 mt-0.5">
-                                        {config.customerPricingType === 'distance'
-                                            ? `Customer charge: ${config.customerBaseDistance} km tak ₹${config.customerBaseCharge}, fir ₹${config.customerExtraPerKm}/km extra lagega.`
-                                            : `Customer charge: Flat ₹${config.customerFixedCharge} har order par lagega (chahe distance kitna bhi ho).`}
-                                    </p>
-                                </div>
-                            </div>
+                            <Example>{describeCustomerCharge(config)}</Example>
                         </div>
                     </Card>
 
                     {/* Delivery Boy Earning Settings */}
                     <Card className="border-none shadow-xl ring-1 ring-slate-100 bg-white rounded-[32px] overflow-hidden">
                         <div className="p-6 border-b border-slate-50 bg-slate-50/30 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                            <div className="flex items-center gap-3 flex-wrap">
-                                <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-3">
+                            <div>
+                                <h3 className="text-sm font-black text-slate-900 flex items-center gap-3">
                                     <Bike className="h-4 w-4 text-emerald-500" />
-                                    Delivery Boy Earning
+                                    2. What the rider earns for a delivery
                                 </h3>
-                                {config.riderEarningType === 'distance' ? (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                        Active: Distance Based
-                                    </span>
-                                ) : (
-                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-50 text-blue-700 ring-1 ring-blue-200">
-                                        <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
-                                        Active: Fixed Payout
-                                    </span>
-                                )}
+                                <p className="text-[11px] font-medium text-slate-500 mt-1">Paid to the rider for each delivery. It comes out of the delivery charge the customer paid.</p>
                             </div>
-                            <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
-                                <button
-                                    onClick={() => setConfig(prev => ({...prev, riderEarningType: 'fixed'}))}
-                                    className={cn(
-                                        "px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all",
-                                        config.riderEarningType === 'fixed'
-                                            ? "bg-slate-900 text-white shadow-md"
-                                            : "text-slate-500 hover:text-slate-900"
-                                    )}
-                                >Fixed Payout</button>
-                                <button
-                                    onClick={() => setConfig(prev => ({...prev, riderEarningType: 'distance'}))}
-                                    className={cn(
-                                        "px-4 py-2 text-[10px] font-black uppercase tracking-widest rounded-lg transition-all",
-                                        config.riderEarningType === 'distance'
-                                            ? "bg-slate-900 text-white shadow-md"
-                                            : "text-slate-500 hover:text-slate-900"
-                                    )}
-                                >Distance Based</button>
-                            </div>
+                            <ModeSwitch
+                                value={config.riderEarningType}
+                                onChange={(v) => setConfig(prev => ({ ...prev, riderEarningType: v }))}
+                                fixedLabel="Same for every delivery"
+                                distanceLabel="By distance"
+                            />
                         </div>
                         <div className="p-8">
                             {config.riderEarningType === 'distance' ? (
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                    <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Base Distance (km)</label>
-                                        <input
-                                            type="number" step="0.1"
-                                            value={config.riderBaseDistance}
-                                            onChange={(e) => handleInputChange('riderBaseDistance', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Base Earning (₹)</label>
-                                        <input
-                                            type="number"
-                                            value={config.riderBaseEarning}
-                                            onChange={(e) => handleInputChange('riderBaseEarning', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Extra Per Km (₹)</label>
-                                        <input
-                                            type="number"
-                                            value={config.riderExtraPerKm}
-                                            onChange={(e) => handleInputChange('riderExtraPerKm', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
+                                    <Field
+                                        label="Starting distance"
+                                        unit="km"
+                                        step="0.1"
+                                        value={config.riderBaseDistance}
+                                        onChange={field('riderBaseDistance')}
+                                        help="Up to this distance the rider earns only the starting pay. For example 4."
+                                    />
+                                    <Field
+                                        label="Starting pay"
+                                        unit="₹"
+                                        value={config.riderBaseEarning}
+                                        onChange={field('riderBaseEarning')}
+                                        help="What the rider earns for a delivery within the starting distance. Keep it LOWER than the customer's starting charge, or you lose money."
+                                    />
+                                    <Field
+                                        label="Extra pay for every km after that"
+                                        unit="₹"
+                                        value={config.riderExtraPerKm}
+                                        onChange={field('riderExtraPerKm')}
+                                        help="Added for each extra km. A part of a km counts as a full km. Keep it lower than the customer's extra charge."
+                                    />
                                 </div>
                             ) : (
-                                <div className="space-y-6">
-                                    <div className="space-y-3 max-w-md">
-                                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Fixed Earning (₹)</label>
-                                        <input
-                                            type="number"
-                                            value={config.riderFixedEarning}
-                                            onChange={(e) => handleInputChange('riderFixedEarning', e.target.value)}
-                                            className="w-full px-5 py-4 bg-slate-50 border-none rounded-2xl text-sm font-black text-slate-900 outline-none"
-                                        />
-                                    </div>
+                                <div className="max-w-md">
+                                    <Field
+                                        label="Rider pay"
+                                        unit="₹"
+                                        value={config.riderFixedEarning}
+                                        onChange={field('riderFixedEarning')}
+                                        help="The rider earns this amount for every delivery, near or far."
+                                    />
                                 </div>
                             )}
+                            <Example tone="text-emerald-600">{describeRiderPay(config)}</Example>
+                        </div>
+                    </Card>
 
-                            {/* One-Line Live Formula Banner */}
-                            <div className="mt-8 p-4 rounded-2xl bg-slate-50 ring-1 ring-slate-100 flex items-start sm:items-center gap-3">
-                                <div className="p-2 bg-white rounded-xl shadow-xs shrink-0 text-emerald-600">
-                                    <Info className="h-4 w-4" />
-                                </div>
-                                <div className="text-xs">
-                                    <span className="font-bold text-slate-400 uppercase text-[10px] tracking-wider block">Live Rider Payout Calculation:</span>
-                                    <p className="font-bold text-slate-800 mt-0.5">
-                                        {config.riderEarningType === 'distance'
-                                            ? `Rider earning: ${config.riderBaseDistance} km tak base ₹${config.riderBaseEarning}, fir ₹${config.riderExtraPerKm}/km extra milega.`
-                                            : `Rider earning: Flat ₹${config.riderFixedEarning} per delivery milega (chahe distance kitna bhi ho).`}
-                                    </p>
-                                </div>
+                    {/* What the admin keeps */}
+                    <Card className="border-none shadow-xl ring-1 ring-slate-100 bg-white rounded-[32px] overflow-hidden" data-testid="delivery-margin">
+                        <div className="p-6 border-b border-slate-50 bg-slate-50/30">
+                            <h3 className="text-sm font-black text-slate-900 flex items-center gap-3">
+                                <Wallet className="h-4 w-4 text-indigo-500" />
+                                3. What you keep from delivery
+                            </h3>
+                            <p className="text-[11px] font-medium text-slate-500 mt-1">Customer's charge minus the rider's pay, worked out from the two cards above. Nothing to fill in here.</p>
+                        </div>
+                        <div className="p-8 space-y-6">
+                            <div
+                                data-testid="delivery-margin-verdict"
+                                className={cn(
+                                    "p-4 rounded-2xl flex items-start gap-3 text-xs font-bold leading-relaxed",
+                                    verdict.level === 'loss' && "bg-rose-50 text-rose-800 ring-1 ring-rose-200",
+                                    verdict.level === 'none' && "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+                                    verdict.level === 'ok' && "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+                                )}
+                            >
+                                {verdict.level === 'ok'
+                                    ? <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                                    : <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />}
+                                <p>{verdict.message}</p>
                             </div>
+
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left">
+                                    <thead>
+                                        <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
+                                            <th className="py-3 pr-4">Delivery distance</th>
+                                            <th className="py-3 pr-4">Customer pays</th>
+                                            <th className="py-3 pr-4">Rider earns</th>
+                                            <th className="py-3 text-right">You keep</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-50">
+                                        {verdict.rows.map((row) => (
+                                            <tr key={row.km} data-testid="delivery-margin-row">
+                                                <td className="py-3 pr-4 text-xs font-bold text-slate-700">{row.km} km</td>
+                                                <td className="py-3 pr-4 text-xs font-bold text-slate-700">₹{row.customer}</td>
+                                                <td className="py-3 pr-4 text-xs font-bold text-slate-700">₹{row.rider}</td>
+                                                <td className={cn(
+                                                    "py-3 text-right text-sm font-black",
+                                                    row.keep < 0 && "text-rose-600",
+                                                    row.keep === 0 && "text-amber-600",
+                                                    row.keep > 0 && "text-emerald-600"
+                                                )}>
+                                                    {row.keep < 0 ? `-₹${Math.abs(row.keep)}` : `₹${row.keep}`}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p className="text-[11px] font-medium text-slate-500 leading-relaxed">
+                                Your commission on the products and the handling fee (set per category) are extra income and are not counted here.
+                            </p>
                         </div>
                     </Card>
 

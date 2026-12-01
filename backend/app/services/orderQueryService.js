@@ -224,6 +224,18 @@ export async function fetchSellerOrdersPage({
               ],
             },
           },
+          // What the SELLER really earns from delivered orders (product amount minus the admin commission).
+          // `totalAmount` above is what the customers paid (delivery / handling fees included), which is the
+          // platform's number, not the seller's.
+          sellerEarning: {
+            $sum: {
+              $cond: [
+                { $eq: ["$status", "delivered"] },
+                { $ifNull: ["$paymentBreakdown.sellerPayoutTotal", 0] },
+                0,
+              ],
+            },
+          },
           totalOrderValue: {
             $sum: {
               $cond: [
@@ -312,6 +324,7 @@ export async function fetchSellerOrdersPage({
   const summary = {
     totalOrders: Number(rawSummary.totalOrders || 0),
     totalAmount: Number(rawSummary.totalAmount || 0),
+    sellerEarning: Number(rawSummary.sellerEarning || 0),
     totalOrderValue: Number(rawSummary.totalOrderValue || 0),
     pending: Number(rawSummary.pending || 0),
     confirmed: Number(rawSummary.confirmed || 0),
@@ -419,7 +432,7 @@ export async function fetchAvailableOrdersForDelivery({
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate("customer", "name phone")
-      .populate("seller", "shopName address name location")
+      .populate("seller", "shopName address locality city state pincode name location")
       .lean();
 
     assignedReturnPickups = assignedReturnPickupsRaw.map((rp) => ({
@@ -458,7 +471,7 @@ export async function fetchAvailableOrdersForDelivery({
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate("customer", "name phone")
-      .populate("seller", "shopName address name location serviceRadius")
+      .populate("seller", "shopName address locality city state pincode name location serviceRadius")
       .lean();
 
     v2Orders = filterV2OrdersByRadius(
@@ -483,7 +496,7 @@ export async function fetchAvailableOrdersForDelivery({
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate("customer", "name phone")
-      .populate("seller", "shopName address name location")
+      .populate("seller", "shopName address locality city state pincode name location")
       .lean();
   }
 
@@ -531,7 +544,7 @@ export async function fetchAvailableOrdersForDelivery({
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate("customer", "name phone")
-      .populate("seller", "shopName address name location")
+      .populate("seller", "shopName address locality city state pincode name location")
       .lean();
 
     returnPickups = returnPickupsRaw.map((rp) => ({
@@ -615,7 +628,7 @@ export async function getOrderWithAccess(orderId, userId, role) {
     .populate("items.product", "name mainImage price salePrice weight length breadth height conditionType catalogType refurbishedDetails isReturnable returnWindowDays returnPolicyNote")
     .populate("deliveryBoy", "name phone")
     .populate("returnDeliveryBoy", "name phone")
-    .populate("seller", "shopName name address phone location")
+    .populate("seller", "shopName name address locality city state pincode phone location")
     .lean();
   if (order && (role === "admin" || role === "seller")) attachParcelIssues([order]);
 

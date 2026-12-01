@@ -99,11 +99,13 @@ router.post(
   allowRoles("delivery", "admin"),
   markCodCollectedAfterDelivery,
 );
+// Marking an order delivered pays everybody out. Only the assigned rider (who has the customer's OTP)
+// or an admin may do it. A seller must NOT: they are paid from delivery, so they cannot be the one to say
+// it was delivered (they would only be able to pay themselves).
 router.post(
   "/:id/delivered",
   verifyToken,
-  allowRoles("delivery", "admin", "seller"),
-  requireApprovedSeller,
+  allowRoles("delivery", "admin"),
   markOrderDeliveredAndSettle,
 );
 router.post(

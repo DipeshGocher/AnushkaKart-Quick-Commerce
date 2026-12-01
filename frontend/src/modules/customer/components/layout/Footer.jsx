@@ -12,12 +12,9 @@ const DEFAULT_QUICK_LINKS = [
     { label: 'Contact & Help', url: '/support' },
 ];
 
+// Only the page that always exists. The owner adds links to their real categories in Layout & Branding.
 const DEFAULT_CATEGORIES_LINKS = [
     { label: 'All Categories', url: '/categories' },
-    { label: 'Groceries & Daily Essentials', url: '/category/Grocery' },
-    { label: 'Fashion & Apparel', url: '/category/Fashion' },
-    { label: 'Electronics & Gadgets', url: '/category/Electronics' },
-    { label: 'Home & Kitchen Appliances', url: '/category/Home%20Appliances' },
 ];
 
 const Footer = () => {
@@ -64,9 +61,11 @@ const Footer = () => {
                                 <img src={logoUrl || Logo || "/logo.png"} alt={`${settings?.appName || 'Anushka Connect'} Logo`} loading="lazy" className="h-12 md:h-16 w-auto object-contain cursor-pointer" />
                             </Link>
                         </div>
+                        {settings?.footerDescription && (
                         <p className="text-sm leading-relaxed md:text-base md:leading-loose text-white/90 md:max-w-xs transition-opacity hover:opacity-100 font-medium">
-                            {settings?.footerDescription || 'Your daily dose of fresh, organic, and healthy products delivered straight to your door. Freshness guaranteed.'}
+                            {settings.footerDescription}
                         </p>
+                        )}
                         <div className="flex gap-4">
                             {settings?.facebook && <a href={settings.facebook} target="_blank" rel="noopener noreferrer" className="p-2 bg-white/10 text-white rounded-full transition-all group active:scale-95 hover:opacity-90" aria-label="Facebook"><Facebook size={18} /></a>}
                             {settings?.twitter && <a href={settings.twitter} target="_blank" rel="noopener noreferrer" className="p-2 bg-white/10 text-white rounded-full transition-all group active:scale-95 hover:opacity-90" aria-label="Twitter"><Twitter size={18} /></a>}
@@ -116,21 +115,28 @@ const Footer = () => {
                             <span className="h-1 w-4 hidden md:block" style={{ backgroundColor: primaryColor }}></span> {settings?.footerContactTitle || 'Contact Us'}
                         </h3>
                         <ul className="space-y-4 md:space-y-6">
+                            {/* Only the owner's own details. Nothing is shown for a box the owner left empty. */}
+                            {settings?.address && (
                             <li className="flex items-start gap-3 md:gap-5 group">
                                 <div className="hidden md:flex h-12 w-12 rounded-xl bg-white/10 items-center justify-center text-white transition-all shrink-0 group-hover:opacity-90"><MapPin size={22} /></div>
                                 <MapPin className="mt-1 shrink-0 md:hidden" size={18} style={{ color: primaryColor }} />
-                                <span className="md:text-base text-white md:pt-1 font-medium">{settings?.address || 'Corporate House, RNT Marg'}</span>
+                                <span className="md:text-base text-white md:pt-1 font-medium">{settings.address}</span>
                             </li>
+                            )}
+                            {settings?.supportPhone && (
                             <li className="flex items-center gap-3 md:gap-5 group">
                                 <div className="hidden md:flex h-12 w-12 rounded-xl bg-white/10 items-center justify-center text-white transition-all shrink-0 group-hover:opacity-90"><Phone size={22} /></div>
                                 <Phone className="shrink-0 md:hidden" size={18} style={{ color: primaryColor }} />
-                                <span className="md:text-base text-white font-medium">{settings?.supportPhone || '+91 98765 43210'}</span>
+                                <span className="md:text-base text-white font-medium">{settings.supportPhone}</span>
                             </li>
+                            )}
+                            {settings?.supportEmail && (
                             <li className="flex items-center gap-3 md:gap-5 group">
                                 <div className="hidden md:flex h-12 w-12 rounded-xl bg-white/10 items-center justify-center text-white transition-all shrink-0 group-hover:opacity-90"><Mail size={22} /></div>
                                 <Mail className="shrink-0 md:hidden" size={18} style={{ color: primaryColor }} />
-                                <span className="md:text-base text-white font-medium">{settings?.supportEmail || 'support@anushkaconnect.com'}</span>
+                                <span className="md:text-base text-white font-medium">{settings.supportEmail}</span>
                             </li>
+                            )}
                         </ul>
                     </div>
                 </div>

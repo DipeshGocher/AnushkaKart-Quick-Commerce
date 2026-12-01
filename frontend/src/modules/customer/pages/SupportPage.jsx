@@ -21,11 +21,13 @@ const SupportPage = () => {
     const { isAuthenticated, user, token } = useAuth();
     const isLoggedIn = Boolean(isAuthenticated && (token || user));
 
-    const rawPhone = settings?.supportPhone || '+91 98765 43210';
+    // Only the owner's own contact details from Settings. A made-up phone number or someone else's email must
+    // never be shown to customers; with nothing saved the option is simply not shown.
+    const rawPhone = settings?.supportPhone || '';
     const supportPhoneShort = rawPhone.length > 13 ? rawPhone.slice(0, 13) + '...' : rawPhone;
 
-    const supportEmail = settings?.supportEmail || 'support@appzeto.com';
-    const supportEmailShort = supportEmail ? (supportEmail.length > 12 ? supportEmail.slice(0, 12) + '...' : supportEmail) : 'support@...';
+    const supportEmail = settings?.supportEmail || '';
+    const supportEmailShort = supportEmail.length > 12 ? supportEmail.slice(0, 12) + '...' : supportEmail;
 
     const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
     const [ticketLoading, setTicketLoading] = useState(false);
@@ -57,7 +59,8 @@ const SupportPage = () => {
             navigate('/login', { state: { from: '/support' } });
             return;
         }
-        const cleanedPhone = rawPhone.replace(/[^\d+]/g, '') || '+919876543210';
+        const cleanedPhone = rawPhone.replace(/[^\d+]/g, '');
+        if (!cleanedPhone) return;
         window.location.href = `tel:${cleanedPhone}`;
     };
 
@@ -146,6 +149,7 @@ const SupportPage = () => {
                         sub="Formal Request"
                         onClick={handleRaiseTicketClick}
                     />
+                    {rawPhone && (
                     <ContactCard
                         emoji="📞"
                         badgeBg="bg-rose-50/80 border-rose-100 text-rose-600"
@@ -153,6 +157,8 @@ const SupportPage = () => {
                         sub={supportPhoneShort}
                         onClick={handleCallClick}
                     />
+                    )}
+                    {supportEmail && (
                     <ContactCard
                         emoji="✉️"
                         badgeBg="bg-purple-50/80 border-purple-100 text-purple-700"
@@ -160,6 +166,7 @@ const SupportPage = () => {
                         sub={supportEmailShort}
                         onClick={handleEmailClick}
                     />
+                    )}
                 </div>
 
                 {/* FAQ Section */}

@@ -187,7 +187,10 @@ const updateSettingsSchema = Joi.object({
   codEnabled: Joi.boolean(),
   onlineEnabled: Joi.boolean(),
   upiEnabled: Joi.boolean(),
-  upiId: Joi.string().allow("").max(200),
+  // A UPI ID looks like name@bank. A typo here sends customers' money to the wrong place, so it is checked.
+  upiId: Joi.string().trim().allow("").max(200).pattern(/^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/).messages({
+    "string.pattern.base": "The UPI ID does not look right. It should look like name@bank",
+  }),
   upiDisplayName: Joi.string().allow("").max(200),
   supportWhatsappNumber: Joi.string().allow("").pattern(/^[0-9]{10}$/).messages({
     "string.pattern.base": "Support WhatsApp Number must be a valid 10-digit number",
@@ -272,10 +275,7 @@ export const getPublicSettings = async (req, res) => {
       }
     }
 
-    if (!settings.whatsappNumber) {
-        settings.whatsappNumber = "8209224481";
-      }
-      settings.productApproval = normalizeProductApprovalConfig(settings || {});
+    settings.productApproval = normalizeProductApprovalConfig(settings || {});
 
     // The effective payment modes / return windows (stored values, else the old switches / env defaults).
     settings.paymentModes = normalizePaymentModes(settings);

@@ -58,7 +58,9 @@ const PaymentPage = () => {
   const { clearCartSection, removeFromCart, cart } = useCart();
 
   const appName = settings?.storeName || settings?.brandName || "Anushka Connect";
-  const upiId = settings?.upiId || "anushkaconnect@okaxis";
+  // The owner's own UPI ID from Settings. There is no built-in fallback: payments must never go to an ID the
+  // owner did not enter. (With no UPI ID the server does not offer UPI QR at all.)
+  const upiId = settings?.upiId || "";
   const upiDisplayName = settings?.upiDisplayName || appName || "Anushka Connect";
 
   // Retrieve checkout state from route state or sessionStorage backup
@@ -210,8 +212,9 @@ const PaymentPage = () => {
   // Cheap string building; computed inline because this runs after the early
   // return above, where hooks are not allowed.
   const whatsAppEmiUrl = (() => {
-    const rawPhone = settings?.whatsappNumber || settings?.supportPhone || settings?.phone || "8209224481";
+    const rawPhone = settings?.whatsappNumber || settings?.supportPhone || settings?.phone || "";
     const cleanDigits = String(rawPhone).replace(/[^\d]/g, "");
+    if (!cleanDigits) return "";
     const phoneWithCountry = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits;
     const message = `Hello, I want to inquire about Finance options for my order of ₹${finalAmountToPay} on ${appName}.`;
     return `https://wa.me/${phoneWithCountry}?text=${encodeURIComponent(message)}`;
@@ -818,6 +821,7 @@ const PaymentPage = () => {
                   </p>
                 </div>
 
+                {whatsAppEmiUrl ? (
                 <a
                   href={whatsAppEmiUrl}
                   target="_blank"
@@ -828,6 +832,9 @@ const PaymentPage = () => {
                   <MessageCircle size={19} className="text-slate-900 stroke-[2.4]" />
                   <span>Contact on WhatsApp for Finance</span>
                 </a>
+                ) : (
+                  <p className="text-[12px] font-semibold text-slate-500">Finance enquiries on WhatsApp are not available right now.</p>
+                )}
               </div>
             )}
           </div>
@@ -877,10 +884,14 @@ const PaymentPage = () => {
             <div className="text-center bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3">
               <div className="relative inline-block">
                 <div ref={qrWrapRef} className="bg-white p-3.5 rounded-2xl shadow-sm inline-block border border-slate-200">
-                  <QRCode
-                    value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiDisplayName)}&am=${upiModalData.amount}&cu=INR&tn=${encodeURIComponent("Order_" + upiModalData.orderId)}`}
-                    size={175}
-                  />
+                  {upiId ? (
+                    <QRCode
+                      value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiDisplayName)}&am=${upiModalData.amount}&cu=INR&tn=${encodeURIComponent("Order_" + upiModalData.orderId)}`}
+                      size={175}
+                    />
+                  ) : (
+                    <p className="w-[175px] text-xs font-bold text-rose-600">UPI payment is not set up yet. Please choose another way to pay.</p>
+                  )}
                 </div>
                 <button
                   type="button"

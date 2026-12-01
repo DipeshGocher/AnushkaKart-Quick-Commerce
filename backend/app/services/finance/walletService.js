@@ -795,8 +795,9 @@ export async function getAdminFinanceSummary() {
  *   platformHolds   money the platform is holding: its own wallet + the sellers' and riders' wallets (money
  *                   already moved to them but not withdrawn yet) + withdrawals asked and not paid yet.
  *                   (Customer refund-wallet balances sit inside the platform wallet figure.)
- *   owedToPartners  what sellers and riders can still claim: payouts not processed yet (this includes seller
- *                   money held for the return window) + their wallet balances + withdrawals waiting.
+ *   owedToPartners  what the platform owes sellers and riders: payouts not processed yet (this includes seller
+ *                   money held for the return window, see sellerOnHold) + their wallet balances + withdrawals
+ *                   waiting.
  *   riderCash       cash that riders collected from customers and have not handed over yet.
  *   ourEarning      what the platform really earned (commission + fees - rider / courier cost - coupons).
  *
@@ -805,7 +806,7 @@ export async function getAdminFinanceSummary() {
  */
 export async function getAdminMoneyOverview(summary) {
   const base = summary || (await getAdminFinanceSummary());
-  const [walletRows, withdrawalRows, courierRows] = await Promise.all([
+  const [walletRows, withdrawalRows, courierRows, heldRows] = await Promise.all([
     Wallet.aggregate([
       { $match: { ownerType: { $in: [OWNER_TYPE.SELLER, OWNER_TYPE.DELIVERY_PARTNER] } } },
       { $group: { _id: "$ownerType", amount: { $sum: "$availableBalance" } } },
@@ -827,6 +828,12 @@ export async function getAdminMoneyOverview(summary) {
       { $match: { paymentMode: "COD", fulfillmentType: "SHIPROCKET", "paymentBreakdown.codPendingAmount": { $gt: 0 } } },
       { $group: { _id: null, amount: { $sum: "$paymentBreakdown.codPendingAmount" } } },
     ]),
+    // seller money of delivered orders that is still inside the return window: owed to the seller, but the
+    // seller cannot claim it yet
+    Order.aggregate([
+      { $match: { status: "delivered", "settlementStatus.sellerPayout": "HOLD" } },
+      { $group: { _id: null, amount: { $sum: { $ifNull: ["$paymentBreakdown.sellerPayoutTotal", 0] } } } },
+    ]),
   ]);
   const pick = (rows, id) => roundCurrency(rows.find((row) => row._id === id)?.amount || 0);
 
@@ -845,6 +852,8 @@ export async function getAdminMoneyOverview(summary) {
     platformHolds,
     owedToPartners: roundCurrency(owedToSellers + owedToRiders),
     owedToSellers,
+    // the part of owedToSellers that is held for the return window (cannot be claimed yet)
+    sellerOnHold: roundCurrency(Math.min(heldRows[0]?.amount || 0, owedToSellers)),
     owedToRiders,
     riderCash: roundCurrency(base.systemFloatCOD || 0),
     courierCash: roundCurrency(courierRows[0]?.amount || 0),

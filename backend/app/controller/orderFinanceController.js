@@ -261,12 +261,9 @@ export const markOrderDeliveredAndSettle = async (req, res) => {
     ) {
       return handleResponse(res, 403, "Only assigned delivery partner can mark this order delivered");
     }
-    if (
-      req.user?.role === "seller" &&
-      order.seller &&
-      String(order.seller) !== String(req.user.id)
-    ) {
-      return handleResponse(res, 403, "Only order seller can mark this order delivered");
+    // Belt and braces: the route already allows only the rider and admin. Never let a seller through.
+    if (req.user?.role === "seller") {
+      return handleResponse(res, 403, "A seller cannot mark an order delivered. Ask the delivery partner or the admin.");
     }
 
     const updated = await settleDeliveredOrder(order._id, {

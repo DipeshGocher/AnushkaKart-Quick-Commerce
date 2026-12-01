@@ -19,6 +19,20 @@ import {
 } from "lucide-react";
 import { useToast } from "@shared/components/ui/Toast";
 import { adminShippingApi } from "../services/api/shippingApi";
+import PlaceSearchBox from "../components/pincodes/PlaceSearchBox";
+import { findExistingPincode } from "../utils/pincodePlace";
+
+// Tells the owner at a glance whether a box must be filled or can be left as it is
+const FieldTag = ({ required }) => (
+  <span
+    className={
+      "ml-2 align-middle text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full " +
+      (required ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-500")
+    }
+  >
+    {required ? "Required" : "Optional"}
+  </span>
+);
 
 const DeliveryPincodes = () => {
   const { showToast } = useToast();
@@ -41,6 +55,7 @@ const DeliveryPincodes = () => {
     riderRadiusKm: 10,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [placeNote, setPlaceNote] = useState("");
 
   const fetchPincodes = async () => {
     try {
@@ -74,18 +89,34 @@ const DeliveryPincodes = () => {
     setFormData({
       pincode: "",
       areaName: "",
-      city: "Mauranipur",
-      state: "Uttar Pradesh",
+      city: "",
+      state: "",
       deliveryTimeEstimate: "20-35 mins",
       isActive: true,
       notes: "",
       riderRadiusKm: 10,
     });
+    setPlaceNote("");
     setIsModalOpen(true);
+  };
+
+  // The admin picked a place in the Google search: fill the form from it (everything stays editable).
+  const handlePlaceResolved = (fields) => {
+    setFormData((prev) => ({
+      ...prev,
+      pincode: fields.pincodeFound ? fields.pincode : prev.pincode,
+      areaName: fields.areaName || prev.areaName,
+      city: fields.city || prev.city,
+      state: fields.state || prev.state,
+    }));
+    setPlaceNote(
+      fields.pincodeFound ? "" : "Google could not find a pincode for this place. Type the pincode by hand.",
+    );
   };
 
   const handleOpenEditModal = (item) => {
     setEditingItem(item);
+    setPlaceNote("");
     setFormData({
       pincode: item.pincode,
       areaName: item.areaName || "",
@@ -279,10 +310,10 @@ const DeliveryPincodes = () => {
         <div className="space-y-1 text-sm">
           <h4 className="font-bold text-slate-800">How Hybrid Delivery Routing Works:</h4>
           <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-            <span className="font-semibold text-emerald-700">1. Local Quick Commerce (In-House Boys):</span> When a customer&apos;s address matches an active pincode in the table below (such as Mauranipur <b>284204</b> or <b>284205</b>), the order is assigned to local delivery boys using your existing broadcast / manual workflow with instant 20-35 min delivery & OTP.
+            <span className="font-semibold text-emerald-700">1. Local delivery (your own delivery boys):</span> When the <b>customer&apos;s pincode</b> and the <b>seller&apos;s pincode</b> are both on the Active list below, the order goes to your own delivery boys, with a fast delivery time and an OTP at the door. Only the pincode decides this. City and area names are just labels.
           </p>
           <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-            <span className="font-semibold text-blue-700">2. Out-of-Reach (Shiprocket Courier):</span> Any address with a pincode outside this local list is automatically classified as a <b>Shiprocket Courier Order</b>. The customer sees estimated delivery in 3-4 days at checkout, and Super Admin can generate AWBs, schedule pickups, print labels, and track shipments directly from the Orders dashboard.
+            <span className="font-semibold text-blue-700">2. Courier delivery (Shiprocket):</span> Every other order, where the customer&apos;s pincode or the seller&apos;s pincode is not on the Active list, goes by <b>Shiprocket courier</b>. The customer sees 3-4 days at checkout, and you book the courier from the Orders page.
           </p>
         </div>
       </div>
@@ -468,9 +499,11 @@ const DeliveryPincodes = () => {
             {/* Scrollable Form Body */}
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="overflow-y-auto px-5 py-4 space-y-4 flex-1">
+                <PlaceSearchBox onResolved={handlePlaceResolved} />
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Pincode <span className="text-rose-500">*</span>
+                    Pincode <FieldTag required />
                   </label>
                   <input
                     type="text"
@@ -481,26 +514,33 @@ const DeliveryPincodes = () => {
                     onChange={(e) => setFormData({ ...formData, pincode: e.target.value.replace(/\D/g, "") })}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-mono font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
-                  <p className="text-xs text-slate-400 mt-1">Orders for this pincode will be delivered by in-house riders.</p>
+                  <p className="text-xs text-slate-500 mt-1">The 6-digit pincode where your own riders deliver. Add the pincode of your sellers too, otherwise their orders go by courier.</p>
+                  {placeNote && <p className="text-xs text-amber-700 mt-1">{placeNote}</p>}
+                  {findExistingPincode(pincodes, formData.pincode, editingItem?._id) && (
+                    <p className="text-xs text-amber-700 mt-1">
+                      This pincode is already in the list. Edit that row instead of adding it again.
+                    </p>
+                  )}
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Area Name / Sector
+                    Area name <FieldTag />
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. Mauranipur Hub / Main Market"
+                    placeholder="e.g. Main Market"
                     value={formData.areaName}
                     onChange={(e) => setFormData({ ...formData, areaName: e.target.value })}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
+                  <p className="text-xs text-slate-500 mt-1">Only a name to help you recognise this pincode. It does not change delivery.</p>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                      City
+                      City <FieldTag />
                     </label>
                     <input
                       type="text"
@@ -512,7 +552,7 @@ const DeliveryPincodes = () => {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                      State
+                      State <FieldTag />
                     </label>
                     <input
                       type="text"
@@ -523,10 +563,11 @@ const DeliveryPincodes = () => {
                     />
                   </div>
                 </div>
+                <p className="text-xs text-slate-500 -mt-2">City and state are only labels for you. Delivery is decided by the pincode alone.</p>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Delivery Time Estimate
+                    Delivery time shown to customers <FieldTag required />
                   </label>
                   <input
                     type="text"
@@ -535,13 +576,13 @@ const DeliveryPincodes = () => {
                     onChange={(e) => setFormData({ ...formData, deliveryTimeEstimate: e.target.value })}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
-                  <p className="text-xs text-slate-400 mt-1">Displayed to customer at checkout for this pincode.</p>
+                  <p className="text-xs text-slate-500 mt-1">The customer sees this at checkout for this pincode, for example 20-35 mins.</p>
                 </div>
 
                 <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-bold text-slate-700 uppercase">
-                      Delivery Boys Alert Radius (Max 30 km)
+                      Rider alert distance <FieldTag />
                     </label>
                     <div className="flex items-center gap-1.5">
                       <input
@@ -574,21 +615,22 @@ const DeliveryPincodes = () => {
                     <span>30 km (Max Limit)</span>
                   </div>
                   <p className="text-[11px] text-slate-500">
-                    Store orders in this pincode will alert local delivery riders within {formData.riderRadiusKm ?? 10} km radius.
+                    When an order comes from a store in this pincode, all riders within {formData.riderRadiusKm ?? 10} km of the <b>store</b> are alerted. A bigger distance alerts more riders (up to 30 km). You can leave it at 10.
                   </p>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Internal Notes
+                    Internal notes <FieldTag />
                   </label>
                   <textarea
                     rows={2}
-                    placeholder="Any delivery instructions or territory notes..."
+                    placeholder="Anything you want to remember about this area..."
                     value={formData.notes}
                     onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                     className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                   />
+                  <p className="text-xs text-slate-500 mt-1">Only you can see this note.</p>
                 </div>
               </div>
 

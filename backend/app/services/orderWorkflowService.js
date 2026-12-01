@@ -183,7 +183,7 @@ export async function sellerAcceptAtomic(sellerId, orderId) {
     { new: true },
   )
     .populate("customer", "name phone")
-    .populate("seller", "shopName address name location serviceRadius");
+    .populate("seller", "shopName address locality city state pincode name location serviceRadius");
 
   if (!updated) {
     const err = new Error("Order not available for acceptance or expired");
@@ -215,7 +215,7 @@ export async function sellerAcceptAtomic(sellerId, orderId) {
 
     return await Order.findById(updated._id)
       .populate("customer", "name phone")
-      .populate("seller", "shopName address name location serviceRadius");
+      .populate("seller", "shopName address locality city state pincode name location serviceRadius");
   }
 
   await scheduleDeliveryTimeoutJob(orderId, 1);

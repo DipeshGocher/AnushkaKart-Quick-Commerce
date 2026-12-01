@@ -9,11 +9,12 @@ const settingSchema = new mongoose.Schema(
         // General
         appName: {
             type: String,
-            default: "Appzeto Quick Commerce",
+            default: "Anushka Connect",
         },
+        // No made-up contact details: the owner types their own in Settings, and nothing shows until then.
         supportEmail: {
             type: String,
-            default: "support@appzeto.com",
+            default: "",
         },
         supportPhone: {
             type: String,
@@ -21,7 +22,7 @@ const settingSchema = new mongoose.Schema(
         },
         whatsappNumber: {
             type: String,
-            default: "8209224481",
+            default: "",
             trim: true,
         },
         currencySymbol: {
@@ -119,7 +120,7 @@ const settingSchema = new mongoose.Schema(
         },
         footerDescription: {
             type: String,
-            default: "Your daily dose of fresh, organic, and healthy products delivered straight to your door. Freshness guaranteed.",
+            default: "",
         },
         footerQuickLinksTitle: {
             type: String,
@@ -315,19 +316,21 @@ const settingSchema = new mongoose.Schema(
                 unit: { type: String, enum: ["hours", "days"] },
             },
         },
+        // The UPI ID that receives customers' UPI QR payments. It must be the owner's own: with no UPI ID the
+        // UPI QR option is not offered to customers at all.
         upiId: {
             type: String,
-            default: "anushkaconnect@okaxis",
+            default: "",
             trim: true,
         },
         upiDisplayName: {
             type: String,
-            default: "Anushka Connect",
+            default: "",
             trim: true,
         },
         supportWhatsappNumber: {
             type: String,
-            default: "8209224481",
+            default: "",
             trim: true,
         },
         lowStockAlertsEnabled: {

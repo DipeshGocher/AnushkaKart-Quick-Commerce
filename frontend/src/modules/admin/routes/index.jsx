@@ -87,7 +87,6 @@ const FAQManagement = React.lazy(() => import("../pages/FAQManagement"));
 const OrdersList = React.lazy(() => import("../pages/OrdersList"));
 const OrderDetail = React.lazy(() => import("../pages/OrderDetail"));
 const Returns = React.lazy(() => import("../pages/Returns"));
-const SellerDetail = React.lazy(() => import("../pages/SellerDetail"));
 const SupportTickets = React.lazy(() => import("../pages/SupportTickets"));
 const ReviewModeration = React.lazy(() => import("../pages/ReviewModeration"));
 const CouponManagement = React.lazy(() => import("../pages/CouponManagement"));
@@ -324,7 +323,8 @@ export const adminRoutes = [
   { path: "categories/hierarchy", element: <CategoryHierarchy /> },
   { path: "products", element: <ProductManagement /> },
   { path: "sellers/active", element: <ActiveSellers /> },
-  { path: "sellers/active/:id", element: <SellerDetail /> },
+  // The old per-seller page showed made-up demo data. The real seller profile is the pop-up on the Active Sellers page.
+  { path: "sellers/active/:id", element: <Navigate to="/admin/sellers/active" replace /> },
   { path: "support-tickets", element: <SupportTickets /> },
   { path: "moderation", element: <ReviewModeration /> },
   { path: "monthly-baskets/*", element: <Navigate to="/admin/products" replace /> },

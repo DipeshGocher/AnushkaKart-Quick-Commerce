@@ -4,6 +4,7 @@ import handleResponse from "../../utils/helper.js";
 import getPagination from "../../utils/pagination.js";
 import { clearRiderPresence } from "../../services/firebaseService.js";
 import { getErrorStatus } from "../../utils/httpError.js";
+import { getRiderDeletionBlockers, deletionRefusal } from "../../services/admin/riderDeletionService.js";
 
 export const getDeliveryPartners = async (req, res) => {
   try {
@@ -128,12 +129,17 @@ export const updateDeliveryPartnerStatus = async (req, res) => {
 export const deleteDeliveryPartner = async (req, res) => {
   try {
     const { id } = req.params;
-    const rider = await Delivery.findByIdAndDelete(id);
-
-    if (!rider) {
+    if (!(await Delivery.exists({ _id: id }))) {
       return handleResponse(res, 404, "Rider not found");
     }
 
+    // A rider can only be removed while nothing depends on him (orders, wallet, payouts, cash).
+    const blockers = await getRiderDeletionBlockers(id);
+    if (!blockers.canDelete) {
+      return handleResponse(res, 409, deletionRefusal(blockers), blockers);
+    }
+
+    await Delivery.findByIdAndDelete(id);
     try {
       await clearRiderPresence(id);
     } catch (err) {}
@@ -170,12 +176,17 @@ export const approveDeliveryPartner = async (req, res) => {
 export const rejectDeliveryPartner = async (req, res) => {
   try {
     const { id } = req.params;
-    const rider = await Delivery.findByIdAndDelete(id);
-
-    if (!rider) {
+    if (!(await Delivery.exists({ _id: id }))) {
       return handleResponse(res, 404, "Rider not found");
     }
 
+    // Rejecting a new application removes it. A rider who already worked has history and cannot be removed.
+    const blockers = await getRiderDeletionBlockers(id);
+    if (!blockers.canDelete) {
+      return handleResponse(res, 409, deletionRefusal(blockers), blockers);
+    }
+
+    await Delivery.findByIdAndDelete(id);
     try {
       await clearRiderPresence(id);
     } catch (err) {}

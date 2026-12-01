@@ -64,6 +64,9 @@ const AdminSettings = () => {
         };
     };
 
+    // A UPI ID looks like name@bank (letters, digits, dot, dash, underscore, then @ and the bank handle)
+    const isValidUpiId = (value) => /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/.test(String(value || '').trim());
+
     const { refetch } = useSettings();
     const { showToast } = useToast();
     const [isSaving, setIsSaving] = useState(false);
@@ -75,7 +78,7 @@ const AdminSettings = () => {
         appName: '',
         supportEmail: '',
         supportPhone: '',
-        whatsappNumber: '8209224481',
+        whatsappNumber: '',
         currencySymbol: '₹',
         currencyCode: 'INR',
         timezone: 'Asia/Kolkata',
@@ -94,9 +97,9 @@ const AdminSettings = () => {
         metaKeywords: '',
         keywords: [],
         lowStockAlertsEnabled: true,
-        upiId: 'anushkaconnect@okaxis',
-        upiDisplayName: 'Anushka Connect',
-        supportWhatsappNumber: '8209224481',
+        upiId: '',
+        upiDisplayName: '',
+        supportWhatsappNumber: '',
         productApproval: {
             sellerCreateRequiresApproval: false,
             sellerEditRequiresApproval: false,
@@ -162,6 +165,12 @@ const AdminSettings = () => {
             return;
         }
 
+        const upiIdToSave = (settings.upiId || '').trim();
+        if (upiIdToSave && !isValidUpiId(upiIdToSave)) {
+            showToast('The UPI ID does not look right. It should look like name@bank', 'error');
+            setActiveTab('upi');
+            return;
+        }
         const supportWhatsappNumber = (settings.supportWhatsappNumber || '').trim();
         if (supportWhatsappNumber && supportWhatsappNumber.length !== 10) {
             showToast('Support WhatsApp Number must be exactly 10 digits', 'error');
@@ -405,6 +414,14 @@ const AdminSettings = () => {
                                             Please enter a valid email address (e.g. support@example.com)
                                         </p>
                                     )}
+                                    {/@appzeto\.com$/i.test(settings.supportEmail || '') && (
+                                        <p className="text-[11px] font-bold text-amber-700 flex items-start gap-1">
+                                            <AlertCircle size={12} className="mt-0.5 shrink-0" /> This is the developer's email, not yours. Replace it with your own support email, or customers will write to the wrong person.
+                                        </p>
+                                    )}
+                                    <p className="text-[11px] text-slate-500 font-medium">
+                                        Optional. Customers see it on the Help page and in the website footer. If you leave it empty, it is not shown.
+                                    </p>
                                 </div>
 
                                 {/* Support Phone */}
@@ -438,7 +455,7 @@ const AdminSettings = () => {
                                                 const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
                                                 handleInputChange('supportPhone', digitsOnly);
                                             }}
-                                            placeholder="9876543210"
+                                            placeholder="10-digit mobile number"
                                             className={cn(
                                                 "w-full pl-22 pr-5 py-4 bg-slate-50 border rounded-2xl text-sm font-bold text-slate-900 outline-none transition-all tracking-wider",
                                                 settings.supportPhone && settings.supportPhone.length > 0 && settings.supportPhone.length < 10
@@ -454,6 +471,9 @@ const AdminSettings = () => {
                                             <AlertCircle size={12} /> Please enter complete 10-digit mobile number ({10 - settings.supportPhone.length} digits left)
                                         </p>
                                     )}
+                                    <p className="text-[11px] text-slate-500 font-medium">
+                                        Optional. Customers can call this number from the Help page and the website footer. If you leave it empty, the Call option is hidden.
+                                    </p>
                                 </div>
 
                                 {/* WhatsApp Number for EMI Deep Linking */}
@@ -461,7 +481,7 @@ const AdminSettings = () => {
                                     <div className="flex items-center justify-between">
                                         <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
                                             <MessageCircle size={12} className="text-emerald-600" />
-                                            WhatsApp Number (10 Digits - EMI Deep Link)
+                                            WhatsApp number for finance / EMI chats
                                         </label>
                                         <span className={cn(
                                             "text-[10px] font-bold",
@@ -487,7 +507,7 @@ const AdminSettings = () => {
                                                 const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
                                                 handleInputChange('whatsappNumber', digitsOnly);
                                             }}
-                                            placeholder="8209224481"
+                                            placeholder="10-digit WhatsApp number"
                                             className={cn(
                                                 "w-full pl-22 pr-5 py-4 bg-slate-50 border rounded-2xl text-sm font-bold text-slate-900 outline-none transition-all tracking-wider",
                                                 settings.whatsappNumber && settings.whatsappNumber.length > 0 && settings.whatsappNumber.length < 10
@@ -499,7 +519,7 @@ const AdminSettings = () => {
                                         />
                                     </div>
                                     <p className="text-[11px] text-slate-500 font-medium">
-                                        Used for customer No Cost EMI deep linking (&quot;Contact on WhatsApp for EMI&quot;) to directly chat with admin.
+                                        Optional. A customer who wants EMI / finance taps &quot;Contact on WhatsApp&quot; and chats with this number. If you leave it empty, that button is hidden.
                                     </p>
                                     {settings.whatsappNumber && settings.whatsappNumber.length > 0 && settings.whatsappNumber.length < 10 && (
                                         <p className="text-[11px] font-bold text-amber-600 flex items-center gap-1">
@@ -588,51 +608,70 @@ const AdminSettings = () => {
                                     <div className="lg:col-span-7 space-y-4">
                                         <div>
                                             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                                                Merchant UPI ID (VPA) <span className="text-rose-500">*</span>
+                                                Your UPI ID <span className="ml-2 align-middle text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">Required for UPI QR</span>
                                             </label>
                                             <input
                                                 type="text"
                                                 value={settings.upiId || ''}
                                                 onChange={(e) => handleInputChange('upiId', e.target.value.trim())}
-                                                placeholder="e.g. anushkaconnect@okaxis or 9876543210@upi"
+                                                placeholder="yourname@bank, for example shopname@okaxis"
                                                 className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all font-mono"
                                             />
-                                            <p className="text-[11px] text-slate-400 mt-1">
-                                                This UPI ID will receive customer payments directly with 0% gateway commission.
+                                            <p className="text-[11px] text-slate-500 mt-1">
+                                                The money customers pay by UPI QR goes straight to this UPI ID (no gateway fee). Type YOUR OWN UPI ID and check it carefully: a wrong ID sends the money to someone else.
                                             </p>
+                                            {!(settings.upiId || '').trim() && (
+                                                <p className="text-[11px] font-bold text-amber-700 mt-1 flex items-start gap-1">
+                                                    <AlertCircle size={12} className="mt-0.5 shrink-0" /> Until you enter your UPI ID, customers will NOT see the UPI QR option.
+                                                </p>
+                                            )}
+                                            {(settings.upiId || '').trim() && !isValidUpiId(settings.upiId) && (
+                                                <p className="text-[11px] font-bold text-red-500 mt-1">
+                                                    This does not look like a UPI ID. It should look like name@bank.
+                                                </p>
+                                            )}
                                         </div>
 
                                         <div>
                                             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                                                Display Name / Store Name
+                                                Name shown to the customer <span className="ml-2 align-middle text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Optional</span>
                                             </label>
                                             <input
                                                 type="text"
                                                 value={settings.upiDisplayName || ''}
                                                 onChange={(e) => handleInputChange('upiDisplayName', e.target.value)}
-                                                placeholder="e.g. Anushka Connect"
+                                                placeholder="Your store name"
                                                 className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
                                             />
                                             <p className="text-[11px] text-slate-400 mt-1">
-                                                Recipient name shown to customers inside Google Pay, PhonePe, Paytm.
+                                                The name the customer sees when paying in Google Pay, PhonePe or Paytm.
                                             </p>
                                         </div>
 
                                         <div>
                                             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                                                Support WhatsApp Number (10 Digits)
+                                                WhatsApp number for payment help <span className="ml-2 align-middle text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Optional</span>
                                             </label>
                                             <input
                                                 type="text"
                                                 value={settings.supportWhatsappNumber || ''}
                                                 maxLength={10}
                                                 onChange={(e) => handleInputChange('supportWhatsappNumber', e.target.value.replace(/\D/g, ''))}
-                                                placeholder="e.g. 8209224481"
+                                                placeholder="10-digit WhatsApp number"
                                                 className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all"
                                             />
-                                            <p className="text-[11px] text-slate-400 mt-1">
-                                                Customers with payment issues or rejection can 1-click message this WhatsApp number for instant resolution.
+                                            <p className="text-[11px] text-slate-500 mt-1">
+                                                A customer whose UPI payment was rejected can chat with you on this number. If you leave it empty, that chat button is hidden.
                                             </p>
+                                            {(settings.whatsappNumber || '').length === 10 && settings.supportWhatsappNumber !== settings.whatsappNumber && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleInputChange('supportWhatsappNumber', settings.whatsappNumber)}
+                                                    className="mt-1 text-[11px] font-bold text-blue-600 underline"
+                                                >
+                                                    Use the same number as the EMI WhatsApp ({settings.whatsappNumber})
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 
@@ -641,19 +680,27 @@ const AdminSettings = () => {
                                         <p className="text-[11px] font-black uppercase tracking-wider text-blue-800">
                                             Customer Live QR Preview
                                         </p>
+                                        {(settings.upiId || '').trim() ? (
                                         <div className="bg-white p-3 rounded-2xl shadow-md inline-block border border-slate-100">
                                             <QRCode
-                                                value={`upi://pay?pa=${settings.upiId || 'anushkaconnect@okaxis'}&pn=${encodeURIComponent(settings.upiDisplayName || 'Anushka Connect')}&am=549&cu=INR&tn=SampleOrder`}
+                                                value={`upi://pay?pa=${encodeURIComponent(settings.upiId.trim())}&pn=${encodeURIComponent(settings.upiDisplayName || settings.appName || '')}&am=549&cu=INR&tn=SampleOrder`}
                                                 size={140}
                                             />
                                         </div>
+                                        ) : (
+                                        <div className="bg-white/80 p-6 rounded-2xl border border-dashed border-blue-200 text-xs font-bold text-slate-500 w-[164px] mx-auto">
+                                            Enter your UPI ID to see the QR your customers will scan.
+                                        </div>
+                                        )}
                                         <div className="space-y-1">
                                             <p className="text-xs font-black text-slate-800">
-                                                {settings.upiDisplayName || 'Anushka Connect'}
+                                                {settings.upiDisplayName || settings.appName || ''}
                                             </p>
+                                            {(settings.upiId || '').trim() && (
                                             <p className="text-[11px] font-mono text-blue-700 font-bold bg-white/80 py-1 px-2 rounded-lg border border-blue-100 inline-block">
-                                                {settings.upiId || 'anushkaconnect@okaxis'}
+                                                {settings.upiId}
                                             </p>
+                                            )}
                                         </div>
                                         <div className="text-[10px] text-emerald-700 bg-emerald-50 font-bold py-1 px-3 rounded-full border border-emerald-200 inline-block">
                                             🔒 Amount Locked: ₹549 (Sample)
@@ -694,6 +741,9 @@ const AdminSettings = () => {
                                 <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-3">
                                     Legal Entity & Contact
                                 </h3>
+                                <p className="text-xs text-slate-500 mt-1">
+                                    Your registered business details. Every box here is optional: fill in what you have. Empty boxes are simply not shown.
+                                </p>
                             </div>
                             <div className="p-8 grid grid-cols-1 gap-6">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -712,7 +762,7 @@ const AdminSettings = () => {
                                             maxLength={100}
                                             value={settings.companyName || ''}
                                             onChange={(e) => handleInputChange('companyName', e.target.value)}
-                                            placeholder="e.g. Anushka Retail Private Limited"
+                                            placeholder="Your registered business name"
                                             className="w-full px-5 py-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-sm font-bold text-slate-900 outline-none focus:border-indigo-500/40 focus:bg-white transition-all"
                                         />
                                     </div>
@@ -744,7 +794,7 @@ const AdminSettings = () => {
                                                     const cleanGSTIN = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
                                                     handleInputChange('taxId', cleanGSTIN);
                                                 }}
-                                                placeholder="23AAAAA0000A1Z5"
+                                                placeholder="15-character GSTIN, if you have one"
                                                 className={cn(
                                                     "w-full pl-12 pr-5 py-4 bg-slate-50 border rounded-2xl text-sm font-bold text-slate-900 outline-none transition-all tracking-wider uppercase",
                                                     settings.taxId && settings.taxId.length > 0 && settings.taxId.length !== 15
@@ -780,7 +830,7 @@ const AdminSettings = () => {
                                             maxLength={250}
                                             value={settings.address || ''}
                                             onChange={(e) => handleInputChange('address', e.target.value)}
-                                            placeholder="Corporate House, Plot No. 12, RNT Marg, Indore, MP - 452001"
+                                            placeholder="Your registered office address"
                                             className="w-full pl-12 pr-5 py-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-sm font-bold text-slate-900 outline-none focus:border-indigo-500/40 focus:bg-white transition-all resize-none"
                                         />
                                     </div>
@@ -796,6 +846,9 @@ const AdminSettings = () => {
                                 <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-3">
                                     Social Media & App Links
                                 </h3>
+                                <p className="text-xs text-slate-500 mt-1">
+                                    All optional. Paste the full link (https://...) of the pages you use. Boxes you leave empty are not shown to customers.
+                                </p>
                             </div>
                             <div className="p-8 space-y-8">
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -999,6 +1052,9 @@ const AdminSettings = () => {
                                 <h3 className="text-sm font-black text-slate-900 uppercase tracking-widest flex items-center gap-3">
                                     SEO & Meta Information
                                 </h3>
+                                <p className="text-xs text-slate-500 mt-1">
+                                    Optional. This is the text Google shows when your website appears in search results. If you leave it empty, your app name is used.
+                                </p>
                             </div>
                             <div className="p-8 space-y-6">
                                 {/* Meta Title */}
@@ -1016,7 +1072,7 @@ const AdminSettings = () => {
                                         maxLength={70}
                                         value={settings.metaTitle || ''}
                                         onChange={(e) => handleInputChange('metaTitle', e.target.value)}
-                                        placeholder="e.g. Anushka Connect - Fresh Groceries & Quick 30-Min Delivery"
+                                        placeholder="Your store name, and what you sell"
                                         className="w-full px-5 py-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-sm font-bold text-slate-900 outline-none focus:border-indigo-500/40 focus:bg-white transition-all"
                                     />
                                 </div>
@@ -1036,7 +1092,7 @@ const AdminSettings = () => {
                                         maxLength={160}
                                         value={settings.metaDescription || ''}
                                         onChange={(e) => handleInputChange('metaDescription', e.target.value)}
-                                        placeholder="Order daily essentials, fruits, vegetables, snacks, and dairy products online at Anushka Connect with instant doorstep delivery."
+                                        placeholder="One or two sentences about your store and what customers can buy here."
                                         className="w-full px-5 py-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-sm font-bold text-slate-900 outline-none focus:border-indigo-500/40 focus:bg-white transition-all resize-none"
                                     />
                                     <p className="text-[10px] font-bold text-slate-400 italic text-right">Recommended length for Google snippets: 150-160 characters</p>
@@ -1058,7 +1114,7 @@ const AdminSettings = () => {
                                         value={settings.metaKeywords || ''}
                                         onChange={(e) => handleInputChange('metaKeywords', e.target.value)}
                                         className="w-full px-5 py-4 bg-slate-50 border border-slate-200/80 rounded-2xl text-sm font-bold text-slate-900 outline-none focus:border-indigo-500/40 focus:bg-white transition-all"
-                                        placeholder="grocery, anushka connect, online store, fast delivery, fresh vegetables"
+                                        placeholder="words people search for, separated by commas"
                                     />
                                     <p className="text-[10px] font-bold text-slate-400 italic text-right">Separate keywords with commas</p>
                                 </div>

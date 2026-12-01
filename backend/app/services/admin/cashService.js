@@ -438,7 +438,9 @@ export async function getRiderCashDetailsData(riderId) {
     Transaction.find({
       user: userQuery,
       userModel: "Delivery",
-      type: { $in: ["Cash Collection", "Cash Settlement", "Withdrawal", "Delivery Earning"] },
+      // The cash history shows only cash handed over: a rider's delivery earning or withdrawal is not cash
+      // collected from a customer, and used to be listed here as "Cash Collected".
+      type: { $in: ["Cash Collection", "Cash Settlement"] },
     })
       .populate("order", "orderId pricing paymentBreakdown status createdAt")
       .sort({ createdAt: -1 })

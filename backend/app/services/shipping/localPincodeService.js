@@ -387,19 +387,15 @@ export async function evaluateDeliveryEligibility({
   const isSellerLocal = cleanSeller ? await isPincodeLocal(cleanSeller) : false;
 
   const localDetails = isCustomerLocal ? await getLocalPincodeDetails(cleanCustomer) : null;
-  const sellerDetails = isSellerLocal ? await getLocalPincodeDetails(cleanSeller) : null;
   const localEstimate = localDetails?.deliveryTimeEstimate || "20-35 mins";
 
-  // Hyperlocal rider delivery is only possible if customer and seller are in the same local zone/city.
-  // A local rider cannot deliver across distant cities (e.g. Indore to Mauranipur).
-  const isSameZone =
-    isCustomerLocal &&
-    isSellerLocal &&
-    (cleanCustomer === cleanSeller ||
-      (!localDetails?.city && !sellerDetails?.city) ||
-      (localDetails?.city &&
-        sellerDetails?.city &&
-        localDetails.city.trim().toLowerCase() === sellerDetails.city.trim().toLowerCase()));
+  // Local rider delivery is decided by PINCODE ONLY: it happens when both the customer's pincode and the
+  // seller's pincode are on the admin's active local list. The admin controls the list, so a pincode is only
+  // added when the in-house riders can really serve it (a rider cannot go from Indore to Mauranipur, so those
+  // two are never both on the list).
+  // The city / area names on a pincode are labels for humans. They are NOT compared: two spellings of the same
+  // town ("Mauranipur" vs "Ranipur") used to silently turn a local order into a courier order.
+  const isSameZone = isCustomerLocal && isSellerLocal;
 
   // Mode 1: Quick Delivery Only (Perishables/Grocery/Local Riders)
   if (deliveryMode === "quick_only") {

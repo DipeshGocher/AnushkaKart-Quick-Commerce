@@ -25,6 +25,10 @@ import {
 import { cn } from '@/lib/utils';
 import { motion, AnimatePresence } from 'framer-motion';
 
+// The rider cash history lists cash handed over only. A rider's delivery earning or withdrawal is not cash
+// collected from a customer (it used to be shown here as "Cash Collected").
+const isCashRow = (row) => row?.type === 'Cash Collection' || row?.type === 'Cash Settlement';
+
 const CashCollection = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [activeTab, setActiveTab] = useState('live_balances'); // live_balances or history
@@ -113,10 +117,10 @@ const CashCollection = () => {
                 if (res.data.success) {
                     const data = res.data.results ?? res.data.result;
                     if (Array.isArray(data)) {
-                        setRiderDetails(data);
+                        setRiderDetails(data.filter(isCashRow));
                         setRiderIntel(null);
                     } else if (data && typeof data === 'object') {
-                        setRiderDetails(Array.isArray(data.items) ? data.items : []);
+                        setRiderDetails(Array.isArray(data.items) ? data.items.filter(isCashRow) : []);
                         setRiderIntel(data);
                     } else {
                         setRiderDetails([]);
@@ -425,14 +429,16 @@ const CashCollection = () => {
                                             <div className="flex items-center justify-end gap-2">
                                                 <button
                                                     onClick={() => handleSettlement(rider)}
+                                                    disabled={!(rider.currentCash > 0)}
+                                                    title={rider.currentCash > 0 ? 'Record the cash received from this rider' : 'This rider has no cash to hand over'}
                                                     className={cn(
-                                                        "px-4 py-2 rounded-xl text-[10px] font-black transition-all shadow-sm active:scale-95 uppercase tracking-widest",
+                                                        "px-4 py-2 rounded-xl text-[10px] font-black transition-all shadow-sm uppercase tracking-widest",
                                                         rider.currentCash > 0
-                                                            ? "bg-slate-900 text-white hover:bg-slate-800"
-                                                            : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                                            ? "bg-slate-900 text-white hover:bg-slate-800 active:scale-95"
+                                                            : "bg-slate-100 text-slate-400 cursor-not-allowed"
                                                     )}
                                                 >
-                                                    {rider.currentCash > 0 ? 'Receive Cash' : 'Record Receive'}
+                                                    {rider.currentCash > 0 ? 'Receive Cash' : 'No cash due'}
                                                 </button>
                                                 <button
                                                     onClick={() => setSelectedRider(rider)}
@@ -633,9 +639,11 @@ const CashCollection = () => {
                         <div className="pt-2 flex gap-3">
                             <button
                                 onClick={() => { setSelectedRider(null); handleSettlement(selectedRider); }}
-                                className="flex-1 py-4 bg-black  hover:bg-brand-700 text-primary-foreground rounded-2xl font-black text-[11px] uppercase tracking-widest shadow-xl shadow-brand-100 transition-all active:scale-[0.98]"
+                                disabled={!((riderIntel?.summary?.currentCash ?? selectedRider.currentCash ?? 0) > 0)}
+                                title={(riderIntel?.summary?.currentCash ?? selectedRider.currentCash ?? 0) > 0 ? undefined : 'This rider has no cash to hand over'}
+                                className="flex-1 py-4 bg-black  hover:bg-brand-700 text-primary-foreground rounded-2xl font-black text-[11px] uppercase tracking-widest shadow-xl shadow-brand-100 transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                             >
-                                Trigger Settlement
+                                {(riderIntel?.summary?.currentCash ?? selectedRider.currentCash ?? 0) > 0 ? 'Trigger Settlement' : 'No cash to settle'}
                             </button>
                             <button className="p-4 bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all active:scale-95">
                                 <Bell className="h-5 w-5" />

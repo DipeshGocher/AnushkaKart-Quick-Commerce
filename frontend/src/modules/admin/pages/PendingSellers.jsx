@@ -214,7 +214,7 @@ const PendingSellers = () => {
                                     <td className="px-6 py-5 align-middle">
                                         <div
                                             className="flex items-center gap-4 cursor-pointer group/name"
-                                            onClick={() => navigate(`/admin/sellers/active/${s.id}`)}
+                                            onClick={() => { setViewingSeller(s); setIsReviewModalOpen(true); }}
                                         >
                                             <div className="h-10 w-10 rounded-xl overflow-hidden bg-slate-100 ring-2 ring-slate-100 group-hover:ring-primary/20 transition-all">
                                                 <div className="h-full w-full flex items-center justify-center bg-slate-100 text-slate-400">

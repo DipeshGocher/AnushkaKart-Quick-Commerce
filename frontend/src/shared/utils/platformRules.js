@@ -37,6 +37,38 @@ export function paymentProblem(form) {
   return "";
 }
 
+/**
+ * Things that are allowed to save but will confuse customers. Plain sentences for the admin page.
+ * `upiConfigured` = the owner has typed a UPI ID in Settings (without it the server never offers UPI QR).
+ */
+export function paymentWarnings(form, { upiConfigured = true } = {}) {
+  const warnings = [];
+  const side = (f) => ({ cod: !!f?.cod, online: !!f?.online, upiQr: !!f?.upiQr && upiConfigured });
+  const l = side(form?.local);
+  const s = side(form?.shiprocket);
+  const rawOn = (f) => !!f?.cod || !!f?.online || !!f?.upiQr;
+
+  if (!upiConfigured && (form?.local?.upiQr || form?.shiprocket?.upiQr)) {
+    warnings.push(
+      'UPI QR is switched on, but you have not entered your UPI ID yet, so customers cannot see UPI QR. Enter your UPI ID in Settings, UPI QR Payment.',
+    );
+  }
+  const anyL = l.cod || l.online || l.upiQr;
+  const anyS = s.cod || s.online || s.upiQr;
+  if (rawOn(form?.local) && !anyL) {
+    warnings.push('Local delivery: no payment mode is available right now (UPI QR needs your UPI ID). Customers cannot order until you switch another mode on.');
+  }
+  if (rawOn(form?.shiprocket) && !anyS) {
+    warnings.push('Courier delivery: no payment mode is available right now (UPI QR needs your UPI ID). Customers cannot order courier items until you switch another mode on.');
+  }
+  if (anyL && anyS && !((l.cod && s.cod) || (l.online && s.online) || (l.upiQr && s.upiQr))) {
+    warnings.push(
+      'A cart with both local and courier items has no payment mode that is ON for both, so those customers cannot pay. Switch the same mode on in both boxes (for example Online payment).',
+    );
+  }
+  return warnings;
+}
+
 /** What the server sends back when saving. */
 export function paymentPayload(form) {
   return {
@@ -59,7 +91,9 @@ export function visiblePaymentModes({ preview, settings, fulfillmentType }) {
   }
   const form = paymentFormFromSettings(settings);
   const side = fulfillmentType === "SHIPROCKET" ? form.shiprocket : form.local;
-  return { cod: side.cod, online: side.online, upiQr: side.upiQr };
+  // With no UPI ID saved the server never offers UPI QR, so the screen must not either.
+  const upiMissing = settings && typeof settings.upiId === "string" && !settings.upiId.trim();
+  return { cod: side.cod, online: side.online, upiQr: side.upiQr && !upiMissing };
 }
 
 /** The accordion that opens first: online, then QR, then cash, whichever is available. */

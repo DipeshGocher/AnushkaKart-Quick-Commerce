@@ -74,7 +74,7 @@ const MIN = 60 * 1000;
       riderBasePayout: 30, baseDeliveryCharge: 30, baseDistanceCapacityKm: 0.5, incrementalKmSurcharge: 10,
       deliveryPartnerRatePerKm: 5, fleetCommissionRatePerKm: 5, fixedDeliveryFee: 30,
       customerPricingType: "fixed", customerFixedCharge: 50, riderEarningType: "fixed", riderFixedEarning: 40,
-      handlingFeeStrategy: "highest_category_fee", codEnabled: true, onlineEnabled: true,
+      handlingFeeStrategy: "highest_category_fee", codEnabled: true, onlineEnabled: true, upiId: "shop@okaxis", // UPI QR is offered only when the owner has a UPI ID
     });
     invalidatePlatformRulesCache();
     return { customer, seller, header, product, ct: token(customer._id, "user"), at: token(new mongoose.Types.ObjectId(), "admin") };
@@ -222,6 +222,23 @@ const MIN = 60 * 1000;
       expect((await place("UPI_QR")).status).toBe(400);
       expect((await place("COD")).status).toBe(201);
       await savePayment(allOn);
+      expect((await place("UPI_QR")).status).toBe(201);
+    });
+
+    it("no UPI ID saved: UPI QR is not offered and is refused, COD and online still work; saving a UPI ID turns it on", async () => {
+      await Setting.updateOne({}, { $set: { upiId: "" } });
+      invalidatePlatformRulesCache();
+
+      const pv = await preview(localAddress);
+      expect(pv.body.result.allowedPaymentModes).toEqual({ COD: true, ONLINE: true, UPI_QR: false });
+      expect((await place("UPI_QR")).status).toBe(400);
+      expect((await place("COD")).status).toBe(201);
+      expect((await place("ONLINE")).status).toBe(201);
+      // the owner's own switch is still shown as ON on the admin page (it only needs the UPI ID)
+      expect((await publicSettings()).body.result.paymentModes.local.upiQr).toBe(true);
+
+      await Setting.updateOne({}, { $set: { upiId: "shop@okaxis" } });
+      invalidatePlatformRulesCache();
       expect((await place("UPI_QR")).status).toBe(201);
     });
 

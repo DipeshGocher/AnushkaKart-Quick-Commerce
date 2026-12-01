@@ -45,7 +45,7 @@ const COMMON_EMOJIS = [
 ];
 
 const FOOTER_BG_PRESETS = [
-    { name: "Default Brand Dark (Screenshot)", val: "" },
+    { name: "Default Brand Dark", val: "" },
     { name: "Midnight Charcoal", val: "#0f172a" },
     { name: "Deep Royal Navy", val: "linear-gradient(135deg, #020617 0%, #1e3a8a 100%)" },
     { name: "Emerald Luxe Dark", val: "linear-gradient(135deg, #051108 0%, #064e3b 100%)" },
@@ -61,12 +61,10 @@ const DEFAULT_QUICK_LINKS = [
     { label: 'Contact & Help', url: '/support' },
 ];
 
+// Only the page that always exists. Category links must point to the owner's REAL categories: use
+// "Auto-Sync From Header Categories" below. (Made-up category pages would be broken links in the footer.)
 const DEFAULT_CATEGORIES_LINKS = [
     { label: 'All Categories', url: '/categories' },
-    { label: 'Groceries & Daily Essentials', url: '/category/Grocery' },
-    { label: 'Fashion & Apparel', url: '/category/Fashion' },
-    { label: 'Electronics & Gadgets', url: '/category/Electronics' },
-    { label: 'Home & Kitchen Appliances', url: '/category/Home%20Appliances' },
 ];
 
 const BADGE_BG_PRESETS = [
@@ -125,15 +123,15 @@ export default function LayoutBranding() {
             banners: []
         },
         // Footer Customization
-        footerDescription: 'Your daily dose of fresh, organic, and healthy products delivered straight to your door. Freshness guaranteed.',
+        footerDescription: '',
         footerQuickLinksTitle: 'Quick Links',
         footerQuickLinks: DEFAULT_QUICK_LINKS,
         footerCategoriesTitle: 'Categories',
         footerCategoriesLinks: DEFAULT_CATEGORIES_LINKS,
         footerContactTitle: 'Contact Us',
-        address: 'Corporate House, RNT Marg',
-        supportPhone: '+91 98765 43210',
-        supportEmail: 'support@appzeto.com',
+        address: '',
+        supportPhone: '',
+        supportEmail: '',
         facebook: '',
         twitter: '',
         instagram: '',
@@ -186,7 +184,8 @@ export default function LayoutBranding() {
                     linkedin: data.linkedin ?? prev.linkedin,
                     footerCopyright: data.footerCopyright ?? prev.footerCopyright,
                     footerPrivacyUrl: data.footerPrivacyUrl ?? prev.footerPrivacyUrl,
-                    footerTermsUrl: data.footerTermsUrl ?? prev.footerTermsUrl,
+                    // '/support' was saved here by mistake in the past: the Terms of Service page is /terms-and-conditions
+                    footerTermsUrl: (data.footerTermsUrl && data.footerTermsUrl !== '/support') ? data.footerTermsUrl : prev.footerTermsUrl,
                     footerBgColor: data.footerBgColor ?? prev.footerBgColor,
                     footerEnabled: data.footerEnabled !== undefined ? data.footerEnabled : prev.footerEnabled
                 }));
@@ -545,7 +544,7 @@ export default function LayoutBranding() {
                                 Layout & Branding Studio
                             </h1>
                             <p className="text-xs text-slate-500 font-medium mt-0.5">
-                                Centralized CMS hub for App Logo, 30-Min Delivery Badge, Promotional Banners, and Brand Themes.
+                                Your app logo, the 30 min badge, promotional banners and the website footer, all in one place.
                             </p>
                         </div>
                     </div>
@@ -603,7 +602,7 @@ export default function LayoutBranding() {
                     <Card className="p-6 md:p-8 bg-white border border-slate-100 rounded-2xl shadow-sm space-y-6">
                         <div>
                             <h2 className="text-base font-black text-slate-900">App Logos & Visual Identity</h2>
-                            <p className="text-xs text-slate-500">Configure logo and favicon shown across customer and seller portals.</p>
+                            <p className="text-xs text-slate-500">The logo and the small browser icon shown across the customer, seller and delivery apps. Both are optional: if you leave them empty, the standard logo is used.</p>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -714,13 +713,13 @@ export default function LayoutBranding() {
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
                             <div>
                                 <div className="flex items-center gap-2">
-                                    <h2 className="text-base font-black text-slate-900">30-Min Fast Delivery Header Badge</h2>
+                                    <h2 className="text-base font-black text-slate-900">30 min badge in the header</h2>
                                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-600 border border-amber-200">
                                         Customer Header Div
                                     </span>
                                 </div>
                                 <p className="text-xs text-slate-500 mt-1">
-                                    Customize the speed delivery badge shown right next to the user address in the top header.
+                                    The small badge next to the customer's address at the top of the website. Every customer sees it. Use the switch to hide it.
                                 </p>
                             </div>
 
@@ -754,16 +753,16 @@ export default function LayoutBranding() {
                                 {/* Badge Text */}
                                 <div className="space-y-2">
                                     <label className="text-[11px] font-black text-slate-500 uppercase tracking-wider">
-                                        Badge Text (Delivery Promise)
+                                        Badge text <span className="ml-2 align-middle text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Optional</span>
                                     </label>
                                     <input
                                         type="text"
                                         value={settings.deliveryBadgeText}
                                         onChange={(e) => handleInputChange('deliveryBadgeText', e.target.value)}
                                         className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500/20"
-                                        placeholder="E.g. 30 min, 15 min, Express"
+                                        placeholder="30 min"
                                     />
-                                    <p className="text-[11px] text-slate-400">Examples: &quot;30 min&quot;, &quot;10-15 mins&quot;, &quot;Express&quot;, &quot;Same Day&quot;</p>
+                                    <p className="text-[11px] text-slate-500">Only these words are shown on the badge (no icon). If you leave it empty, it says &quot;30 min&quot;.</p>
                                 </div>
 
                                 {/* Background Presets & Custom Gradient */}
@@ -837,18 +836,17 @@ export default function LayoutBranding() {
                                                 <MapPin className="h-4 w-4" />
                                             </div>
                                             <div className="truncate">
-                                                <p className="text-[11px] font-black text-slate-800 leading-tight">Home • Sector 14</p>
-                                                <p className="text-[10px] text-slate-400 truncate">Near City Mall, Jaipur...</p>
+                                                <p className="text-[11px] font-black text-slate-800 leading-tight">Home</p>
+                                                <p className="text-[10px] text-slate-400 truncate">Sample address (preview only)</p>
                                             </div>
                                         </div>
 
-                                        {/* The 30 min badge */}
+                                        {/* The delivery time badge */}
                                         {settings.deliveryBadgeEnabled !== false ? (
                                             <div
                                                 className="px-3 py-1.5 rounded-xl flex items-center gap-1.5 text-white font-black text-xs shadow-sm shrink-0 transition-all select-none animate-in fade-in"
                                                 style={{ background: settings.deliveryBadgeBg || 'linear-gradient(135deg, #ff9f43 0%, #ff793f 100%)' }}
                                             >
-                                                <Zap className="h-3.5 w-3.5 fill-current" />
                                                 <span>{settings.deliveryBadgeText || '30 min'}</span>
                                             </div>
                                         ) : (
@@ -1083,7 +1081,7 @@ export default function LayoutBranding() {
                                         onError={(e) => { e.target.style.display = 'none'; }}
                                     />
                                     <p className="text-[11px] leading-relaxed text-slate-300 line-clamp-3">
-                                        {settings.footerDescription || 'Your daily dose of fresh, organic, and healthy products delivered straight to your door.'}
+                                        {settings.footerDescription || 'Your short description appears here.'}
                                     </p>
                                     <div className="flex gap-2 text-slate-400 pt-1">
                                         {settings.facebook && <span className="p-1.5 bg-white/10 rounded-full"><Facebook size={12} /></span>}
@@ -1128,15 +1126,15 @@ export default function LayoutBranding() {
                                     <div className="space-y-1.5 text-[11px] text-slate-300">
                                         <div className="flex items-center gap-2">
                                             <MapPin size={12} className="text-brand-400 shrink-0" />
-                                            <span className="truncate">{settings.address || 'Corporate House, RNT Marg'}</span>
+                                            <span className="truncate">{settings.address || 'Your address (set in Settings)'}</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <Phone size={12} className="text-brand-400 shrink-0" />
-                                            <span>{settings.supportPhone || '+91 98765 43210'}</span>
+                                            <span>{settings.supportPhone || 'Your phone (set in Settings)'}</span>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <Mail size={12} className="text-brand-400 shrink-0" />
-                                            <span className="truncate">{settings.supportEmail || 'support@anushkaconnect.com'}</span>
+                                            <span className="truncate">{settings.supportEmail || 'Your email (set in Settings)'}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -1173,7 +1171,7 @@ export default function LayoutBranding() {
                                     rows={3}
                                     value={settings.footerDescription || ''}
                                     onChange={(e) => handleInputChange('footerDescription', e.target.value)}
-                                    placeholder="Your daily dose of fresh, organic, and healthy products..."
+                                    placeholder="A short line about your store, shown in the website footer..."
                                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 focus:bg-white transition-all resize-none"
                                 />
                             </div>

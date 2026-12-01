@@ -86,7 +86,7 @@ function buildApp() {
   app.post(
     "/api/orders/:id/delivered",
     verifyToken,
-    allowRoles("delivery", "admin", "seller"),
+    allowRoles("delivery", "admin"),
     markOrderDeliveredAndSettle,
   );
   app.post(

@@ -195,10 +195,24 @@ async function loadSettingsDoc() {
   // never needs the model layer.
   const { default: Setting } = await import("../models/setting.js");
   const doc = await Setting.findOne({ $or: [{ tenantId: null }, { tenantId: { $exists: false } }] })
-    .select("paymentModes returnWindows codEnabled onlineEnabled upiEnabled")
+    .select("paymentModes returnWindows codEnabled onlineEnabled upiEnabled upiId")
     .lean();
   cache = { at: Date.now(), doc: doc || null };
   return cache.doc;
+}
+
+/**
+ * UPI QR needs the owner's UPI ID. With none saved the QR would point nowhere (or at someone else's account),
+ * so UPI QR is NOT offered to customers until an ID is set. (The admin Payment Modes page keeps showing the
+ * owner's own switch, with a warning.) Without a settings document at all nothing is changed.
+ */
+export function withUpiAvailability(modes, doc) {
+  if (!doc) return modes;
+  if (String(doc.upiId || "").trim()) return modes;
+  return {
+    local: { ...modes.local, upiQr: false },
+    shiprocket: { ...modes.shiprocket, upiQr: false },
+  };
 }
 
 /** @returns {Promise<{paymentModes: ReturnType<typeof normalizePaymentModes>, returnWindows: ReturnType<typeof normalizeReturnWindows>}>} */
@@ -209,7 +223,7 @@ export async function getPlatformRules() {
   } catch {
     doc = null; // a settings read problem must never block ordering or returns: use the defaults
   }
-  return { paymentModes: normalizePaymentModes(doc), returnWindows: normalizeReturnWindows(doc) };
+  return { paymentModes: withUpiAvailability(normalizePaymentModes(doc), doc), returnWindows: normalizeReturnWindows(doc) };
 }
 
 export async function getReturnWindowFor(fulfillmentType) {

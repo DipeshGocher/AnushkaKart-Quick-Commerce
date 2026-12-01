@@ -38,7 +38,7 @@ export const getSellerEarnings = async (req, res) => {
             .sort({ createdAt: -1 })
             .populate({
                 path: "order",
-                select: "orderId status workflowStatus paymentBreakdown customer address shippingAddress deliveryAddress",
+                select: "orderId status workflowStatus paymentBreakdown financeFlags settlementStatus customer address shippingAddress deliveryAddress",
                 populate: { path: "customer", select: "name phone" },
             });
 
@@ -181,7 +181,12 @@ export const getSellerEarnings = async (req, res) => {
                         t.status === "Settled" ||
                         t.status === "Completed"
                     ) {
-                        resolvedStatus = "Settled";
+                        // Delivered, but the money is still inside the return window: the seller cannot withdraw
+                        // it yet, so it must not read "Settled".
+                        const payoutHeld =
+                            t.order?.settlementStatus?.sellerPayout === "HOLD" ||
+                            t.order?.financeFlags?.sellerPayoutHeld === true;
+                        resolvedStatus = payoutHeld ? "On Hold" : "Settled";
                     } else {
                         resolvedStatus = "Pending";
                     }

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useCart } from "../../context/CartContext";
 import { customerApi } from "../../services/customerApi";
 import CategoryIcon from "@shared/components/CategoryIcon";
-import { MapPin, Home, ChevronRight, LayoutGrid, ShoppingBag, Zap } from 'lucide-react';
+import { MapPin, Home, ChevronRight, LayoutGrid, ShoppingBag } from 'lucide-react';
 import { getCustomerHeaderColor, buildMiniCartColor, isBrightColor, getCategoryHeaderColor, getCategoryHeaderTextColor, getBaseHexColor } from "../../utils/headerTheme";
 import { setStatusBarColor } from "@/core/utils/statusBar";
 import VoiceSearchModal from "./VoiceSearchModal";
@@ -25,6 +25,7 @@ import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNone
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { useTranslation } from "@core/context/LanguageContext";
+import { deliveryBadgeLabel } from "../../utils/deliveryBadge";
 
 export function truncateCategoryName(name, maxLength = 12) {
   if (!name || typeof name !== "string") return "";
@@ -38,11 +39,12 @@ export function truncateCategoryName(name, maxLength = 12) {
 }
 
 function DeliveryBadge({ settings, className }) {
+  // Shown to every customer, as plain text (no icon). The owner can switch it off or change the words in
+  // Layout & Branding; with no text saved it says "30 min".
   if (settings?.deliveryBadgeEnabled === false) return null;
 
   const bg = settings?.deliveryBadgeBg || 'linear-gradient(135deg, #ff9f43 0%, #ff793f 100%)';
-  const rawText = settings?.deliveryBadgeText;
-  const text = (typeof rawText === 'string' && rawText.trim() !== '') ? rawText.trim() : '30 min';
+  const text = deliveryBadgeLabel({ adminText: settings?.deliveryBadgeText });
 
   return (
     <div 
@@ -55,7 +57,6 @@ function DeliveryBadge({ settings, className }) {
         color: '#ffffff'
       }}
     >
-      <Zap className="h-3.5 w-3.5 fill-current shrink-0" />
       <span 
         className="text-[11.5px] font-black leading-none tracking-tight whitespace-nowrap"
         style={{ color: '#ffffff', WebkitTextFillColor: '#ffffff' }}

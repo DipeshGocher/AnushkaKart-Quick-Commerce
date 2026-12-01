@@ -1,6 +1,54 @@
 import mongoose from "mongoose";
 import User from "../../models/customer.js";
 import Order from "../../models/order.js";
+import Wallet from "../../models/wallet.js";
+
+// What a customer has really spent: orders that were not cancelled and not refunded in full. (A cancelled order
+// used to be added to "Total spend" as well.) The amount is everything the customer paid for the order,
+// including the part paid from the refund wallet.
+const SPEND_STAGE = {
+  $addFields: {
+    validOrders: {
+      $filter: {
+        input: "$userOrders",
+        as: "o",
+        cond: {
+          $and: [
+            { $ne: ["$$o.status", "cancelled"] },
+            { $ne: ["$$o.orderStatus", "cancelled"] },
+            { $ne: ["$$o.returnStatus", "refund_completed"] },
+          ],
+        },
+      },
+    },
+    cancelledOrderList: {
+      $filter: {
+        input: "$userOrders",
+        as: "o",
+        cond: { $or: [{ $eq: ["$$o.status", "cancelled"] }, { $eq: ["$$o.orderStatus", "cancelled"] }] },
+      },
+    },
+  },
+};
+const SPEND_FIELDS = {
+  totalOrders: { $size: "$userOrders" }, // every order the customer placed
+  spentOrders: { $size: "$validOrders" }, // the ones that count as spend
+  cancelledOrders: { $size: "$cancelledOrderList" },
+  totalSpent: {
+    $sum: {
+      $map: {
+        input: "$validOrders",
+        as: "o",
+        in: {
+          $add: [
+            { $ifNull: ["$$o.paymentBreakdown.grandTotal", { $ifNull: ["$$o.pricing.total", 0] }] },
+            { $ifNull: ["$$o.paymentBreakdown.walletAmount", 0] },
+          ],
+        },
+      },
+    },
+  },
+};
 
 export async function getUsersData({ page, limit, skip }) {
   const pipeline = [
@@ -13,6 +61,7 @@ export async function getUsersData({ page, limit, skip }) {
         as: "userOrders",
       },
     },
+    SPEND_STAGE,
     {
       $project: {
         id: { $toString: "$_id" },
@@ -23,8 +72,7 @@ export async function getUsersData({ page, limit, skip }) {
         status: {
           $cond: [{ $eq: ["$isActive", false] }, "inactive", "active"],
         },
-        totalOrders: { $size: "$userOrders" },
-        totalSpent: { $sum: "$userOrders.pricing.total" },
+        ...SPEND_FIELDS,
         lastOrderDate: { $max: "$userOrders.createdAt" },
         avatar: {
           $concat: [
@@ -75,6 +123,7 @@ export async function getUserByIdData(id) {
         as: "userOrders",
       },
     },
+    SPEND_STAGE,
     {
       $project: {
         id: { $toString: "$_id" },
@@ -85,8 +134,7 @@ export async function getUserByIdData(id) {
         status: {
           $cond: [{ $eq: ["$isActive", false] }, "inactive", "active"],
         },
-        totalOrders: { $size: "$userOrders" },
-        totalSpent: { $sum: "$userOrders.pricing.total" },
+        ...SPEND_FIELDS,
         lastOrderDate: { $max: "$userOrders.createdAt" },
         avatar: {
           $concat: [
@@ -109,6 +157,8 @@ export async function getUserByIdData(id) {
     .populate("items.product", "name mainImage");
 
   const selectedUser = user[0];
+  const wallet = await Wallet.findOne({ ownerType: "CUSTOMER", ownerId: selectedUser._id }).lean();
+  selectedUser.walletBalance = Number(wallet?.availableBalance ?? 0);
   const addresses = Array.isArray(selectedUser.addresses)
     ? selectedUser.addresses
     : [];

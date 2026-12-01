@@ -20,6 +20,7 @@ import Card from "@/shared/components/ui/Card";
 import { toast } from "sonner";
 import { deliveryApi } from "../services/deliveryApi";
 import { Loader2 } from "lucide-react";
+import { describeStore, storeCoords, storeNavigationUrl } from "../utils/storeLocation";
 import DeliveryTrackingMap from "../components/DeliveryTrackingMap";
 import DeliverySlideButton from "../components/DeliverySlideButton";
 import OtpInput from "../components/OtpInput";
@@ -376,11 +377,8 @@ const OrderDetails = () => {
     );
     const routeDurationSeconds = Number(routeStats?.routeDurationSeconds);
     const riderLocation = routeStats?.rider || cachedRiderLocation;
-    const sellerCoords = order?.seller?.location?.coordinates;
-    const sellerLocation =
-      Array.isArray(sellerCoords) && sellerCoords.length >= 2
-        ? { lat: sellerCoords[1], lng: sellerCoords[0] }
-        : null;
+    // null when the store has no real coordinates (never the unset default [0, 0])
+    const sellerLocation = storeCoords(order?.seller);
     // Return: steps 1-2 navigate to customer, steps 3-4 navigate to seller
     const targetLocation = isReturn
       ? step <= 2
@@ -494,20 +492,22 @@ const OrderDetails = () => {
   };
 
   const handleNavigate = () => {
-    const pickupCoords = order?.seller?.location?.coordinates;
-    const pickupLocation =
-      Array.isArray(pickupCoords) && pickupCoords.length >= 2
-        ? { lat: pickupCoords[1], lng: pickupCoords[0] }
-        : null;
     const customerLocation = order?.address?.location;
 
-    const dest = isReturn
-      ? step <= 1
-        ? customerLocation
-        : pickupLocation
-      : step >= 3
-        ? customerLocation
-        : pickupLocation;
+    // Heading to the store (pickup) or to the customer?
+    const goingToStore = isReturn ? step > 1 : step < 3;
+    if (goingToStore) {
+      // Exact pin when the store has one, else a Google Maps search for its name + address.
+      const url = storeNavigationUrl(order?.seller);
+      if (url) {
+        window.open(url, "_blank");
+      } else {
+        toast.error("This store has no address or location saved. Please call the store to ask the way.");
+      }
+      return;
+    }
+
+    const dest = customerLocation;
 
     if (
       dest &&
@@ -586,6 +586,8 @@ const OrderDetails = () => {
       setAccepting(false);
     }
   };
+
+  const storeInfo = describeStore(order?.seller);
 
   const isCancelled = useMemo(() => {
     const ws = String(order?.workflowStatus || "").toUpperCase();
@@ -1004,17 +1006,29 @@ const OrderDetails = () => {
                 </div>
                 <div className="p-4">
                   <h3 className="font-bold text-lg mb-1">
-                    {isReturn
-                      ? order.address?.name || "Customer"
-                      : order.seller?.shopName || "Store Location"}
+                    {isReturn ? order.address?.name || "Customer" : storeInfo.name}
                   </h3>
                   <p className="text-gray-500 text-sm mb-4 leading-relaxed">
                     {isReturn
                       ? order.address?.address || "Address not available"
-                      : order.seller?.address || "Address not available"}
+                      : storeInfo.address ||
+                        (storeInfo.pinnedOnly
+                          ? "No written address. The store is pinned on the map, tap Navigate to Store."
+                          : "Address not available")}
                   </p>
+                  {!isReturn && !storeInfo.canNavigate && (
+                    <p className="text-amber-700 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold p-3 mb-3">
+                      This store has no address or map location saved.
+                      {storeInfo.phone ? " Call the store to ask the way." : " Please contact support."}
+                    </p>
+                  )}
                   {!isCancelled && (
-                    <Button onClick={handleNavigate} className="w-full" variant="outline">
+                    <Button
+                      onClick={handleNavigate}
+                      disabled={!isReturn && !storeInfo.canNavigate}
+                      className="w-full"
+                      variant="outline"
+                    >
                       <Navigation size={18} className="mr-2" />{" "}
                       {isReturn ? "Navigate to Customer" : "Navigate to Store"}
                     </Button>
@@ -1096,16 +1110,15 @@ const OrderDetails = () => {
                 </div>
                 <div className="p-4">
                   <h3 className="font-bold text-lg mb-1">
-                    {isReturn
-                      ? order.seller?.shopName || "Seller Store"
-                      : order.address?.name || "Customer"}
+                    {isReturn ? storeInfo.name : order.address?.name || "Customer"}
                   </h3>
                   <p className="text-gray-500 text-sm mb-1">
-                    {isReturn ? order.seller?.address : order.address?.address}
+                    {isReturn ? storeInfo.address || "Address not available" : order.address?.address}
                   </p>
-                  <p className="text-gray-500 text-sm mb-4">
-                    {isReturn ? order.seller?.address : order.address?.city}
-                  </p>
+                  {!isReturn && (
+                    <p className="text-gray-500 text-sm mb-4">{order.address?.city}</p>
+                  )}
+                  {isReturn && <div className="mb-3" />}
                   {!isDelivered && !isCancelled && (
                     <Button onClick={handleNavigate} className="w-full bg-black  hover:bg-brand-700 text-primary-foreground border-none">
                       <Navigation size={18} className="mr-2" />{" "}

@@ -48,9 +48,12 @@ const AdminWallet = () => {
         },
         {
             id: 'owed',
-            label: 'Sellers & Riders can claim',
+            label: 'Owed to Sellers & Riders',
             value: rupees(overview.owedToPartners),
-            description: `Sellers ${rupees(overview.owedToSellers)} • Riders ${rupees(overview.owedToRiders)}`,
+            // money of delivered orders is held for the return window: owed, but the seller cannot claim it yet
+            description: overview.sellerOnHold > 0
+                ? `Sellers ${rupees(overview.owedToSellers)} (${rupees(overview.sellerOnHold)} on hold until the return window ends) • Riders ${rupees(overview.owedToRiders)}`
+                : `Sellers ${rupees(overview.owedToSellers)} • Riders ${rupees(overview.owedToRiders)}`,
             icon: Users,
             bg: 'bg-rose-50',
             iconColor: 'text-rose-600',

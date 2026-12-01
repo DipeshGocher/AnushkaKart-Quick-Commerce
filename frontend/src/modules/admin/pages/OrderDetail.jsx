@@ -6,6 +6,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import Card from '@shared/components/ui/Card';
 import Badge from '@shared/components/ui/Badge';
 import AdminLiveTrackingSection from '../components/orders/AdminLiveTrackingSection';
+import OrderMoneySplit from '../components/orders/OrderMoneySplit';
+import { joinAddressParts } from '../utils/orderMoney';
 import AdminOrderOutcomeSection from '../components/orders/AdminOrderOutcomeSection';
 import AdminShiprocketTrackingSection from '../components/orders/AdminShiprocketTrackingSection';
 import { adminApi } from '../services/adminApi';
@@ -62,11 +64,8 @@ const priceRows = (p = {}) =>
         ['Discount', p.discount, -1],
     ].filter(([label, v]) => label === 'Subtotal' || Number(v) > 0);
 
-const addressText = (a = {}) =>
-    [a.address, a.landmark, a.city, a.state, a.pincode]
-        .map((x) => (x == null ? '' : String(x).trim()))
-        .filter(Boolean)
-        .join(', ');
+// the same city / state / pincode is not written twice when the street address already contains it
+const addressText = joinAddressParts;
 
 const PAYMENT_MODE_LABEL = { COD: 'Cash on Delivery', CASH: 'Cash on Delivery', UPI_QR: 'UPI QR Code', ONLINE: 'Online (Razorpay)', WALLET: 'Wallet' };
 const PAYMENT_STATUS_LABEL = {
@@ -626,6 +625,9 @@ const OrderDetail = () => {
                             </div>
                         </div>
                     </Card>
+
+                    {/* Who gets what: customer, seller, platform */}
+                    <OrderMoneySplit order={order} />
 
                     {/* Shop Details */}
                     <Card className="border-none shadow-xl ring-1 ring-slate-100 bg-white rounded-2xl p-6">
@@ -1243,7 +1245,7 @@ const OrderDetail = () => {
                                 This is a system-generated commercial invoice. No physical signature required.
                             </div>
                             <div style={{ fontSize: "10px", color: "#94a3b8", marginTop: "5px" }}>
-                                {settings?.appName || 'Anushka Connect'} • Customer Support: support@anushkaconnect.com
+                                {settings?.appName || 'Anushka Connect'}{settings?.supportEmail ? ` • Customer Support: ${settings.supportEmail}` : ''}
                             </div>
                         </div>
                     </div>

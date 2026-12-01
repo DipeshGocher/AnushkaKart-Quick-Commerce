@@ -23,6 +23,7 @@ export async function loadLocalPincodes(forceRefresh = false) {
       if (Array.isArray(list)) {
         cachedLocalPincodes = new Set(list.map((p) => String(p).trim()));
       }
+
       isPincodesLoaded = true;
       lastFetchedAt = Date.now();
       return cachedLocalPincodes;

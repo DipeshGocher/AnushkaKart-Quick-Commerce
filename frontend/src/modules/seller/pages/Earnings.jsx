@@ -76,7 +76,7 @@ const Earnings = () => {
               Earnings Overview
             </h2>
             <p className="text-xs text-gray-500 font-medium hidden md:block mt-0.5">
-              Real-time revenue, in-transit payouts and withdrawal balance
+              Your earnings after commission, money on hold and withdrawal balance
             </p>
           </div>
           <div className="flex space-x-3">
@@ -129,7 +129,7 @@ const Earnings = () => {
             <div className="flex justify-between items-start">
               <div>
                 <p className="text-indigo-100 font-semibold text-xs uppercase tracking-wider">
-                  Total Delivered Revenue
+                  Total Earnings (Delivered Orders)
                 </p>
                 <h3 className="text-3xl font-black mt-2 tracking-tight">
                   ₹{formatCurrency(data?.balances?.totalRevenue)}
@@ -139,9 +139,15 @@ const Earnings = () => {
                 <DollarSign className="h-6 w-6 text-white" />
               </div>
             </div>
-            <div className="mt-6 flex items-center text-emerald-200 bg-white/10 w-fit px-3 py-1 rounded-full text-xs font-semibold">
-              <CheckCircle2 className="h-3.5 w-3.5 mr-1.5 text-emerald-300" />
-              <span>Settled from completed orders</span>
+            <div className="mt-6 space-y-2">
+              <div className="flex items-center text-emerald-200 bg-white/10 w-fit px-3 py-1 rounded-full text-xs font-semibold">
+                <CheckCircle2 className="h-3.5 w-3.5 mr-1.5 text-emerald-300" />
+                <span>Your share after admin commission</span>
+              </div>
+              <p className="text-xs font-semibold text-indigo-100">
+                On hold (return window open): ₹{formatCurrency(data?.balances?.onHoldBalance)} &middot; Ready to withdraw: ₹
+                {formatCurrency(data?.balances?.availableBalance)}
+              </p>
             </div>
           </Card>
         </BlurFade>
@@ -318,7 +324,7 @@ const Earnings = () => {
                       ? "bg-emerald-600 text-white shadow-sm"
                       : "text-slate-500 hover:text-slate-800"
                   )}>
-                  Settled Only
+                  Moved to Balance
                 </button>
               </div>
             </div>
@@ -339,6 +345,7 @@ const Earnings = () => {
                   .map((txn, i) => {
                     const isCancelled = txn.status === "Cancelled";
                     const isSettled = txn.status === "Settled";
+                    const isOnHold = txn.status === "On Hold";
 
                     return (
                       <tr
@@ -353,7 +360,11 @@ const Earnings = () => {
                         <td className="py-3 px-4">
                           {isSettled ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              Settled
+                              Moved to Balance
+                            </span>
+                          ) : isOnHold ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-sky-50 text-sky-700 border border-sky-200">
+                              On Hold
                             </span>
                           ) : isCancelled ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-slate-100 text-slate-500 border border-slate-200">
@@ -379,7 +390,16 @@ const Earnings = () => {
                               <span className="text-sm font-black text-emerald-700">
                                 +₹{formatCurrency(txn.amount)}
                               </span>
-                              <p className="text-[10px] text-emerald-600 font-medium">Settled to balance</p>
+                              <p className="text-[10px] text-emerald-600 font-medium">Moved to your balance (not sent to bank yet)</p>
+                            </div>
+                          ) : isOnHold ? (
+                            <div>
+                              <span className="text-sm font-black text-sky-700">
+                                +₹{formatCurrency(txn.amount)}
+                              </span>
+                              <p className="text-[10px] text-sky-600 font-medium">
+                                On hold until the return window closes
+                              </p>
                             </div>
                           ) : (
                             <div>

@@ -29,6 +29,8 @@ function coordsToLatLng(coords) {
   if (!Array.isArray(coords) || coords.length < 2) return null;
   const [lng, lat] = coords;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  // [0, 0] is the "never set" default of a store location, not a real place
+  if (Math.abs(lat) < 1e-5 && Math.abs(lng) < 1e-5) return null;
   return { lat, lng };
 }
 

@@ -236,9 +236,11 @@ const OrderDetailPage = () => {
   const [isSubmittingUtr, setIsSubmittingUtr] = useState(false);
   const [isCopiedUpi, setIsCopiedUpi] = useState(false);
 
-  const upiId = settings?.upiId || "anushkaconnect@okaxis";
-  const upiDisplayName = settings?.upiDisplayName || "Anushka Connect";
-  const supportWhatsapp = settings?.supportWhatsappNumber || settings?.whatsappNumber || "8209224481";
+  // The owner's own details from Settings. No built-in fallback: a payment must never be shown for a UPI ID or a
+  // WhatsApp number that the owner did not enter.
+  const upiId = settings?.upiId || "";
+  const upiDisplayName = settings?.upiDisplayName || settings?.appName || "";
+  const supportWhatsapp = settings?.supportWhatsappNumber || settings?.whatsappNumber || "";
 
   const orderQrWrapRef = useRef(null);
   const [isDownloadingQr, setIsDownloadingQr] = useState(false);
@@ -318,9 +320,11 @@ const OrderDetailPage = () => {
 
   const cleanWhatsappDigits = String(supportWhatsapp).replace(/\D/g, "");
   const whatsappPhone = cleanWhatsappDigits.length === 10 ? `91${cleanWhatsappDigits}` : cleanWhatsappDigits;
-  const whatsappSupportUrl = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
-    `Hi Admin, my payment for Order #${order?.orderId} of ₹${order?.pricing?.total} was rejected. UTR: ${order?.utrNumber || 'N/A'}. Please help verify.`
-  )}`;
+  const whatsappSupportUrl = whatsappPhone
+    ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(
+        `Hi Admin, my payment for Order #${order?.orderId} of ₹${order?.pricing?.total} was rejected. UTR: ${order?.utrNumber || 'N/A'}. Please help verify.`
+      )}`
+    : "";
   const [routePolyline, setRoutePolyline] = useState(null);
   const [handoffOtp, setHandoffOtp] = useState(null);
   const [clockTick, setClockTick] = useState(Date.now());
@@ -1733,6 +1737,7 @@ const OrderDetailPage = () => {
                     )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      {whatsappSupportUrl && (
                       <a
                         href={whatsappSupportUrl}
                         target="_blank"
@@ -1742,6 +1747,7 @@ const OrderDetailPage = () => {
                         <MessageCircle size={15} />
                         Chat on WhatsApp
                       </a>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -2313,10 +2319,14 @@ const OrderDetailPage = () => {
               <div className="text-center bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
                 <div className="relative inline-block">
                   <div ref={orderQrWrapRef} className="bg-white p-3.5 rounded-2xl shadow-sm inline-block border border-slate-200">
-                    <QRCode
-                      value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiDisplayName)}&am=${order.pricing?.total}&cu=INR&tn=${encodeURIComponent(`Order_${order.orderId}`)}`}
-                      size={170}
-                    />
+                    {upiId ? (
+                      <QRCode
+                        value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiDisplayName)}&am=${order.pricing?.total}&cu=INR&tn=${encodeURIComponent(`Order_${order.orderId}`)}`}
+                        size={170}
+                      />
+                    ) : (
+                      <p className="w-[170px] text-xs font-bold text-rose-600">UPI payment is not set up yet. Please contact support.</p>
+                    )}
                   </div>
                   <button
                     type="button"

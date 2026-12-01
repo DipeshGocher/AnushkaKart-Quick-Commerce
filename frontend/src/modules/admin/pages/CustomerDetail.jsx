@@ -31,6 +31,7 @@ import {
 import { cn } from '@/lib/utils';
 import Modal from '@shared/components/ui/Modal';
 import { useToast } from '@shared/components/ui/Toast';
+import { joinAddressParts } from '../utils/orderMoney';
 
 const CustomerDetail = () => {
     const { id } = useParams();
@@ -188,13 +189,23 @@ const CustomerDetail = () => {
                                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">
                                     Customer since {new Date(customer.joinedDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
                                 </p>
+                                <div className="mt-3 flex flex-wrap items-center justify-center md:justify-start gap-x-6 gap-y-2">
+                                    <span className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                                        <Phone className="h-4 w-4 text-slate-400" />
+                                        {customer.phone ? <a href={`tel:${customer.phone}`} className="hover:text-primary">{customer.phone}</a> : <span className="text-slate-400 font-semibold">No phone number</span>}
+                                    </span>
+                                    <span className="flex items-center gap-2 text-sm font-bold text-slate-700">
+                                        <Mail className="h-4 w-4 text-slate-400" />
+                                        {customer.email ? <a href={`mailto:${customer.email}`} className="hover:text-primary">{customer.email}</a> : <span className="text-slate-400 font-semibold">No email</span>}
+                                    </span>
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                                 {[
-                                    { label: 'Total Spend', value: `₹${(customer.totalSpent || 0).toLocaleString()}`, trend: 'Lifetime', icon: IndianRupee, color: 'emerald' },
-                                    { label: 'Orders Placed', value: customer.totalOrders || 0, trend: 'Lifetime', icon: ShoppingBag, color: 'blue' },
-                                    { label: 'Average Spend', value: `₹${customer.totalOrders > 0 ? Math.round(customer.totalSpent / customer.totalOrders).toLocaleString() : 0}`, trend: 'Per Order', icon: TrendingUp, color: 'indigo' },
+                                    { label: 'Total Spend', value: `₹${(customer.totalSpent || 0).toLocaleString()}`, trend: 'Cancelled orders not counted', icon: IndianRupee, color: 'emerald' },
+                                    { label: 'Orders Placed', value: customer.totalOrders || 0, trend: customer.cancelledOrders > 0 ? `${customer.cancelledOrders} cancelled` : 'None cancelled', icon: ShoppingBag, color: 'blue' },
+                                    { label: 'Average Spend', value: `₹${customer.spentOrders > 0 ? Math.round(customer.totalSpent / customer.spentOrders).toLocaleString() : 0}`, trend: 'Per order (cancelled not counted)', icon: TrendingUp, color: 'indigo' },
                                     { label: 'Account Status', value: (customer.status || '').toUpperCase(), trend: 'Current', icon: CheckCircle2, color: 'fuchsia' },
                                 ].map((stat, i) => (
                                     <div key={i} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex flex-col items-center justify-center text-center">
@@ -224,10 +235,13 @@ const CustomerDetail = () => {
                             <h4 className="text-3xl font-black text-white">₹{(customer.totalSpent || 0).toLocaleString()}</h4>
                             <div className="mt-4 flex items-center gap-2">
                                 <div className="p-1 px-2 rounded-full bg-white/25 text-white text-[10px] font-black uppercase tracking-tighter">
-                                    {customer.totalOrders} Orders
+                                    {customer.spentOrders ?? customer.totalOrders} Orders
                                 </div>
                                 <TrendingUp className="h-4 w-4 text-white/90" />
                             </div>
+                            <p className="mt-4 text-[11px] font-bold text-white/80">
+                                Refund wallet balance: ₹{Number(customer.walletBalance || 0).toLocaleString()}
+                            </p>
                         </div>
                         <ShoppingBag className="absolute -bottom-4 -right-4 h-24 w-24 text-white/10 group-hover:scale-110 transition-transform" />
                     </Card>
@@ -264,8 +278,14 @@ const CustomerDetail = () => {
                             {(Array.isArray(customer.addresses) ? customer.addresses : []).length > 0 ? (
                                 (Array.isArray(customer.addresses) ? customer.addresses : []).map((addr, idx) => {
                                     const type = (addr.label || addr.type || 'other').toUpperCase();
-                                    const parts = [addr.fullAddress || addr.address, addr.landmark, addr.city, addr.state, addr.pincode].filter(Boolean);
-                                    const fullAddress = parts.length > 0 ? parts.join(', ') : 'No address';
+                                    // the street address often already has the city, state and pincode: say them once
+                                    const fullAddress = joinAddressParts({
+                                        address: addr.fullAddress || addr.address,
+                                        landmark: addr.landmark,
+                                        city: addr.city,
+                                        state: addr.state,
+                                        pincode: addr.pincode,
+                                    }) || 'No address';
                                     const isDefault = addr.isDefault ?? (idx === 0);
                                     return (
                                         <div key={addr._id || addr.id || idx} className={cn(

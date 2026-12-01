@@ -146,7 +146,11 @@ const ActiveDeliveryBoys = () => {
 
     // Permanently Delete Delivery Partner from Database
     const handleDelete = async (rider) => {
-        const confirmMsg = `Are you sure you want to permanently delete ${rider.name} from the database? All records will be removed and they cannot log in again.`;
+        const confirmMsg = `Delete ${rider.name} for good?
+
+This is only allowed for a rider with no orders, no money in the wallet and no cash to hand over (for example a rider added by mistake).
+
+If the rider has worked for you, press Cancel and use "Deactivate" instead: he cannot log in any more and all his records stay.`;
         if (!window.confirm(confirmMsg)) {
             return;
         }
@@ -161,7 +165,7 @@ const ActiveDeliveryBoys = () => {
             }
         } catch (error) {
             console.error('Delete rider error:', error);
-            toast.error(error?.response?.data?.message || 'Failed to delete delivery partner');
+            toast.error(error?.response?.data?.message || 'Failed to delete delivery partner', { duration: 9000 });
         }
     };
 
@@ -380,7 +384,7 @@ const ActiveDeliveryBoys = () => {
                                             </button>
                                             <button
                                                 onClick={() => handleDelete(rider)}
-                                                title="Delete rider permanently"
+                                                title="Delete (only if the rider has no orders, money or cash). Otherwise use Deactivate."
                                                 className="p-2.5 bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 rounded-xl transition-all active:scale-95"
                                             >
                                                 <Trash2 className="h-4 w-4" />
@@ -553,7 +557,7 @@ const ActiveDeliveryBoys = () => {
                                     <button
                                         onClick={() => handleDelete(viewingRider)}
                                         className="px-5 py-4 bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 rounded-2xl font-black text-xs uppercase tracking-widest transition-all active:scale-95"
-                                        title="Delete permanently"
+                                        title="Delete (only if the rider has no orders, money or cash). Otherwise use Deactivate."
                                     >
                                         <Trash2 className="h-4 w-4" />
                                     </button>

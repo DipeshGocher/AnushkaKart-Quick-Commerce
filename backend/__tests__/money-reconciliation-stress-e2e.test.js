@@ -161,7 +161,7 @@ const note = (...a) => fs.appendFileSync(OUT, a.map((x) => (typeof x === "string
       riderBasePayout: 30, baseDeliveryCharge: 30, baseDistanceCapacityKm: 0.5, incrementalKmSurcharge: 10,
       deliveryPartnerRatePerKm: 5, fleetCommissionRatePerKm: 5, fixedDeliveryFee: 30,
       customerPricingType: "fixed", customerFixedCharge: 50, riderEarningType: "fixed", riderFixedEarning: 40,
-      handlingFeeStrategy: "highest_category_fee", codEnabled: true, onlineEnabled: true,
+      handlingFeeStrategy: "highest_category_fee", codEnabled: true, onlineEnabled: true, upiId: "shop@okaxis", // UPI QR is offered only when the owner has a UPI ID
     });
     invalidatePlatformRulesCache();
   });

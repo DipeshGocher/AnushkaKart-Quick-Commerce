@@ -3,7 +3,8 @@ import Card from "@shared/components/ui/Card";
 import { Loader2, Save, Lock, CreditCard } from "lucide-react";
 import { useToast } from "@shared/components/ui/Toast";
 import { adminSettingsApi } from "../services/api/settingsApi";
-import { paymentFormFromSettings, paymentProblem, paymentPayload } from "@shared/utils/platformRules";
+import { paymentFormFromSettings, paymentProblem, paymentPayload, paymentWarnings } from "@shared/utils/platformRules";
+import { Link } from "react-router-dom";
 
 function Switch({ checked, onChange, disabled, testId, label }) {
   return (
@@ -54,6 +55,7 @@ function ModeRow({ title, hint, checked, onChange, locked, lockedNote, testId })
 const PaymentModes = () => {
   const { showToast } = useToast();
   const [form, setForm] = useState(null);
+  const [upiConfigured, setUpiConfigured] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -61,7 +63,12 @@ const PaymentModes = () => {
     let alive = true;
     adminSettingsApi
       .getSettings()
-      .then((res) => alive && setForm(paymentFormFromSettings(res.data?.result || {})))
+      .then((res) => {
+        if (!alive) return;
+        const result = res.data?.result || {};
+        setForm(paymentFormFromSettings(result));
+        setUpiConfigured(Boolean(String(result.upiId || "").trim()));
+      })
       .catch((err) => showToast(err?.response?.data?.message || "Could not load payment modes", "error"))
       .finally(() => alive && setLoading(false));
     return () => {
@@ -98,6 +105,7 @@ const PaymentModes = () => {
     );
   }
 
+  const warnings = paymentWarnings(form, { upiConfigured });
   const localOff = !form.local.cod && !form.local.online && !form.local.upiQr;
   const shipOff = !form.shiprocket.cod && !form.shiprocket.online && !form.shiprocket.upiQr;
 
@@ -128,6 +136,17 @@ const PaymentModes = () => {
         </button>
       </div>
 
+      {warnings.length > 0 && (
+        <div data-testid="payment-warnings" className="p-4 rounded-2xl bg-amber-50 ring-1 ring-amber-200 space-y-1.5">
+          {warnings.map((w) => (
+            <p key={w} className="text-xs font-bold text-amber-800">{w}</p>
+          ))}
+          {!upiConfigured && (
+            <Link to="/admin/settings" className="inline-block text-xs font-black text-blue-600 underline">Go to Settings</Link>
+          )}
+        </div>
+      )}
+
       <Card className="p-5 space-y-3 border-none ring-1 ring-slate-100">
         <div>
           <h2 className="text-base font-extrabold text-slate-900">Local delivery</h2>
@@ -149,7 +168,7 @@ const PaymentModes = () => {
         />
         <ModeRow
           title="UPI QR"
-          hint="The customer scans your QR and you approve the payment."
+          hint="The customer scans your QR and pays to your UPI ID, then you approve the payment. Needs your UPI ID in Settings."
           checked={form.local.upiQr}
           onChange={(v) => setSide("local", "upiQr", v)}
           testId="local-upi"
@@ -182,7 +201,7 @@ const PaymentModes = () => {
         />
         <ModeRow
           title="UPI QR"
-          hint="The customer scans your QR and you approve the payment."
+          hint="The customer scans your QR and pays to your UPI ID, then you approve the payment. Needs your UPI ID in Settings."
           checked={form.shiprocket.upiQr}
           onChange={(v) => setSide("shiprocket", "upiQr", v)}
           testId="ship-upi"

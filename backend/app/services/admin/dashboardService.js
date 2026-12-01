@@ -100,7 +100,9 @@ export async function getAdminDashboardStats() {
     { $limit: 4 },
   ]);
 
+  // Best sellers count real sales only: a cancelled order sold nothing.
   const topProducts = await Order.aggregate([
+    { $match: { status: { $ne: "cancelled" }, orderStatus: { $ne: "cancelled" } } },
     { $unwind: "$items" },
     {
       $group: {
@@ -151,7 +153,8 @@ export async function getAdminDashboardStats() {
             ? "error"
             : "warning",
       amount: `\u20B9${order.pricing.total}`,
-      time: "Recently",
+      createdAt: order.createdAt,
+      time: "Recently", // old clients only; the dashboard shows createdAt
     })),
     categoryData: categoryData.map((category, index) => ({
       ...category,
@@ -161,7 +164,6 @@ export async function getAdminDashboardStats() {
       name: product.name,
       sales: product.sales,
       rev: `\u20B9${product.rev.toFixed(2)}`,
-      trend: "+5%",
       cat: "Product",
       image: product.image,
       icon: "\u{1F4E6}", // Fallback package icon

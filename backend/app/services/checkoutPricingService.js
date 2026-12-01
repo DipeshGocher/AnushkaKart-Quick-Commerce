@@ -48,13 +48,24 @@ export function groupHydratedItemsBySeller(hydratedItems = []) {
   return grouped;
 }
 
-async function computeDistanceKmForSeller({ sellerId, addressLocation, session = null, isLocal = true }) {
+/**
+ * How far is the customer from the store, for the delivery charge and the rider's pay?
+ * `source` says how the number was got, so the admin can see whether it is a real road distance or an estimate:
+ *   route                  the real road distance
+ *   no_customer_location   the address has no map location: no distance, so only the base charge applies
+ *   no_store_location      the store has no map pin: 5 km is assumed
+ *   route_unavailable      the route could not be measured: 5 km is assumed
+ *   too_far_capped         more than 25 km inside a local zone: billed as 5 km
+ *   courier                a courier (Shiprocket) order: no distance is used
+ */
+export async function computeDistanceKmForSeller({ sellerId, addressLocation, session = null, isLocal = true }) {
   const normalizedLocation = normalizeLocation(addressLocation);
   if (!normalizedLocation) {
     return {
       distanceKm: 0,
       route: { distanceMeters: 0, duration: 0, polyline: '' },
-      sellerLocation: { lat: 0, lng: 0 }
+      sellerLocation: { lat: 0, lng: 0 },
+      source: isLocal ? "no_customer_location" : "courier",
     };
   }
 
@@ -68,11 +79,18 @@ async function computeDistanceKmForSeller({ sellerId, addressLocation, session =
     throw err;
   }
   const coords = seller?.location?.coordinates;
-  if (!Array.isArray(coords) || coords.length < 2) {
+  // [0, 0] is the "never set" default of a store location, not a real place: measuring from it gives a distance of
+  // thousands of km. Treat it like a missing location.
+  const storePinMissing =
+    !Array.isArray(coords) ||
+    coords.length < 2 ||
+    (Math.abs(Number(coords[0])) < 1e-5 && Math.abs(Number(coords[1])) < 1e-5);
+  if (storePinMissing) {
     return {
       distanceKm: isLocal ? 5 : 0,
       route: { distanceMeters: isLocal ? 5000 : 0, duration: 0, polyline: '' },
       sellerLocation: { lat: 0, lng: 0 },
+      source: isLocal ? "no_store_location" : "courier",
     };
   }
 
@@ -81,6 +99,7 @@ async function computeDistanceKmForSeller({ sellerId, addressLocation, session =
   // Get actual road distance
   let distanceKm = isLocal ? 5 : 0;
   let finalRoute = null;
+  let source = isLocal ? "route" : "courier";
   try {
     const route = await getCachedRoute(
       { lat: Number(sellerLat), lng: Number(sellerLng) },
@@ -92,11 +111,13 @@ async function computeDistanceKmForSeller({ sellerId, addressLocation, session =
     } else {
       distanceKm = isLocal ? 5 : 0;
       finalRoute = { distanceMeters: isLocal ? 5000 : 0, duration: 0, polyline: '' };
+      if (isLocal) source = "route_unavailable";
     }
   } catch (error) {
     // If route calculation fails or degrades, default gracefully without blocking local checkout
     distanceKm = isLocal ? 5 : 0;
     finalRoute = { distanceMeters: isLocal ? 5000 : 0, duration: 0, polyline: '' };
+    if (isLocal) source = "route_unavailable";
   }
   
   // For local orders where customer and seller share approved local pincodes,
@@ -105,11 +126,13 @@ async function computeDistanceKmForSeller({ sellerId, addressLocation, session =
   // If GPS coordinates have a wide disparity (> 25km) within the same local delivery zone,
   // cap local billing distance to a standard local radius (5km) so customer is not overcharged.
   const effectiveDistanceKm = isLocal ? (distanceKm > 25 ? 5 : Math.max(1, distanceKm)) : 0;
+  if (isLocal && distanceKm > 25 && source === "route") source = "too_far_capped";
 
   return {
     distanceKm: effectiveDistanceKm,
     route: finalRoute || { distanceMeters: effectiveDistanceKm * 1000, duration: 0, polyline: '' },
-    sellerLocation: { lat: Number(sellerLat), lng: Number(sellerLng) }
+    sellerLocation: { lat: Number(sellerLat), lng: Number(sellerLng) },
+    source
   };
 }
 
@@ -641,6 +664,8 @@ export async function buildCheckoutPricingSnapshot({
       courierDeliveryFee: liveCourierFee,
     });
     // what Cash on Delivery would add for this courier shipment (0 for local delivery)
+    // how the distance behind the delivery charge was worked out (a real road distance, or an estimate)
+    breakdown.distanceSource = distanceData.source || null;
     breakdown.codFeeQuote = sellerHasShiprocket ? round2(Number(liveRateMeta?.codFee || 0)) : 0;
     breakdown.codFeeCharged = 0;
     // false = Shiprocket says no courier can take COD to this pincode

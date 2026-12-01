@@ -9,6 +9,8 @@ import { useSettings } from '@core/context/SettingsContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useProductDetail } from '../../context/ProductDetailContext';
 import ProductCard from '../shared/ProductCard';
+import { dealPriceView } from '../../utils/dealPrice';
+import { pickTopDealProducts } from '../../utils/topDealsSelection';
 import {
   getCategoryHeaderColor,
   CATEGORY_CARD_BG,
@@ -501,69 +503,16 @@ const HeaderCategoryPageView = ({
     return list;
   }, [products, selectedMainCatId, selectedSubCatId, subcategoryMap]);
 
-  const getDiscountPercent = (product) => {
-    const originalPrice = Number(product.price ?? product.originalPrice) || 0;
-    const currentPrice = Number(product.salePrice ?? product.price) || 0;
-    if (originalPrice > currentPrice && currentPrice > 0) {
-      return Math.round(((originalPrice - currentPrice) / originalPrice) * 100);
-    }
-    return 0;
-  };
-
-  // Top Deals products for this category:
-  // 1. Prioritize products explicitly configured in CMS topDealsProductIds.
-  // 2. Prioritize products marked as isTopDeal (from Admin/Seller checkbox).
-  // 3. Fallback to top discount products for this category.
+  // Top Deals products for this category. ONLY what the owner chose: the products ticked in Admin (Hero & Page Banners, Top Deals) and the products with
+  // the "Top Deal" tick. Nothing is added by itself (no sale-price products, no filler). With nothing chosen the
+  // list is empty and the whole Top Deals section is hidden.
   const topDealsProducts = useMemo(() => {
-    if (!products || products.length === 0) return [];
-
-    const configuredIds = (
-      categoryHeroConfig?.topDealsProductIds?.length
-        ? categoryHeroConfig.topDealsProductIds
-        : settings?.categoryTopDeals?.[headerCategory?.slug]?.productIds ||
-          settings?.categoryTopDeals?.[headerId]?.productIds ||
-          []
-    ).map((p) => String(p?._id || p?.id || p));
-
-    let explicitMatches = [];
-    if (configuredIds.length > 0) {
-      const prodMap = new Map(products.map((p) => [String(p._id || p.id), p]));
-      if (Array.isArray(categoryHeroConfig?.topDealsProductIds)) {
-        categoryHeroConfig.topDealsProductIds.forEach((p) => {
-          if (p && typeof p === "object" && (p._id || p.id)) {
-            const pid = String(p._id || p.id);
-            if (!prodMap.has(pid)) {
-              prodMap.set(pid, p);
-            }
-          }
-        });
-      }
-      explicitMatches = configuredIds.map((id) => prodMap.get(id)).filter(Boolean);
-    }
-
-    const marked = products.filter(
-      (p) => (p.isTopDeal === true || p.isTopDeal === 'true') &&
-             !explicitMatches.some((ep) => (ep._id || ep.id) === (p._id || p.id))
-    );
-
-    const discounted = products
-      .filter((p) => {
-        const orig = Number(p.price ?? p.originalPrice) || 0;
-        const curr = Number(p.salePrice ?? p.price) || 0;
-        const alreadyIn = explicitMatches.some((ep) => (ep._id || ep.id) === (p._id || p.id)) ||
-                          marked.some((m) => (m._id || m.id) === (p._id || p.id));
-        return !alreadyIn && orig > curr && curr > 0;
-      })
-      .sort((a, b) => getDiscountPercent(b) - getDiscountPercent(a));
-
-    const combinedList = [...explicitMatches, ...marked, ...discounted];
-    if (combinedList.length >= 6) {
-      return combinedList.slice(0, 16);
-    }
-
-    // Mix in remaining category products so the horizontal scrolling row always has plenty of items
-    const remaining = products.filter((p) => !combinedList.some((c) => (c._id || c.id) === (p._id || p.id)));
-    return [...combinedList, ...remaining].slice(0, 16);
+    const selected = categoryHeroConfig?.topDealsProductIds?.length
+      ? categoryHeroConfig.topDealsProductIds
+      : settings?.categoryTopDeals?.[headerCategory?.slug]?.productIds ||
+        settings?.categoryTopDeals?.[headerId]?.productIds ||
+        [];
+    return pickTopDealProducts({ products, selected });
   }, [products, categoryHeroConfig, settings?.categoryTopDeals, headerCategory, headerId]);
 
   // Top Deals custom title from CMS or default theme
@@ -900,9 +849,8 @@ const HeaderCategoryPageView = ({
               <div className="flex items-start gap-2.5 sm:gap-3.5">
                 {topDealsProducts.map((product) => {
                   const id = product.id || product._id;
-                  const originalPrice = Number(product.price ?? product.originalPrice) || 0;
-                  const currentPrice = Number(product.salePrice ?? product.price) || 0;
-                  const discount = getDiscountPercent(product);
+                  // no sale price: the normal price only. A sale price: it, with the real price struck through.
+                  const { currentPrice, originalPrice, hasDiscount, discountPercent: discount } = dealPriceView(product);
                   const image =
                     product.mainImage ||
                     product.image ||
@@ -973,7 +921,7 @@ const HeaderCategoryPageView = ({
                           >
                             ₹{currentPrice}
                           </span>
-                          {originalPrice > currentPrice && (
+                          {hasDiscount && (
                             <span
                               className="text-[9.5px] sm:text-[10px] line-through font-normal leading-tight opacity-75"
                               style={{

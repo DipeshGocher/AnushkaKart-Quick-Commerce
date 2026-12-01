@@ -410,6 +410,9 @@ const orderSchema = new mongoose.Schema(
       walletAmount: { type: Number, default: 0 },
       distanceKmActual: { type: Number, default: 0 },
       distanceKmRounded: { type: Number, default: 0 },
+      // how the distance behind the delivery charge was worked out:
+      // route | no_customer_location | no_store_location | route_unavailable | too_far_capped | courier
+      distanceSource: { type: String, default: null },
       snapshots: {
         deliverySettings: { type: Object, default: {} },
         categoryCommissionSettings: { type: Array, default: [] },

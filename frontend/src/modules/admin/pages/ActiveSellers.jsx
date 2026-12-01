@@ -54,6 +54,8 @@ const emptyStats = {
   totalActiveSellers: 0,
   totalOrders: 0,
   totalRevenue: 0,
+  totalSellerEarning: 0,
+  totalAdminCommission: 0,
   newThisMonth: 0,
   highVolume: 0,
   averageRevenuePerSeller: 0,
@@ -69,6 +71,9 @@ const normalizeSeller = (seller) => {
     deliveredOrders: safeNumber(seller.deliveredOrders),
     pendingOrders: safeNumber(seller.pendingOrders),
     totalRevenue: safeNumber(seller.totalRevenue),
+    sellerEarning: safeNumber(seller.sellerEarning),
+    adminCommission: safeNumber(seller.adminCommission),
+    avgSellerEarning: safeNumber(seller.avgSellerEarning),
     productCount: safeNumber(seller.productCount),
     avgOrderValue: safeNumber(seller.avgOrderValue),
     fulfillmentRate: safeNumber(seller.fulfillmentRate),
@@ -185,11 +190,11 @@ const ActiveSellers = () => {
         note: "Verified and live",
       },
       {
-        label: "Gross Revenue",
-        value: currency(stats.totalRevenue),
+        label: "Sellers' Earnings",
+        value: currency(stats.totalSellerEarning),
         icon: HiOutlineArrowTrendingUp,
         color: "emerald",
-        note: "Delivered order value",
+        note: `Delivered orders. Customers paid ${currency(stats.totalRevenue)}, commission ${currency(stats.totalAdminCommission)}`,
       },
       {
         label: "Total Orders",
@@ -367,8 +372,11 @@ const ActiveSellers = () => {
                           <span className="text-xs font-bold text-slate-900">
                             {(seller.totalOrders || 0).toLocaleString("en-IN")} Orders
                           </span>
-                          <span className="text-[10px] font-bold text-brand-600">
-                            {currency(seller.totalRevenue)}
+                          <span
+                            className="text-[10px] font-bold text-brand-600"
+                            title={`Seller earns ${currency(seller.sellerEarning)}. Customers paid ${currency(seller.totalRevenue)}, admin commission ${currency(seller.adminCommission)}`}
+                          >
+                            {currency(seller.sellerEarning)}
                           </span>
                         </div>
                         <div className="w-32 h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -570,8 +578,14 @@ const ActiveSellers = () => {
                           <span>{selectedSeller.joinedDate || "N/A"}</span>
                         </div>
                         <div className="flex items-center justify-between text-xs font-bold text-slate-600 mt-3">
-                          <span>Service radius</span>
+                          <span>Shown to customers within</span>
                           <span>{selectedSeller.serviceRadius || 5} km</span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs font-bold text-slate-600 mt-3">
+                          <span>Map pin (riders navigate to it)</span>
+                          <span className={selectedSeller.locationPinned ? "text-brand-600" : "text-rose-600"}>
+                            {selectedSeller.locationPinned ? "Set" : "Not set"}
+                          </span>
                         </div>
                         <div className="flex items-center justify-between text-xs font-bold text-slate-600 mt-3">
                           <span>Last order</span>
@@ -589,7 +603,9 @@ const ActiveSellers = () => {
                         label: "Orders",
                         value: (selectedSeller.totalOrders || 0).toLocaleString("en-IN"),
                       },
-                      { label: "Revenue", value: currency(selectedSeller.totalRevenue) },
+                      { label: "Customers paid", value: currency(selectedSeller.totalRevenue) },
+                      { label: "Seller earning", value: currency(selectedSeller.sellerEarning) },
+                      { label: "Admin commission", value: currency(selectedSeller.adminCommission) },
                       {
                         label: "Products",
                         value: (selectedSeller.productCount || 0).toLocaleString("en-IN"),
@@ -630,10 +646,10 @@ const ActiveSellers = () => {
                     </div>
                     <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
                       <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">
-                        Average order value
+                        Average per delivered order
                       </p>
                       <p className="text-sm font-semibold text-slate-700 leading-relaxed">
-                        {currency(selectedSeller.avgOrderValue)}
+                        Customers pay {currency(selectedSeller.avgOrderValue)}, seller earns {currency(selectedSeller.avgSellerEarning)}
                       </p>
                     </div>
                   </div>

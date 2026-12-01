@@ -36,6 +36,7 @@ import { Loader2, Package, Truck, Printer, ExternalLink, Copy, Check } from 'luc
 import Pagination from '@shared/components/ui/Pagination';
 import { DatePicker } from "@/components/ui/date-picker";
 import { getOrderStatusVariant } from '../components/orders';
+import { buildSellerOrderBreakdown, formatRupees } from '../components/orders/sellerOrderBreakdown';
 import { useSellerOrders } from '../context/SellerOrdersContext';
 import { onOrderStatusUpdate } from '@/core/services/orderSocket';
 import { createSocketTokenReader } from '@core/utils/authStorage';
@@ -67,6 +68,7 @@ const Orders = () => {
     const [summary, setSummary] = useState({
         totalOrders: 0,
         totalAmount: 0,
+        sellerEarning: 0,
         pending: 0,
         confirmed: 0,
         packed: 0,
@@ -203,6 +205,7 @@ const Orders = () => {
             setSummary({
                 totalOrders: Number(payload.summary?.totalOrders || payload.total || formattedOrders.length || 0),
                 totalAmount: Number(payload.summary?.totalAmount || 0),
+                sellerEarning: Number(payload.summary?.sellerEarning || 0),
                 pending: Number(payload.summary?.pending || 0),
                 confirmed: Number(payload.summary?.confirmed || 0),
                 packed: Number(payload.summary?.packed || 0),
@@ -865,12 +868,13 @@ const Orders = () => {
                                         {/* Summary Grid */}
                                         <div className="grid grid-cols-2 gap-3 sm:gap-4">
                                             <div className="p-3 sm:p-4 rounded-2xl bg-brand-50 border border-brand-100">
-                                                <p className="text-[10px] sm:text-xs font-bold text-brand-400 uppercase tracking-widest mb-1">Total Revenue</p>
-                                                <p className="text-base sm:text-xl font-black text-brand-700 truncate">₹{summary.totalAmount.toLocaleString('en-IN')}</p>
+                                                <p className="text-[10px] sm:text-xs font-bold text-brand-400 uppercase tracking-widest mb-1">Your Earnings</p>
+                                                <p className="text-base sm:text-xl font-black text-brand-700 truncate">₹{summary.sellerEarning.toLocaleString('en-IN')}</p>
+                                                <p className="text-[10px] font-semibold text-slate-500 mt-0.5">Delivered orders, after commission</p>
                                             </div>
                                             <div className="p-3 sm:p-4 rounded-2xl bg-brand-50 border border-brand-100">
-                                                <p className="text-[10px] sm:text-xs font-bold text-brand-400 uppercase tracking-widest mb-1">Avg. Order Value</p>
-                                                <p className="text-base sm:text-xl font-black text-brand-700">₹{summary.delivered > 0 ? (summary.totalAmount / summary.delivered).toFixed(0) : (summary.totalOrders > 0 ? (summary.totalAmount / summary.totalOrders).toFixed(0) : '0')}</p>
+                                                <p className="text-[10px] sm:text-xs font-bold text-brand-400 uppercase tracking-widest mb-1">Avg. Earning / Order</p>
+                                                <p className="text-base sm:text-xl font-black text-brand-700">₹{summary.delivered > 0 ? (summary.sellerEarning / summary.delivered).toFixed(0) : '0'}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -988,52 +992,82 @@ const Orders = () => {
                                                 </div>
                                             </div>
                                             <div className="space-y-3 sm:space-y-4">
-                                                <div className="bg-primary/5 p-3 sm:p-4 rounded-3xl border border-primary/10">
-                                                    <h4 className="text-xs font-black text-primary uppercase tracking-widest mb-3">Order Summary</h4>
-                                                    <div className="space-y-2">
-                                                        <div className="flex justify-between text-xs">
-                                                            <span className="font-bold text-slate-600">Subtotal</span>
-                                                            <span className="font-black text-slate-900">
-                                                                ₹{Number(selectedOrder.pricing?.subtotal != null ? selectedOrder.pricing.subtotal : (selectedOrder.total - (selectedOrder.pricing?.deliveryFee || 0))).toFixed(2)}
-                                                            </span>
-                                                        </div>
-                                                        <div className="flex justify-between text-xs">
-                                                            <span className="font-bold text-slate-600">Delivery Fee</span>
-                                                            <span className="font-black text-brand-600">
-                                                                ₹{Number(selectedOrder.pricing?.deliveryFee ?? 0).toFixed(2)}
-                                                            </span>
-                                                        </div>
-                                                        {Number(selectedOrder.pricing?.platformFee || 0) > 0 && (
-                                                            <div className="flex justify-between text-xs">
-                                                                <span className="font-bold text-slate-600">Platform / Handling Fee</span>
-                                                                <span className="font-black text-slate-900">
-                                                                    ₹{Number(selectedOrder.pricing.platformFee).toFixed(2)}
-                                                                </span>
+                                                {(() => {
+                                                    const b = buildSellerOrderBreakdown(selectedOrder.rawOrder || selectedOrder);
+                                                    return (
+                                                        <>
+                                                            <div className="bg-primary/5 p-3 sm:p-4 rounded-3xl border border-primary/10">
+                                                                <h4 className="text-xs font-black text-primary uppercase tracking-widest mb-3">What the customer paid</h4>
+                                                                <div className="space-y-2">
+                                                                    <div className="flex justify-between text-xs">
+                                                                        <span className="font-bold text-slate-600">Product amount</span>
+                                                                        <span className="font-black text-slate-900">{formatRupees(b.productAmount)}</span>
+                                                                    </div>
+                                                                    <div className="flex justify-between text-xs">
+                                                                        <span className="font-bold text-slate-600">Delivery charge</span>
+                                                                        <span className="font-black text-slate-900">{formatRupees(b.deliveryFee)}</span>
+                                                                    </div>
+                                                                    {b.handlingFee > 0 && (
+                                                                        <div className="flex justify-between text-xs">
+                                                                            <span className="font-bold text-slate-600">Handling fee</span>
+                                                                            <span className="font-black text-slate-900">{formatRupees(b.handlingFee)}</span>
+                                                                        </div>
+                                                                    )}
+                                                                    {b.codFee > 0 && (
+                                                                        <div className="flex justify-between text-xs">
+                                                                            <span className="font-bold text-slate-600">COD charge</span>
+                                                                            <span className="font-black text-slate-900">{formatRupees(b.codFee)}</span>
+                                                                        </div>
+                                                                    )}
+                                                                    {b.gst > 0 && (
+                                                                        <div className="flex justify-between text-xs">
+                                                                            <span className="font-bold text-slate-600">GST</span>
+                                                                            <span className="font-black text-slate-900">{formatRupees(b.gst)}</span>
+                                                                        </div>
+                                                                    )}
+                                                                    {b.discount > 0 && (
+                                                                        <div className="flex justify-between text-xs">
+                                                                            <span className="font-bold text-slate-600">Discount (paid by platform)</span>
+                                                                            <span className="font-black text-emerald-600">-{formatRupees(b.discount)}</span>
+                                                                        </div>
+                                                                    )}
+                                                                    <div className="h-px bg-primary/10 my-2" />
+                                                                    <div className="flex justify-between text-sm">
+                                                                        <span className="font-black text-slate-900">Total paid by customer</span>
+                                                                        <span className="font-black text-primary">{formatRupees(b.customerTotal)}</span>
+                                                                    </div>
+                                                                </div>
                                                             </div>
-                                                        )}
-                                                        {Number(selectedOrder.pricing?.discount || 0) > 0 && (
-                                                            <div className="flex justify-between text-xs">
-                                                                <span className="font-bold text-slate-600">Discount</span>
-                                                                <span className="font-black text-emerald-600">
-                                                                    -₹{Number(selectedOrder.pricing.discount).toFixed(2)}
-                                                                </span>
-                                                            </div>
-                                                        )}
-                                                        <div className="h-px bg-primary/10 my-2" />
-                                                        <div className="flex justify-between text-sm">
-                                                            <span className="font-black text-slate-900">Total (paid by customer)</span>
-                                                            <span className="font-black text-primary">₹{Number(selectedOrder.total || 0).toFixed(2)}</span>
-                                                        </div>
-                                                        {Number(selectedOrder.rawOrder?.paymentBreakdown?.sellerPayoutTotal || 0) > 0 && selectedOrder.status !== 'cancelled' && (
-                                                            <div className="flex justify-between text-xs pt-1">
-                                                                <span className="font-bold text-slate-600">Your earning (after commission)</span>
-                                                                <span className="font-black text-emerald-700" data-testid="seller-earning">
-                                                                    ₹{Number(selectedOrder.rawOrder.paymentBreakdown.sellerPayoutTotal).toFixed(2)}
-                                                                </span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
+                                                            {b.showEarning && (
+                                                                <div className="bg-emerald-50 p-3 sm:p-4 rounded-3xl border border-emerald-200" data-testid="seller-earning-card">
+                                                                    <h4 className="text-xs font-black text-emerald-800 uppercase tracking-widest mb-3">Your earning</h4>
+                                                                    <div className="space-y-2">
+                                                                        <div className="flex justify-between text-xs">
+                                                                            <span className="font-bold text-slate-600">Product amount</span>
+                                                                            <span className="font-black text-slate-900">{formatRupees(b.productAmount)}</span>
+                                                                        </div>
+                                                                        <div className="flex justify-between text-xs">
+                                                                            <span className="font-bold text-slate-600">
+                                                                                Admin commission{b.commissionPercent > 0 ? ` (${b.commissionPercent}%)` : ''}
+                                                                            </span>
+                                                                            <span className="font-black text-rose-600">-{formatRupees(b.commission)}</span>
+                                                                        </div>
+                                                                        <div className="h-px bg-emerald-200 my-2" />
+                                                                        <div className="flex justify-between text-sm">
+                                                                            <span className="font-black text-slate-900">You receive</span>
+                                                                            <span className="font-black text-emerald-700" data-testid="seller-earning">{formatRupees(b.sellerEarning)}</span>
+                                                                        </div>
+                                                                    </div>
+                                                                    <p className="text-[10px] font-semibold text-slate-500 mt-3 leading-relaxed">
+                                                                        The delivery charge{b.handlingFee > 0 ? ' and handling fee' : ''} paid by the customer
+                                                                        {' '}go to the platform for delivery, they are not part of your earning.
+                                                                        {b.delivered && b.payoutHeld ? ' Your earning is on hold until the return window closes, then it moves to your withdrawable balance.' : ''}
+                                                                    </p>
+                                                                </div>
+                                                            )}
+                                                        </>
+                                                    );
+                                                })()}
                                                 <div className="bg-slate-900 p-3 sm:p-4 rounded-3xl text-white shadow-xl shadow-slate-900/10">
                                                     <h4 className="text-xs font-black text-slate-600 uppercase tracking-widest mb-2">Payment Status</h4>
                                                     <div className="flex items-center gap-2">

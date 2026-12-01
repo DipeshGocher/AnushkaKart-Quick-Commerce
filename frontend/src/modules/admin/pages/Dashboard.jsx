@@ -86,13 +86,12 @@ const AdminDashboard = () => {
 
     const stats = [
         {
-            label: 'Total Users',
+            label: 'Total Accounts',
             value: overview.totalUsers?.toLocaleString() || '0',
             icon: Users,
             color: 'text-brand-600',
             bg: 'bg-brand-50',
-            trend: '+12.5%',
-            description: 'Active this month'
+            description: 'Customers, sellers and riders'
         },
         {
             label: 'Active Sellers',
@@ -100,7 +99,6 @@ const AdminDashboard = () => {
             icon: Store,
             color: 'text-purple-600',
             bg: 'bg-purple-50',
-            trend: '+5.2%',
             description: 'Verified stores'
         },
         {
@@ -109,17 +107,15 @@ const AdminDashboard = () => {
             icon: Truck,
             color: 'text-brand-600',
             bg: 'bg-brand-50',
-            trend: '+18.4%',
-            description: 'Last 30 days'
+            description: 'All time'
         },
         {
-            label: 'Total Platform Sales',
+            label: 'Total Order Value',
             value: `₹${overview.totalRevenue?.toLocaleString() || '0'}`,
             icon: BarChart3,
             color: 'text-brand-600',
             bg: 'bg-brand-50',
-            trend: '+8.2%',
-            description: 'Gross checkout value'
+            description: 'Value of placed orders, cancelled left out'
         },
     ];
 
@@ -163,8 +159,8 @@ const AdminDashboard = () => {
                 {/* Revenue Analytics */}
                 <div className="lg:col-span-2">
                     <Card
-                        title="Earnings"
-                        subtitle="Monthly revenue trends"
+                        title="Order Value"
+                        subtitle="What customers paid each day, last 30 days"
                         className="h-full"
                     >
                         <div className="ds-chart-container min-h-[250px]">
@@ -191,7 +187,7 @@ const AdminDashboard = () => {
                                         tickFormatter={(value) => `₹${value}`}
                                     />
                                     <Tooltip
-                                        formatter={(value) => [`₹${value}`, "Revenue"]}
+                                        formatter={(value) => [`₹${value}`, "Customers paid"]}
                                         contentStyle={{
                                             borderRadius: '12px',
                                             border: 'none',
@@ -218,7 +214,7 @@ const AdminDashboard = () => {
                 <div className="lg:col-span-1">
                     <Card
                         title="Top Categories"
-                        subtitle="Sales breakdown by category"
+                        subtitle="Number of products in each category"
                         className="h-full border-none shadow-sm ring-1 ring-gray-100"
                     >
                         <div className="h-[250px] min-h-[250px] relative">
@@ -241,8 +237,8 @@ const AdminDashboard = () => {
                                 </PieChart>
                             </ResponsiveContainer>
                             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                <span className="text-2xl font-bold text-gray-900">72%</span>
-                                <span className="text-[10px] text-gray-400 font-semibold uppercase">Growth</span>
+                                <span className="text-2xl font-bold text-gray-900">{categoryData.reduce((sum, c) => sum + Number(c.value || 0), 0)}</span>
+                                <span className="text-[10px] text-gray-400 font-semibold uppercase">Products</span>
                             </div>
                         </div>
                         <div className="space-y-3 mt-4">
@@ -302,7 +298,11 @@ const AdminDashboard = () => {
                                                 </Badge>
                                             </td>
                                             <td className="py-4 text-sm font-bold text-gray-900">{order.amount}</td>
-                                            <td className="py-4 text-xs font-semibold text-gray-400">{order.time}</td>
+                                            <td className="py-4 text-xs font-semibold text-gray-400">
+                                                {order.createdAt
+                                                    ? new Date(order.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })
+                                                    : order.time}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -322,7 +322,7 @@ const AdminDashboard = () => {
                 <div className="lg:col-span-1">
                     <Card
                         title="Top Products"
-                        subtitle="Best selling items this week"
+                        subtitle="Best selling items (cancelled orders left out)"
                         className="border-none shadow-sm ring-1 ring-gray-100 h-full"
                     >
                         <div className="space-y-4">
@@ -348,7 +348,7 @@ const AdminDashboard = () => {
                                     </div>
                                     <div className="text-right">
                                         <p className="text-sm font-bold text-gray-900">{product.rev}</p>
-                                        <p className="text-[10px] text-brand-600 font-bold">{product.trend}</p>
+                                        <p className="text-[10px] text-brand-600 font-bold">{product.sales} sold</p>
                                     </div>
                                 </div>
                             )) : (
