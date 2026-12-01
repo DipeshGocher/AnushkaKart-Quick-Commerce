@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import Wallet from "../models/wallet.js";
 import { getSellerStats as getSellerStatsFromService } from "../services/seller/sellerStatsService.js";
 import { getErrorStatus } from "../utils/httpError.js";
+import { isSellerPayoutHeld } from "../services/finance/payoutHold.js";
 
 /* ===============================
    GET SELLER DASHBOARD STATS
@@ -183,10 +184,7 @@ export const getSellerEarnings = async (req, res) => {
                     ) {
                         // Delivered, but the money is still inside the return window: the seller cannot withdraw
                         // it yet, so it must not read "Settled".
-                        const payoutHeld =
-                            t.order?.settlementStatus?.sellerPayout === "HOLD" ||
-                            t.order?.financeFlags?.sellerPayoutHeld === true;
-                        resolvedStatus = payoutHeld ? "On Hold" : "Settled";
+                        resolvedStatus = isSellerPayoutHeld(t.order) ? "On Hold" : "Settled";
                     } else {
                         resolvedStatus = "Pending";
                     }

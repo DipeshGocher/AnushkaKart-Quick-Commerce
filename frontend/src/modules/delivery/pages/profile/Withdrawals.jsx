@@ -195,6 +195,10 @@ const Withdrawals = () => {
                     </div>
                 </div>
 
+                <p className="px-1 text-[11px] leading-relaxed text-slate-500 font-medium" data-testid="cod-note">
+                    Only your pay for online orders is added here. For cash (COD) orders your pay is kept out of the cash the customer pays, so you hand over less and it is not added to this balance.
+                </p>
+
                 {/* History */}
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden card-left-pill-orange">
                     <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">

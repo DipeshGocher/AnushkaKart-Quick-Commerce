@@ -246,7 +246,7 @@ async function computeDeliveryEarnings(deliveryBoyId, timeframe = "weekly", targ
     })
       .sort({ createdAt: -1 })
       .limit(200)
-      .populate("order", "orderId pricing paymentBreakdown"),
+      .populate("order", "orderId pricing paymentBreakdown paymentMode"),
     Transaction.find({
       user: deliveryBoyId,
       userModel: "Delivery",
@@ -301,6 +301,20 @@ async function computeDeliveryEarnings(deliveryBoyId, timeframe = "weekly", targ
     .reduce((acc, t) => acc + t.amount, 0);
 
   const cashCollected = roundCurrency(wallet?.cashInHand || 0);
+
+  // On a COD order the rider's pay is NOT paid into the wallet: it is kept out of the customer's cash (he hands over
+  // the order total minus his pay). It still counts as his earning, so say how much of it was kept that way, to
+  // explain why the withdrawable balance is smaller than the total earned.
+  const keptFromCodCash = roundCurrency(
+    transactions
+      .filter(
+        (t) =>
+          t.type === "Delivery Earning" &&
+          t.status === "Settled" &&
+          String(t?.order?.paymentMode || "").toUpperCase() === "COD",
+      )
+      .reduce((acc, t) => acc + Number(t.amount || 0), 0),
+  );
 
   const chartData = [];
   
@@ -407,6 +421,7 @@ async function computeDeliveryEarnings(deliveryBoyId, timeframe = "weekly", targ
     incentives,
     tipsReceived,
     cashCollected,
+    keptFromCodCash,
     chartData,
     transactions: transactions.slice(0, 20),
     growthPercentage,
@@ -419,6 +434,7 @@ async function computeDeliveryEarnings(deliveryBoyId, timeframe = "weekly", targ
       incentives,
       tipsReceived,
       cashCollected,
+      keptFromCodCash,
     },
   };
 }

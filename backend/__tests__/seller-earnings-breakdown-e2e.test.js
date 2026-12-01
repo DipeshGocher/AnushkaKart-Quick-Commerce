@@ -108,6 +108,30 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect(row.status).toBe("On Hold");
   });
 
+  test("an order whose money already moved to the balance says Settled even if an old 'held' mirror was left on", async () => {
+    // Real case (COD test): the payout was released (sellerPayout COMPLETED, money in the available balance) but the
+    // older release code left financeFlags.sellerPayoutHeld = true, so the row kept saying "On Hold".
+    const order = await makeOrder({ id: "ORD-E6", held: true });
+    await Order.updateOne({ _id: order._id }, { $set: { "settlementStatus.sellerPayout": "COMPLETED" } });
+    await Wallet.create({ ownerType: "SELLER", ownerId: seller._id, availableBalance: 900, pendingBalance: 0, cashInHand: 0, totalCredited: 900, totalDebited: 0, recoverableDue: 0, status: "ACTIVE", currency: "INR" });
+    const r = await callEarnings();
+    expect(r.balances.availableBalance).toBe(900);
+    expect(r.ledger.find((t) => t.type === "Order Payment").status).toBe("Settled");
+  });
+
+  test("the Earnings rows agree with the Money Request page: one order released, one still held", async () => {
+    const released = await makeOrder({ id: "ORD-E7", held: true });
+    await Order.updateOne({ _id: released._id }, { $set: { "settlementStatus.sellerPayout": "COMPLETED" } }); // stale mirror stays on
+    await makeOrder({ id: "ORD-E8", held: true });
+    await Wallet.create({ ownerType: "SELLER", ownerId: seller._id, availableBalance: 900, pendingBalance: 900, cashInHand: 0, totalCredited: 1800, totalDebited: 0, recoverableDue: 0, status: "ACTIVE", currency: "INR" });
+    const r = await callEarnings();
+    expect(r.balances.availableBalance).toBe(900);
+    expect(r.balances.onHoldBalance).toBe(900);
+    const byId = Object.fromEntries(r.ledger.filter((t) => t.type === "Order Payment").map((t) => [t.id, t.status]));
+    expect(byId["TX-ORD-E7"]).toBe("Settled");
+    expect(byId["TX-ORD-E8"]).toBe("On Hold");
+  });
+
   test("after the return window closes the row becomes Settled", async () => {
     await makeOrder({ id: "ORD-E5", held: false });
     await Wallet.create({ ownerType: "SELLER", ownerId: seller._id, availableBalance: 900, pendingBalance: 0, cashInHand: 0, totalCredited: 900, totalDebited: 0, recoverableDue: 0, status: "ACTIVE", currency: "INR" });

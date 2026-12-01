@@ -64,6 +64,7 @@ import ReturnQcService from "../services/order/returnQcService.js";
 import { getErrorStatus } from "../utils/httpError.js";
 import { cancelShiprocketShipmentForOrder } from "../services/shipping/shiprocketService.js";
 import { autoFulfillShiprocketOrder } from "../services/shipping/shiprocketAutomation.js";
+import { isSellerPayoutHeld } from "../services/finance/payoutHold.js";
 
 /** Workflow states where no rider has picked the parcel up yet. */
 const PRE_PICKUP_WORKFLOW_STATES = [
@@ -1328,9 +1329,9 @@ const completeReturnAndRefundLegacy = async (order) => {
 
   // 2. Seller adjustment (cancel payout if on hold, else debit available balance)
   if (order.seller && (refundAmount > 0 || commission > 0)) {
-    const isHeld =
-      order.settlementStatus?.sellerPayout === "HOLD" ||
-      order.financeFlags?.sellerPayoutHeld;
+    // (A stale "held" mirror on an order whose payout already reached the seller's balance must not count:
+    // it would skip taking the returned money back from the seller.)
+    const isHeld = isSellerPayoutHeld(order);
 
     if (isHeld) {
       try {

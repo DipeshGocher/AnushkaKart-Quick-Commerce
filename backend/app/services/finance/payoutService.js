@@ -179,7 +179,8 @@ export async function processPayout(payoutId, { remarks = "", adminId = null } =
 
       if (payout.payoutType === PAYOUT_TYPE.SELLER) {
         order.settlementStatus = { ...(order.settlementStatus || {}), sellerPayout: "COMPLETED" };
-        order.financeFlags = { ...(order.financeFlags || {}), sellerPayoutQueued: true };
+        // the money has left the hold: clear the mirror too, or screens and the return flow still think it is held
+        order.financeFlags = { ...(order.financeFlags || {}), sellerPayoutQueued: true, sellerPayoutHeld: false };
       } else if (payout.payoutType === PAYOUT_TYPE.DELIVERY_PARTNER) {
         order.settlementStatus = { ...(order.settlementStatus || {}), riderPayout: "COMPLETED" };
         order.financeFlags = { ...(order.financeFlags || {}), riderPayoutQueued: true };

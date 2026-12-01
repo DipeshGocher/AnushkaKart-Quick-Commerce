@@ -490,6 +490,20 @@ const EarningsPage = () => {
                   </span>
                 </div>
 
+                {Number(earningsData.keptFromCodCash || 0) > 0 && (
+                  <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200" data-testid="kept-from-cod">
+                    <div className="flex items-center justify-between">
+                      <p className="font-bold text-sm text-sky-900">Kept from COD cash</p>
+                      <span className="font-bold text-sm text-sky-900">
+                        {RUPEE}{Number(earningsData.keptFromCodCash).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-sky-700 mt-1">
+                      Your pay for cash (COD) orders is kept out of the cash the customer pays. You hand over the rest, so this part is not added to your Withdrawals balance.
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between p-3.5 rounded-xl bg-amber-50/50 border border-amber-200">
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
