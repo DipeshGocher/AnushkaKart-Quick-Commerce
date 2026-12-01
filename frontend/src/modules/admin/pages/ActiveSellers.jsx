@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Card from "@shared/components/ui/Card";
+import SellerMoney from "../components/sellers/SellerMoney";
 import Badge from "@shared/components/ui/Badge";
 import Pagination from "@shared/components/ui/Pagination";
 import {
@@ -301,6 +302,7 @@ const ActiveSellers = () => {
                 <th className="ds-table-header-cell px-6">Store Entity</th>
                 <th className="ds-table-header-cell px-6">Performance</th>
                 <th className="ds-table-header-cell px-6">Business Intel</th>
+                <th className="ds-table-header-cell px-6" title="The money we still have to pay this seller">To pay seller</th>
                 <th className="ds-table-header-cell px-6">Status</th>
                 <th className="ds-table-header-cell px-6 text-right">Actions</th>
               </tr>
@@ -308,7 +310,7 @@ const ActiveSellers = () => {
             <tbody className="divide-y divide-slate-50">
               {loading ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-24 text-center">
+                  <td colSpan="6" className="px-6 py-24 text-center">
                     <div className="flex flex-col items-center justify-center gap-3">
                       <HiOutlineArrowPath className="h-8 w-8 text-slate-300 animate-spin" />
                       <p className="text-slate-500 font-bold text-sm">
@@ -414,6 +416,10 @@ const ActiveSellers = () => {
                           </span>
                         </div>
                       </div>
+                    </td>
+
+                    <td className="px-6 py-4">
+                      <SellerMoney money={seller.money} variant="compact" />
                     </td>
 
                     <td className="px-6 py-4">
@@ -597,6 +603,10 @@ const ActiveSellers = () => {
                 </div>
 
                 <div className="lg:col-span-8 p-5 bg-white">
+                  <div className="mb-6">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Money to pay this seller</p>
+                    <SellerMoney money={selectedSeller.money} variant="full" />
+                  </div>
                   <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
                     {[
                       {

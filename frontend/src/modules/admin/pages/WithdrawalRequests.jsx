@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { adminApi } from '../services/adminApi';
+import SellerMoney, { sellerRequestCheck } from '../components/sellers/SellerMoney';
 import { toast } from 'sonner';
 import CustomerRefundRequests from './CustomerRefundRequests';
 
@@ -645,6 +646,18 @@ const WithdrawalRequests = () => {
                                                 <span className="text-sm font-black text-slate-900">
                                                     ₹{Math.abs(Number(req.amount) || 0).toLocaleString('en-IN')}
                                                 </span>
+                                                {req.sellerMoney && ['Pending', 'Processing'].includes(req.status) && (
+                                                    <span
+                                                        data-testid="request-check-badge"
+                                                        title={sellerRequestCheck(req.sellerMoney, Math.abs(Number(req.amount) || 0))?.text}
+                                                        className={cn(
+                                                            'block mt-1 text-[9px] font-black uppercase tracking-wider',
+                                                            req.sellerMoney.exceedsReleased ? 'text-rose-600' : 'text-emerald-600'
+                                                        )}
+                                                    >
+                                                        {req.sellerMoney.exceedsReleased ? 'Check request' : 'Request OK'}
+                                                    </span>
+                                                )}
                                             </td>
 
                                             {/* Status Badge */}
@@ -849,6 +862,16 @@ const WithdrawalRequests = () => {
                                     </p>
                                 </div>
                             </div>
+
+                            {/* The seller's account: is this request fair? */}
+                            {selectedRequest.sellerMoney && (
+                                <div className="p-4 bg-white rounded-2xl border border-slate-100">
+                                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">
+                                        Is this request correct?
+                                    </p>
+                                    <SellerMoney money={selectedRequest.sellerMoney} variant="full" showCheck requestAmount={Math.abs(Number(selectedRequest.amount) || 0)} />
+                                </div>
+                            )}
 
                             {/* Beneficiary Bank Account Details Box */}
                             <div className="p-4 bg-brand-50/50 rounded-2xl border border-brand-100 space-y-3">

@@ -1,6 +1,7 @@
 import Seller from "../../models/seller.js";
 import Order from "../../models/order.js";
 import Product from "../../models/product.js";
+import { getSellerMoneyMap } from "./sellerMoneyService.js";
 import {
   computeMapBounds,
   computeMapCenter,
@@ -505,7 +506,10 @@ export async function getActiveSellersData({
 
   const filteredSortedSellers = sortActiveSellerRows(enrichedSellers, sort);
   const total = filteredSortedSellers.length;
-  const pagedItems = filteredSortedSellers.slice(skip, skip + limit);
+  const pagedSlice = filteredSortedSellers.slice(skip, skip + limit);
+  // what the platform still owes each seller on this page
+  const moneyMap = await getSellerMoneyMap(pagedSlice.map((s) => s.id));
+  const pagedItems = pagedSlice.map((s) => ({ ...s, money: moneyMap.get(String(s.id)) }));
 
   const totalRevenue = overallOrderStats[0]?.totalRevenue || 0;
   const totalSellerEarning = overallOrderStats[0]?.sellerEarning || 0;

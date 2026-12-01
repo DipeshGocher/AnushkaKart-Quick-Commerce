@@ -4,6 +4,7 @@ import Notification from "../../models/notification.js";
 import Wallet from "../../models/wallet.js";
 import { getAdminFinanceSummary } from "../finance/walletService.js";
 import { getLedgerEntries } from "../finance/ledgerService.js";
+import { getSellerMoneyMap } from "./sellerMoneyService.js";
 
 export async function getAdminWalletOverview({ page, limit }) {
   const stats = await getAdminFinanceSummary();
@@ -93,8 +94,13 @@ export async function getSellerWithdrawalsData({ page, limit, skip, status }) {
     withdrawalSummary("Seller"),
   ]);
 
+  // So the admin can check a request against what the seller really has: his balance, what is on hold, what was
+  // already paid, and whether he asks for more than was ever released to him.
+  const moneyMap = await getSellerMoneyMap(transactions.map((t) => t.user?._id || t.user));
+  const items = transactions.map((t) => ({ ...t, sellerMoney: moneyMap.get(String(t.user?._id || t.user)) || null }));
+
   return {
-    items: transactions,
+    items,
     page,
     limit,
     total,
