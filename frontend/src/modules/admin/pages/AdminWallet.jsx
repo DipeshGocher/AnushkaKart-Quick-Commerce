@@ -1,20 +1,29 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import Card from '@shared/components/ui/Card';
-import { Landmark, Users, CircleDollarSign, TrendingUp, RotateCw, ChevronRight } from 'lucide-react';
+import { Landmark, Store, Bike, CircleDollarSign, TrendingUp, RotateCw, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { adminApi } from "../services/adminApi";
 import { toast } from "sonner";
+import { walletCards } from '../utils/walletCards';
 
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-const EMPTY = { platformHolds: 0, owedToPartners: 0, owedToSellers: 0, owedToRiders: 0, riderCash: 0, courierCash: 0, ourEarning: 0, ourEarningCashPending: 0 };
+const EMPTY = { platformHolds: 0, owedToPartners: 0, owedToSellers: 0, owedToRiders: 0, sellerOnHold: 0, riderCash: 0, courierCash: 0, ourEarning: 0, ourEarningCashPending: 0 };
+
+// one colour for each card (full class names, so Tailwind keeps them)
+const TONES = {
+    blue:   { card: 'bg-blue-50 ring-blue-200',       iconBox: 'bg-blue-100',    icon: 'text-blue-600',    value: 'text-blue-900',    label: 'text-blue-700',    text: 'text-blue-700/80',    line: 'border-blue-100',    link: 'text-blue-700' },
+    green:  { card: 'bg-emerald-50 ring-emerald-200', iconBox: 'bg-emerald-100', icon: 'text-emerald-600', value: 'text-emerald-900', label: 'text-emerald-700', text: 'text-emerald-700/80', line: 'border-emerald-100', link: 'text-emerald-700' },
+    pink:   { card: 'bg-pink-50 ring-pink-200',       iconBox: 'bg-pink-100',    icon: 'text-pink-600',    value: 'text-pink-900',    label: 'text-pink-700',    text: 'text-pink-700/80',    line: 'border-pink-100',    link: 'text-pink-700' },
+    amber:  { card: 'bg-amber-50 ring-amber-200',     iconBox: 'bg-amber-100',   icon: 'text-amber-600',   value: 'text-amber-900',   label: 'text-amber-700',   text: 'text-amber-700/80',   line: 'border-amber-100',   link: 'text-amber-700' },
+    purple: { card: 'bg-purple-50 ring-purple-200',   iconBox: 'bg-purple-100',  icon: 'text-purple-600',  value: 'text-purple-900',  label: 'text-purple-700',  text: 'text-purple-700/80',  line: 'border-purple-100',  link: 'text-purple-700' },
+};
+const ICONS = { 'platform-holds': Landmark, 'owed-sellers': Store, 'owed-riders': Bike, 'rider-cash': CircleDollarSign, 'our-earning': TrendingUp };
 
 /**
- * Admin Wallet: just four plain numbers.
- *  1. Money with the platform    2. What sellers and riders can still claim
- *  3. Cash the riders hold       4. What the platform really earned
+ * Admin Wallet: five plain numbers, one colour each.
+ *  Money with the platform | Owed to sellers | Owed to riders | Cash the riders hold | What the platform really earned
  */
 const AdminWallet = () => {
     const navigate = useNavigate();
@@ -36,54 +45,7 @@ const AdminWallet = () => {
 
     useEffect(() => { load(); }, [load]);
 
-    const cards = [
-        {
-            id: 'platform-holds',
-            label: 'Money with Platform',
-            value: rupees(overview.platformHolds),
-            description: 'Everything we hold right now, including the money of sellers and riders',
-            icon: Landmark,
-            bg: 'bg-blue-50',
-            iconColor: 'text-blue-600',
-        },
-        {
-            id: 'owed',
-            label: 'Owed to Sellers & Riders',
-            value: rupees(overview.owedToPartners),
-            // money of delivered orders is held for the return window: owed, but the seller cannot claim it yet
-            description: overview.sellerOnHold > 0
-                ? `Sellers ${rupees(overview.owedToSellers)} (${rupees(overview.sellerOnHold)} on hold until the return window ends) • Riders ${rupees(overview.owedToRiders)}`
-                : `Sellers ${rupees(overview.owedToSellers)} • Riders ${rupees(overview.owedToRiders)}`,
-            icon: Users,
-            bg: 'bg-rose-50',
-            iconColor: 'text-rose-600',
-            actionText: 'Money Requests',
-            actionPath: '/admin/withdrawals',
-        },
-        {
-            id: 'rider-cash',
-            label: 'Cash with Riders',
-            value: rupees(overview.riderCash),
-            description: (overview.riderCash > 0 ? 'Collected from customers, not handed over yet' : 'All clear, no cash pending') +
-                (overview.courierCash > 0 ? ` • ${rupees(overview.courierCash)} more is with the courier (Shiprocket)` : ''),
-            icon: CircleDollarSign,
-            bg: 'bg-amber-50',
-            iconColor: 'text-amber-600',
-            actionText: 'Collect Cash',
-            actionPath: '/admin/cash-collection',
-        },
-        {
-            id: 'our-earning',
-            label: 'Our Earning',
-            value: rupees(overview.ourEarning),
-            description: overview.ourEarningCashPending > 0
-                ? `After rider cost and coupons • ${rupees(overview.ourEarningCashPending)} of it is still cash with riders`
-                : 'After rider / courier cost and coupons',
-            icon: TrendingUp,
-            bg: 'bg-purple-50',
-            iconColor: 'text-purple-600',
-        },
-    ];
+    const cards = walletCards(overview);
 
     return (
         <div className="ds-section-spacing animate-in fade-in slide-in-from-bottom-4 duration-700 space-y-6">
@@ -103,40 +65,44 @@ const AdminWallet = () => {
                 </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" data-testid="wallet-four-numbers">
-                {cards.map((card, idx) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4" data-testid="wallet-numbers">
+                {cards.map((card, idx) => {
+                    const tone = TONES[card.tone] || TONES.blue;
+                    const Icon = ICONS[card.id] || Landmark;
+                    return (
                     <motion.div
                         initial={{ opacity: 0, scale: 0.95 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={{ delay: idx * 0.05 }}
                         key={card.id}
                     >
-                        <Card className="p-5 border-none shadow-sm ring-1 ring-slate-100 bg-white flex flex-col justify-between h-full" data-testid={`wallet-card-${card.id}`}>
+                        <div className={cn("p-5 rounded-2xl shadow-sm ring-1 flex flex-col justify-between h-full", tone.card)} data-testid={`wallet-card-${card.id}`} data-tone={card.tone}>
                             <div>
                                 <div className="flex justify-between items-center mb-3">
-                                    <div className={cn("p-2.5 rounded-xl", card.bg)}>
-                                        <card.icon className={cn("h-5 w-5", card.iconColor)} strokeWidth={2.5} />
+                                    <div className={cn("p-2.5 rounded-xl", tone.iconBox)}>
+                                        <Icon className={cn("h-5 w-5", tone.icon)} strokeWidth={2.5} />
                                     </div>
                                 </div>
-                                <p className="ds-label mb-1 text-[11px]">{card.label}</p>
-                                <h3 className="text-2xl font-black text-slate-900 tracking-tight" data-testid={`wallet-value-${card.id}`}>{card.value}</h3>
+                                <p className={cn("text-xs font-black mb-1", tone.label)}>{card.label}</p>
+                                <h3 className={cn("text-2xl font-black tracking-tight", tone.value)} data-testid={`wallet-value-${card.id}`}>{card.value}</h3>
                             </div>
-                            <div className="pt-3 border-t border-slate-50 mt-4 flex items-end justify-between gap-2">
-                                <p className="text-[11px] font-semibold text-slate-400/90">{card.description}</p>
+                            <div className={cn("pt-3 border-t mt-4 flex flex-col gap-2", tone.line)}>
+                                <p className={cn("text-[11px] font-semibold leading-snug", tone.text)}>{card.description}</p>
                                 {card.actionText && card.actionPath && (
                                     <button
                                         type="button"
                                         onClick={() => navigate(card.actionPath)}
-                                        className="text-[10px] font-black text-primary hover:underline shrink-0 flex items-center gap-0.5"
+                                        className={cn("text-[10px] font-black hover:underline self-start flex items-center gap-0.5", tone.link)}
                                     >
                                         {card.actionText}
                                         <ChevronRight className="h-3 w-3" />
                                     </button>
                                 )}
                             </div>
-                        </Card>
+                        </div>
                     </motion.div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );
