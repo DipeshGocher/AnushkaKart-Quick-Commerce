@@ -513,6 +513,9 @@ const orderSchema = new mongoose.Schema(
       default: 1,
     },
     sellerPendingExpiresAt: Date,
+    // When a still-unconfirmed order is cancelled by the system (48 h by default). sellerPendingExpiresAt above is
+    // only the 5-minute "late" mark. Orders created before this field existed have none and keep the old rule.
+    sellerAutoCancelAt: Date,
     deliverySearchExpiresAt: Date,
     sellerAcceptedAt: Date,
     assignedAt: Date,
@@ -800,6 +803,7 @@ orderSchema.index({ customer: 1, status: 1, createdAt: -1 });
 orderSchema.index({ status: 1, expiresAt: 1 });
 orderSchema.index({ seller: 1, returnStatus: 1, returnRequestedAt: -1 });
 orderSchema.index({ workflowStatus: 1, sellerPendingExpiresAt: 1 });
+orderSchema.index({ workflowStatus: 1, sellerAutoCancelAt: 1 });
 orderSchema.index({ workflowStatus: 1, deliverySearchExpiresAt: 1 });
 orderSchema.index({ returnStatus: 1, returnSearchExpiresAt: 1 });
 orderSchema.index({ deliveryBoy: 1, workflowStatus: 1 });

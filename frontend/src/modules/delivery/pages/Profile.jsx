@@ -28,6 +28,7 @@ import { useEffect } from 'react';
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import DeliveryFooter from "../components/DeliveryFooter";
+import RiderAvatar from "../components/RiderAvatar";
 import { deliveryApi } from "../services/deliveryApi";
 
 const Profile = () => {
@@ -107,10 +108,10 @@ const Profile = () => {
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <div className="w-[60px] h-[60px] rounded-full flex-shrink-0 p-0.5 border border-gray-100 bg-white overflow-hidden shadow-sm">
-              <img
-                src={user?.profileImage || user?.avatar || "/placeholder-avatar.png"}
+              <RiderAvatar
+                src={user?.profileImage || user?.avatar}
                 alt="Profile"
-                className="w-full h-full rounded-full object-cover"
+                className="w-full h-full rounded-full"
               />
             </div>
             <div>

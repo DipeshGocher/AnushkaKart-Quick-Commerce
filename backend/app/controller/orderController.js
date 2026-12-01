@@ -629,6 +629,22 @@ export const updateOrderStatus = async (req, res) => {
       }
     }
 
+    // Admin confirming a still-pending order for the seller (e.g. the seller did not answer): same path as the
+    // seller's own confirm, so the order really moves on (rider search / courier) and not just changes its label.
+    if (
+      order.workflowVersion >= 2 &&
+      role === "admin" &&
+      status === "confirmed" &&
+      order.workflowStatus === WORKFLOW_STATUS.SELLER_PENDING
+    ) {
+      try {
+        const updated = await sellerAcceptAtomic(order.seller, canonicalOrderId, { byAdmin: true });
+        return handleResponse(res, 200, "Order confirmed", updated);
+      } catch (e) {
+        return handleResponse(res, getErrorStatus(e), e.message);
+      }
+    }
+
     // --- Data Isolation Check ---
     const isOwnerSeller =
       role === "seller" && order.seller?.toString() === userId;

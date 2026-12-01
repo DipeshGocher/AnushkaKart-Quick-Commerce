@@ -394,7 +394,7 @@ const EarningsPage = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 100 }}
               transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 pb-8 sm:pb-6 shadow-2xl max-h-[85vh] overflow-y-auto flex flex-col"
+              className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 pb-28 sm:pb-6 shadow-2xl max-h-[85vh] overflow-y-auto flex flex-col"
             >
               {/* Header */}
               <div className="flex justify-between items-center pb-4 border-b border-gray-100">
@@ -505,15 +505,6 @@ const EarningsPage = () => {
                   </span>
                 </div>
               </div>
-
-              {/* Close Button */}
-              <button
-                type="button"
-                onClick={() => setShowBreakdownModal(false)}
-                className="w-full h-12 rounded-xl bg-[#6666FF] hover:bg-[#5555EE] active:scale-[0.99] text-white font-bold text-sm shadow-md transition-all shrink-0 mt-auto"
-              >
-                Close Breakdown
-              </button>
             </motion.div>
           </div>
         )}

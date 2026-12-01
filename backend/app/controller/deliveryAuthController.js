@@ -293,6 +293,37 @@ export const updateDeliveryProfile = async (req, res) => {
 };
 
 /* ===============================
+   UPLOAD PROFILE PHOTO (the rider's own picture, an image only)
+================================ */
+export const uploadDeliveryProfilePhoto = async (req, res) => {
+    try {
+        if (!req.file) {
+            return handleResponse(res, 400, "Please choose a photo");
+        }
+        if (!["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(String(req.file.mimetype || "").toLowerCase())) {
+            return handleResponse(res, 400, "The photo must be a JPG, PNG or WebP image");
+        }
+
+        const delivery = await Delivery.findById(req.user.id);
+        if (!delivery) {
+            return handleResponse(res, 404, "Delivery partner not found");
+        }
+
+        const url = await uploadToCloudinary(req.file.buffer, "delivery/profiles", {
+            mimeType: req.file.mimetype,
+            originalName: req.file.originalname,
+        });
+
+        delivery.profileImage = url;
+        await delivery.save();
+
+        return handleResponse(res, 200, "Photo updated successfully", delivery);
+    } catch (error) {
+        return handleResponse(res, getErrorStatus(error), error.message);
+    }
+};
+
+/* ===============================
    UPLOAD DOCUMENT (Aadhar, PAN, Driving License)
 ================================ */
 export const uploadDeliveryDocument = async (req, res) => {

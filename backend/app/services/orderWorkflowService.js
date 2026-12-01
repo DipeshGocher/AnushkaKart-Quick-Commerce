@@ -12,7 +12,6 @@ import {
   WORKFLOW_STATUS,
   legacyStatusFromWorkflow,
   workflowFromLegacyStatus,
-  DEFAULT_SELLER_TIMEOUT_MS,
   DEFAULT_DELIVERY_TIMEOUT_MS,
   DEFAULT_RETURN_PICKUP_TIMEOUT_MS,
   RETURN_PICKUP_SEARCH_MAX_ATTEMPTS,
@@ -147,22 +146,43 @@ export async function removeReturnPickupTimeoutJob(orderId, attempt = 1) {
 /**
  * Seller accepts: SELLER_PENDING -> DELIVERY_SEARCH (atomic).
  */
-export async function sellerAcceptAtomic(sellerId, orderId) {
+/**
+ * Is a still-unconfirmed order still open for confirming?
+ * New orders: until `sellerAutoCancelAt` (48 h) - the 5-minute `sellerPendingExpiresAt` only marks it late.
+ * Orders created before that field existed keep the old rule (until `sellerPendingExpiresAt`).
+ */
+function sellerConfirmWindowOpen(now) {
+  return {
+    $or: [
+      { sellerAutoCancelAt: { $gt: now } },
+      { sellerAutoCancelAt: null, sellerPendingExpiresAt: { $gt: now } },
+    ],
+  };
+}
+
+/**
+ * Confirm a pending order. The seller does it for their own order; admin can do it on the seller's behalf
+ * (`opts.byAdmin`) - the order then follows exactly the same path (rider search or courier).
+ */
+export async function sellerAcceptAtomic(sellerId, orderId, opts = {}) {
   orderId = await requireCanonicalOrderId(orderId);
   const now = new Date();
-  const sellerMs = DEFAULT_SELLER_TIMEOUT_MS();
   const deliveryMs = DEFAULT_DELIVERY_TIMEOUT_MS();
 
   const updated = await Order.findOneAndUpdate(
     {
       orderId,
-      seller: sellerId,
+      ...(opts.byAdmin ? {} : { seller: sellerId }),
       workflowVersion: { $gte: 2 },
       workflowStatus: WORKFLOW_STATUS.SELLER_PENDING,
-      sellerPendingExpiresAt: { $gt: now },
-      $or: [
-        { paymentMode: { $ne: "ONLINE" } },
-        { paymentStatus: "PAID" },
+      $and: [
+        sellerConfirmWindowOpen(now),
+        {
+          $or: [
+            { paymentMode: { $ne: "ONLINE" } },
+            { paymentStatus: "PAID" },
+          ],
+        },
       ],
     },
     {
@@ -536,7 +556,10 @@ export async function processSellerTimeoutJob({ orderId }) {
   const order = await Order.findOne({ orderId, workflowVersion: { $gte: 2 } });
   if (!order || order.workflowStatus !== WORKFLOW_STATUS.SELLER_PENDING) return;
 
-  if (order.sellerPendingExpiresAt && order.sellerPendingExpiresAt > now) {
+  // The 5-minute mark only makes an order "late". It is cancelled only at `sellerAutoCancelAt` (48 h);
+  // orders from before that field existed keep the old 5-minute rule.
+  const cancelAt = order.sellerAutoCancelAt || order.sellerPendingExpiresAt;
+  if (cancelAt && cancelAt > now) {
     return;
   }
 
@@ -545,7 +568,10 @@ export async function processSellerTimeoutJob({ orderId }) {
       orderId,
       workflowVersion: { $gte: 2 },
       workflowStatus: WORKFLOW_STATUS.SELLER_PENDING,
-      sellerPendingExpiresAt: { $lte: now },
+      $or: [
+        { sellerAutoCancelAt: { $lte: now } },
+        { sellerAutoCancelAt: null, sellerPendingExpiresAt: { $lte: now } },
+      ],
     },
     {
       $set: {
@@ -553,7 +579,7 @@ export async function processSellerTimeoutJob({ orderId }) {
         status: "cancelled",
         orderStatus: "cancelled",
         cancelledBy: "system",
-        cancelReason: "Seller confirmation timeout",
+        cancelReason: "Order was not confirmed in time",
       },
     },
     { new: true },
@@ -569,8 +595,8 @@ export async function processSellerTimeoutJob({ orderId }) {
     customerId: updated.customer,
     userId: updated.customer,
     sellerId: updated.seller,
-    customerMessage: "Your order was cancelled because seller did not accept in time.",
-    sellerMessage: `Order #${updated.orderId} was cancelled due to timeout.`,
+    customerMessage: "Your order was cancelled because the seller did not confirm it in time. Any payment is refunded.",
+    sellerMessage: `Order #${updated.orderId} was cancelled because it was not confirmed in time.`,
   });
 }
 

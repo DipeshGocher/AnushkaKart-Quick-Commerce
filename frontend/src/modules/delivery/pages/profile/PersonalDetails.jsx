@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, User, Mail, Phone, MapPin, Calendar, Droplet, Loader2 } from "lucide-react";
 import Button from "@/shared/components/ui/Button";
@@ -6,6 +6,8 @@ import Input from "@/shared/components/ui/Input";
 import { toast } from "sonner";
 import { useAuth } from "@core/context/AuthContext";
 import { deliveryApi } from "../../services/deliveryApi";
+import ProfilePhotoPicker from "../../components/ProfilePhotoPicker";
+import { profilePhotoProblem } from "../../utils/profilePhoto";
 
 const formatSafeDob = (val) => {
   if (!val) return "";
@@ -22,6 +24,10 @@ const PersonalDetails = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const { user, updateUser } = useAuth();
+  const fileInputRef = useRef(null);
+  // A picture chosen on this screen. It is only uploaded when the rider presses Save.
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState("");
 
   const [formData, setFormData] = useState({
     fullName: user?.name || "",
@@ -46,9 +52,63 @@ const PersonalDetails = () => {
     }
   }, [user]);
 
+  // free the temporary preview address when it is replaced or the screen closes
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  const clearChosenPhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handlePhotoPicked = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const problem = profilePhotoProblem(file);
+    if (problem) {
+      toast.error(problem);
+      e.target.value = "";
+      return;
+    }
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+  };
+
+  const handleCancel = () => {
+    clearChosenPhoto();
+    if (user) {
+      setFormData({
+        fullName: user.name || "",
+        phone: user.phone || user.mobile || "",
+        email: user.email || "",
+        address: user.address || "",
+        dob: formatSafeDob(user.dob),
+        bloodGroup: user.bloodGroup || "",
+      });
+    }
+    setIsEditing(false);
+  };
+
   const handleSave = async () => {
     try {
       setIsSaving(true);
+
+      // The picture first: if it cannot be saved, nothing is half-saved and the rider can try again.
+      if (photoFile) {
+        const photoData = new FormData();
+        photoData.append("file", photoFile);
+        const photoRes = await deliveryApi.uploadProfilePhoto(photoData);
+        const saved = photoRes?.data?.result;
+        if (saved?.profileImage && typeof updateUser === "function") {
+          updateUser({ profileImage: saved.profileImage, avatar: saved.profileImage });
+        }
+        clearChosenPhoto();
+      }
+
       const updateData = {
         name: formData.fullName,
         email: formData.email,
@@ -66,10 +126,10 @@ const PersonalDetails = () => {
         updateUser(updateData);
       }
       setIsEditing(false);
-      toast.success("Personal details updated successfully!");
+      toast.success(photoFile ? "Photo and details saved!" : "Personal details updated successfully!");
     } catch (err) {
       console.error("Failed to update personal details:", err);
-      toast.error(err?.response?.data?.message || "Failed to update personal details");
+      toast.error(err?.response?.data?.message || "Failed to save. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -91,15 +151,26 @@ const PersonalDetails = () => {
           <h1 className="ds-h3 text-gray-900 font-bold">Personal Details</h1>
           <div className="ml-auto">
             {isEditing ? (
-              <Button 
-                size="sm" 
-                onClick={handleSave} 
-                disabled={isSaving}
-                className="h-8 px-4 bg-[#6666FF] hover:bg-[#5555EE] text-white font-medium"
-              >
-                {isSaving ? <Loader2 size={14} className="animate-spin mr-1" /> : null}
-                Save
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleCancel}
+                  disabled={isSaving}
+                  className="text-gray-500 hover:bg-gray-100 font-medium"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="h-8 px-4 bg-[#6666FF] hover:bg-[#5555EE] text-white font-medium"
+                >
+                  {isSaving ? <Loader2 size={14} className="animate-spin mr-1" /> : null}
+                  Save
+                </Button>
+              </div>
             ) : (
               <Button 
                 variant="ghost" 
@@ -117,18 +188,14 @@ const PersonalDetails = () => {
       <div className="p-4 max-w-lg mx-auto space-y-6">
         {/* Profile Photo */}
         <div className="flex flex-col items-center justify-center py-6">
-          <div className="relative">
-            <div className="w-24 h-24 rounded-full p-1 bg-white shadow-md border border-[#6666FF]/20">
-              <img
-                src={user?.profileImage || user?.avatar || "/placeholder-avatar.png"}
-                alt="Profile"
-                className="w-full h-full rounded-full object-cover bg-gray-100"
-                onError={(e) => {
-                  e.target.src = "/placeholder-avatar.png";
-                }}
-              />
-            </div>
-          </div>
+          <ProfilePhotoPicker
+            src={photoPreview || user?.profileImage || user?.avatar}
+            isEditing={isEditing}
+            hasNewPhoto={Boolean(photoFile)}
+            disabled={isSaving}
+            inputRef={fileInputRef}
+            onPick={handlePhotoPicked}
+          />
           <p className="mt-3 text-sm text-gray-500 font-medium">
             Delivery Partner ID: {user?.deliveryBoyId || user?._id?.slice(-6) || "N/A"}
           </p>

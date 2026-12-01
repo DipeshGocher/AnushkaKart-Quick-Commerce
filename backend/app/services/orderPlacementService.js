@@ -6,7 +6,11 @@ import Product from "../models/product.js";
 import User from "../models/customer.js";
 import Transaction from "../models/transaction.js";
 import Coupon from "../models/coupon.js";
-import { WORKFLOW_STATUS, DEFAULT_SELLER_TIMEOUT_MS } from "../constants/orderWorkflow.js";
+import {
+  WORKFLOW_STATUS,
+  DEFAULT_SELLER_TIMEOUT_MS,
+  DEFAULT_SELLER_AUTO_CANCEL_MS,
+} from "../constants/orderWorkflow.js";
 import {
   LEDGER_TRANSACTION_TYPE,
   ORDER_PAYMENT_STATUS,
@@ -561,7 +565,11 @@ export async function placeOrderAtomic({
       const sellerPendingUntil = shouldStartSellerWorkflow
         ? new Date(Date.now() + sellerTimeoutMs)
         : null;
-      const orderExpiresAt = orderReservation.expiresAt || sellerPendingUntil || null;
+      // The 5-minute mark above only makes the order "late"; the system cancels it much later.
+      const sellerAutoCancelAt = shouldStartSellerWorkflow
+        ? new Date(Date.now() + DEFAULT_SELLER_AUTO_CANCEL_MS())
+        : null;
+      const orderExpiresAt = orderReservation.expiresAt || sellerAutoCancelAt || null;
 
       const sellerLowStockAlerts = await reserveStockForItems({
         items: entry.items,
@@ -671,6 +679,7 @@ export async function placeOrderAtomic({
           ? WORKFLOW_STATUS.SELLER_PENDING
           : WORKFLOW_STATUS.CREATED,
         sellerPendingExpiresAt: sellerPendingUntil,
+        sellerAutoCancelAt,
         expiresAt: orderExpiresAt,
         stockReservation: orderReservation,
         checkoutGroupId,

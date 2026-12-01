@@ -12,7 +12,11 @@ import {
   canTransitionPaymentStatus,
 } from "../constants/payment.js";
 import { handleOnlineOrderFinance } from "./finance/orderFinanceService.js";
-import { DEFAULT_SELLER_TIMEOUT_MS, WORKFLOW_STATUS } from "../constants/orderWorkflow.js";
+import {
+  DEFAULT_SELLER_TIMEOUT_MS,
+  DEFAULT_SELLER_AUTO_CANCEL_MS,
+  WORKFLOW_STATUS,
+} from "../constants/orderWorkflow.js";
 import { afterPlaceOrderV2 } from "./orderWorkflowService.js";
 import { emitNotificationEvent } from "../modules/notifications/notification.emitter.js";
 import { NOTIFICATION_EVENTS } from "../modules/notifications/notification.constants.js";
@@ -271,6 +275,7 @@ async function transitionPaymentState(payment, {
 async function moveOrderToSellerPendingAfterPayment(orderId) {
   const now = new Date();
   const sellerPendingUntil = new Date(now.getTime() + DEFAULT_SELLER_TIMEOUT_MS());
+  const sellerAutoCancelAt = new Date(now.getTime() + DEFAULT_SELLER_AUTO_CANCEL_MS());
   const updatedOrder = await Order.findOneAndUpdate(
     {
       _id: orderId,
@@ -282,7 +287,8 @@ async function moveOrderToSellerPendingAfterPayment(orderId) {
       $set: {
         workflowStatus: WORKFLOW_STATUS.SELLER_PENDING,
         sellerPendingExpiresAt: sellerPendingUntil,
-        expiresAt: sellerPendingUntil,
+        sellerAutoCancelAt,
+        expiresAt: sellerAutoCancelAt,
       },
     },
     { new: true },

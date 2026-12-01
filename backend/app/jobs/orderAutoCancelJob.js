@@ -33,7 +33,11 @@ const autoCancelExpiredOrders = async () => {
     const v2Expired = await Order.find({
       workflowVersion: { $gte: 2 },
       workflowStatus: WORKFLOW_STATUS.SELLER_PENDING,
-      sellerPendingExpiresAt: { $lte: now },
+      // New orders: the 48 h limit. Older ones (no sellerAutoCancelAt) keep the 5-minute rule.
+      $or: [
+        { sellerAutoCancelAt: { $lte: now } },
+        { sellerAutoCancelAt: null, sellerPendingExpiresAt: { $lte: now } },
+      ],
     })
       .select("orderId")
       .lean();

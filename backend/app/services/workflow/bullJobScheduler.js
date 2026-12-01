@@ -17,7 +17,7 @@ import {
   JOB_NAMES,
 } from "../../queues/orderQueues.js";
 import {
-  DEFAULT_SELLER_TIMEOUT_MS,
+  DEFAULT_SELLER_AUTO_CANCEL_MS,
   DEFAULT_DELIVERY_TIMEOUT_MS,
   DEFAULT_RETURN_PICKUP_TIMEOUT_MS,
 } from "../../constants/orderWorkflow.js";
@@ -48,7 +48,8 @@ async function raceWithTimeout(promise, timeoutMs, timeoutMessage) {
 }
 
 async function scheduleSellerTimeout(orderId) {
-  const delay = DEFAULT_SELLER_TIMEOUT_MS();
+  // The job is the safety net that cancels an order nobody confirmed (48 h), not the 5-minute "late" mark.
+  const delay = DEFAULT_SELLER_AUTO_CANCEL_MS();
   const addPromise = sellerTimeoutQueue
     .add(
       JOB_NAMES.SELLER_TIMEOUT,

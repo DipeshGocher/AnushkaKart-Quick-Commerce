@@ -20,7 +20,11 @@ import { verifyClientPaymentCallback } from "../services/paymentService.js";
 import { buildCheckoutPricingSnapshot } from "../services/checkoutPricingService.js";
 import { allowedPaymentModesFor, getPlatformRules } from "../services/platformRulesService.js";
 import { afterPlaceOrderV2 } from "../services/orderWorkflowService.js";
-import { DEFAULT_SELLER_TIMEOUT_MS, WORKFLOW_STATUS } from "../constants/orderWorkflow.js";
+import {
+  DEFAULT_SELLER_TIMEOUT_MS,
+  DEFAULT_SELLER_AUTO_CANCEL_MS,
+  WORKFLOW_STATUS,
+} from "../constants/orderWorkflow.js";
 import logger from "../services/logger.js";
 import { validateBody as validateWithJoi } from "../middleware/validate.js";
 import { getErrorStatus } from "../utils/httpError.js";
@@ -484,6 +488,7 @@ export const approveUpiPayment = async (req, res) => {
     const now = new Date();
     const sellerTimeoutMs = DEFAULT_SELLER_TIMEOUT_MS();
     const sellerPendingUntil = new Date(now.getTime() + sellerTimeoutMs);
+    const sellerAutoCancelAt = new Date(now.getTime() + DEFAULT_SELLER_AUTO_CANCEL_MS());
 
     let primaryCancelled = false;
     for (const ord of ordersToApprove) {
@@ -530,7 +535,8 @@ export const approveUpiPayment = async (req, res) => {
         ord.orderStatus = "confirmed";
         ord.workflowStatus = WORKFLOW_STATUS.SELLER_PENDING;
         ord.sellerPendingExpiresAt = sellerPendingUntil;
-        ord.expiresAt = sellerPendingUntil;
+        ord.sellerAutoCancelAt = sellerAutoCancelAt;
+        ord.expiresAt = sellerAutoCancelAt;
         if (utrToUse) {
           ord.utrNumber = utrToUse;
           ord.payment = {

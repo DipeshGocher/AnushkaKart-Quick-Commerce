@@ -7,6 +7,7 @@ import {
   updateDeliveryProfile,
   deleteDeliveryAccount,
   uploadDeliveryDocument,
+  uploadDeliveryProfilePhoto,
 } from "../controller/deliveryAuthController.js";
 import {
   getDeliveryStats,
@@ -29,6 +30,8 @@ import multer from "multer";
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
+// A profile photo is small: refuse anything over 5 MB before it is read into memory.
+const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
 router.post(
   "/send-signup-otp",
@@ -44,6 +47,18 @@ router.use(verifyToken, requireActiveDelivery);
 // Profile routes
 router.get("/profile", verifyToken, allowRoles("delivery"), getDeliveryProfile);
 router.put("/profile", verifyToken, allowRoles("delivery"), updateDeliveryProfile);
+router.post(
+  "/profile-photo",
+  verifyToken,
+  allowRoles("delivery"),
+  (req, res, next) =>
+    photoUpload.single("file")(req, res, (err) => {
+      if (!err) return next();
+      const tooBig = err.code === "LIMIT_FILE_SIZE";
+      return res.status(400).json({ success: false, message: tooBig ? "The photo is too big. Choose one under 5 MB." : "Could not read the photo" });
+    }),
+  uploadDeliveryProfilePhoto,
+);
 router.post("/upload-document", verifyToken, allowRoles("delivery"), upload.single("file"), uploadDeliveryDocument);
 router.delete("/delete-account", verifyToken, allowRoles("delivery"), deleteDeliveryAccount);
 router.get("/stats", verifyToken, allowRoles("delivery"), getDeliveryStats);

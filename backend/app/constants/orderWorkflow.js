@@ -17,6 +17,13 @@ export const WORKFLOW_STATUS = {
 /** Milliseconds — override via env in services (Default: 5 minutes / 300000ms) */
 export const DEFAULT_SELLER_TIMEOUT_MS = () =>
   parseInt(process.env.SELLER_TIMEOUT_MS || "300000", 10);
+/**
+ * The seller's "quick answer" window (5 min): the new-order popup counts down to it, then the order shows as
+ * late. The order is NOT cancelled then: it stays Pending so the seller (or admin) can still confirm it from
+ * the status dropdown. It is cancelled by the system only after this much longer limit (default 48 hours).
+ */
+export const DEFAULT_SELLER_AUTO_CANCEL_MS = () =>
+  parseInt(process.env.SELLER_AUTO_CANCEL_MS || String(48 * 60 * 60 * 1000), 10);
 export const DEFAULT_DELIVERY_TIMEOUT_MS = () =>
   parseInt(process.env.DELIVERY_TIMEOUT_MS || "60000", 10);
 

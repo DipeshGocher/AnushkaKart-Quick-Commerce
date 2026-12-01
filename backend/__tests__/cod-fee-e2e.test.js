@@ -183,6 +183,14 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
       const o = await placed(res);
       expect(o.paymentBreakdown).toMatchObject({ deliveryFeeCharged: 56, codFeeCharged: 35, grandTotal: 211 });
       expect(o.pricing).toMatchObject({ deliveryFee: 56, codFee: 35, total: 211 });
+      // The seller has 5 minutes to answer (then the order is "late"), and the system only cancels it after 48 hours.
+      expect(o.workflowStatus).toBe("SELLER_PENDING");
+      const lateAfter = new Date(o.sellerPendingExpiresAt).getTime() - Date.now();
+      const cancelAfter = new Date(o.sellerAutoCancelAt).getTime() - Date.now();
+      expect(lateAfter).toBeGreaterThan(4 * 60 * 1000);
+      expect(lateAfter).toBeLessThanOrEqual(5 * 60 * 1000);
+      expect(cancelAfter).toBeGreaterThan(47 * 60 * 60 * 1000);
+      expect(cancelAfter).toBeLessThanOrEqual(48 * 60 * 60 * 1000);
     });
 
     it("online and UPI QR: no COD fee", async () => {

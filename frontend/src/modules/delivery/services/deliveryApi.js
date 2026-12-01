@@ -11,6 +11,11 @@ export const deliveryApi = {
     axiosInstance.post("/delivery/upload-document", formData, {
       headers: { "Content-Type": "multipart/form-data" },
     }),
+  // the rider's own picture (an image, 5 MB at most)
+  uploadProfilePhoto: (formData) =>
+    axiosInstance.post("/delivery/profile-photo", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }),
   deleteAccount: () => axiosInstance.delete("/delivery/delete-account"),
   getStats: () => axiosInstance.get("/delivery/stats"),
   getEarnings: (timeframe, date) => axiosInstance.get(`/delivery/earnings`, { params: { timeframe, date } }),

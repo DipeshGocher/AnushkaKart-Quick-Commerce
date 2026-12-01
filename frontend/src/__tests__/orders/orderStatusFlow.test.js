@@ -166,3 +166,26 @@ describe("normalizeShipmentStatus mirrors the backend", () => {
     expect(normalizeShipmentStatus(raw)).toBe(expected);
   });
 });
+
+describe("an order the system cancelled because nobody confirmed it in 48 hours", () => {
+  const autoCancelled = local("cancelled", "CANCELLED", {
+    orderStatus: "cancelled",
+    cancelledBy: "system",
+    cancelReason: "Order was not confirmed in time",
+  });
+
+  it("shows Cancelled in every panel, with nothing left to press", () => {
+    expect(getLegacyStatusFromOrder(autoCancelled)).toBe("cancelled");
+    expect(getStageLabel(autoCancelled)).toBe("Cancelled");
+    expect(getOrderStatusLabel(autoCancelled)).toBe("Cancelled");
+    expect(getStatusOptions(autoCancelled, "seller")).toEqual([{ value: "cancelled", label: "Cancelled" }]);
+    expect(getStatusOptions(autoCancelled, "admin")).toEqual([{ value: "cancelled", label: "Cancelled" }]);
+  });
+
+  it("lands in the admin Cancelled and Completed lists, not in Pending or Active", () => {
+    expect(adminRouteMatchesOrder("cancelled", autoCancelled)).toBe(true);
+    expect(adminRouteMatchesOrder("completed", autoCancelled)).toBe(true);
+    expect(adminRouteMatchesOrder("pending", autoCancelled)).toBe(false);
+    expect(adminRouteMatchesOrder("active", autoCancelled)).toBe(false);
+  });
+});

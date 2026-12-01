@@ -492,7 +492,7 @@ const DashboardLayout = ({ children, navItems, title }) => {
         const left = secondsLeftUntilSellerExpiry(newOrderAlert);
         if (left <= 0) {
             setNewOrderAlert(null);
-            toast.error("This order has already expired — you can no longer accept it.");
+            toast("This order is waiting for you. It stays Pending: confirm it from the Orders page.", { icon: '⏳' });
             return undefined;
         }
 
@@ -505,7 +505,7 @@ const DashboardLayout = ({ children, navItems, title }) => {
             if (next <= 0) {
                 clearInterval(timer);
                 setNewOrderAlert(null);
-                toast.error("Order timed out!");
+                toast("Time is up for the quick answer. The order stays Pending: confirm it from the Orders page.", { icon: '⏳' });
             }
         }, 1000);
 
