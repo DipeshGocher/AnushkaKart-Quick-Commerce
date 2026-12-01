@@ -59,6 +59,7 @@ describe("admin role-based access: path rules", () => {
         ["PUT", "/api/admin/withdrawals/1"],
         ["PUT", "/api/admin/customer-withdrawals/1/pay"],
         ["POST", "/api/admin/settle-cash"],
+        ["POST", "/api/admin/reject-cash-handover"],
         ["GET", "/api/admin/users"],
         ["PATCH", "/api/admin/users/1/status"],
         ["GET", "/api/admin/sellers/active"],
@@ -112,6 +113,7 @@ describe("admin role-based access: path rules", () => {
       expect(ok(money, "PUT", "/api/admin/customer-withdrawals/1/pay")).toBe(true);
       expect(ok(money, "GET", "/api/admin/delivery-cash")).toBe(true);
       expect(ok(money, "POST", "/api/admin/settle-cash")).toBe(true);
+      expect(ok(money, "POST", "/api/admin/reject-cash-handover")).toBe(true);
       expect(ok(money, "PUT", "/api/admin/settings/delivery")).toBe(true);
     });
 

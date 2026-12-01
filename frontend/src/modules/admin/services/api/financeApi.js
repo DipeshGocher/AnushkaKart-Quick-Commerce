@@ -42,6 +42,7 @@ export const adminFinanceApi = {
     getRiderCashDetails: (id) =>
         axiosInstance.get(`/admin/rider-cash-details/${id}`),
     settleRiderCash: (data) => axiosInstance.post('/admin/settle-cash', data),
+    rejectCashHandover: (data) => axiosInstance.post('/admin/reject-cash-handover', data),
     getCashSettlementHistory: (params) =>
         axiosInstance.get('/admin/cash-history', { params }),
 };

@@ -75,7 +75,7 @@ export async function getDeliveryCashBalancesData({ page, limit, skip }) {
                             ["Cash Collection", "Cash Settlement"],
                           ],
                         },
-                        { $ne: ["$$transaction.status", "Failed"] },
+                        { $not: [{ $or: [{ $in: ["$$transaction.status", ["Failed", "Cancelled"]] }, { $and: [{ $eq: ["$$transaction.type", "Cash Settlement"] }, { $in: ["$$transaction.status", ["Pending", "Processing"]] }] }] }] },
                       ],
                     },
                   },
@@ -136,7 +136,7 @@ export async function getDeliveryCashBalancesData({ page, limit, skip }) {
                 cond: {
                   $and: [
                     { $eq: ["$$transaction.type", "Cash Settlement"] },
-                    { $ne: ["$$transaction.status", "Failed"] },
+                    { $not: [{ $in: ["$$transaction.status", ["Failed", "Cancelled", "Pending", "Processing"]] }] },
                   ],
                 },
               },
@@ -144,6 +144,28 @@ export async function getDeliveryCashBalancesData({ page, limit, skip }) {
             initialValue: 0,
             in: { $add: ["$$value", { $abs: "$$this.amount" }] },
           },
+        },
+        pendingHandoverTxn: {
+          $arrayElemAt: [
+            {
+              $sortArray: {
+                input: {
+                  $filter: {
+                    input: "$allTransactions",
+                    as: "transaction",
+                    cond: {
+                      $and: [
+                        { $eq: ["$$transaction.type", "Cash Settlement"] },
+                        { $in: ["$$transaction.status", ["Pending", "Processing"]] },
+                      ],
+                    },
+                  },
+                },
+                sortBy: { createdAt: -1 },
+              },
+            },
+            0,
+          ],
         },
         lastSettlementTxn: {
           $arrayElemAt: [
@@ -156,7 +178,7 @@ export async function getDeliveryCashBalancesData({ page, limit, skip }) {
                     cond: {
                       $and: [
                         { $eq: ["$$transaction.type", "Cash Settlement"] },
-                        { $ne: ["$$transaction.status", "Failed"] },
+                        { $not: [{ $in: ["$$transaction.status", ["Failed", "Cancelled", "Pending", "Processing"]] }] },
                       ],
                     },
                   },
@@ -206,6 +228,18 @@ export async function getDeliveryCashBalancesData({ page, limit, skip }) {
         totalOrders: 1,
         lastSettlement: {
           $ifNull: ["$lastSettlementTxn.createdAt", "Never"],
+        },
+        // cash the rider has handed in (from his app) that the admin has not approved yet
+        pendingHandover: {
+          $cond: [
+            { $ifNull: ["$pendingHandoverTxn", false] },
+            {
+              amount: { $abs: "$pendingHandoverTxn.amount" },
+              reference: "$pendingHandoverTxn.reference",
+              submittedAt: "$pendingHandoverTxn.createdAt",
+            },
+            null,
+          ],
         },
       },
     },
@@ -299,6 +333,56 @@ export async function getDeliveryCashBalancesData({ page, limit, skip }) {
   };
 }
 
+/** The cash handover the rider submitted from his app and the admin has not approved yet (newest). */
+async function findPendingHandover(riderId) {
+  return Transaction.findOne({
+    user: riderId,
+    userModel: "Delivery",
+    type: "Cash Settlement",
+    status: { $in: ["Pending", "Processing"] },
+  }).sort({ createdAt: -1 });
+}
+
+/**
+ * Admin turns the rider's submitted cash down (the cash did not arrive, or the amount is wrong). The slip is closed
+ * as Failed, the rider is told, and he can submit again. Nothing is credited.
+ */
+export async function rejectRiderCashHandover({ riderId, reason, actorId }) {
+  if (!riderId || !mongoose.Types.ObjectId.isValid(riderId)) {
+    const e = new Error("Missing riderId");
+    e.statusCode = 400;
+    throw e;
+  }
+  const slip = await findPendingHandover(riderId);
+  if (!slip) {
+    const e = new Error("This rider has no submitted cash waiting for approval.");
+    e.statusCode = 409;
+    throw e;
+  }
+  const why = String(reason || "").trim() || "Cash was not received at the hub";
+  slip.status = "Failed";
+  slip.notes = `Rejected by admin: ${why}`;
+  slip.meta = { ...(slip.meta || {}), rejectedBy: actorId || null, rejectedAt: new Date(), rejectReason: why };
+  await slip.save();
+
+  try {
+    await del(buildKey("delivery", "codSummary", String(riderId)));
+  } catch (cErr) {
+    // Non-blocking
+  }
+  try {
+    await Notification.create({
+      recipient: riderId,
+      recipientModel: "Delivery",
+      title: "Cash handover not accepted",
+      message: `Your cash handover ${slip.reference || ""} was not accepted: ${why}. Please submit it again.`,
+      type: "payment",
+      data: { transactionId: slip._id },
+    });
+  } catch (nErr) {}
+  return slip;
+}
+
 export async function settleRiderCashEntry({ riderId, amount, method, notes, actorId }) {
   const amountAbs = Math.round(Math.abs(Number(amount)) * 100) / 100;
   if (!riderId || !Number.isFinite(amountAbs) || amountAbs <= 0) {
@@ -315,6 +399,22 @@ export async function settleRiderCashEntry({ riderId, amount, method, notes, act
   const rider = await Delivery.findById(riderId);
   if (!rider) {
     return null;
+  }
+
+  // The admin approves cash the rider has SUBMITTED from his app. Without a submitted handover there is nothing to
+  // approve (a button press alone must not clear a rider's cash), and the approved amount cannot be more than he
+  // submitted.
+  const submitted = await findPendingHandover(riderId);
+  if (!submitted) {
+    const e = new Error("This rider has not submitted any cash yet. Ask the rider to submit the cash from the app first.");
+    e.statusCode = 409;
+    throw e;
+  }
+  const submittedAmount = Math.round(Math.abs(Number(submitted.amount || 0)) * 100) / 100;
+  if (amountAbs > submittedAmount + 0.005) {
+    const e = new Error(`The rider submitted ₹${submittedAmount.toLocaleString("en-IN")}; you cannot approve ₹${amountAbs.toLocaleString("en-IN")}.`);
+    e.statusCode = 400;
+    throw e;
   }
 
   // The cash the rider still holds for orders, oldest first.
@@ -486,9 +586,12 @@ export async function getRiderCashDetailsData(riderId) {
     .filter((t) => t.type === "Cash Collection" && t.status !== "Failed")
     .reduce((sum, t) => sum + Math.abs(t.amount || 0), 0);
 
+  // Only cash the admin has APPROVED counts as settled. A handover the rider just submitted is still waiting.
+  const isWaiting = (t) => t.type === "Cash Settlement" && ["Pending", "Processing"].includes(t.status);
   const cashSettled = transactions
-    .filter((t) => t.type === "Cash Settlement" && t.status !== "Failed")
+    .filter((t) => t.type === "Cash Settlement" && !["Failed", "Cancelled", "Pending", "Processing"].includes(t.status))
     .reduce((sum, t) => sum + Math.abs(t.amount || 0), 0);
+  const waiting = transactions.find(isWaiting);
 
   const currentCash = Math.max(cashCollected - cashSettled, 0);
   const limit = riderDoc?.limit || 5000;
@@ -503,6 +606,9 @@ export async function getRiderCashDetailsData(riderId) {
       status: currentCash >= limit ? "critical" : currentCash > 3000 ? "warning" : "safe",
       pendingCodOrdersCount: pendingOrders.length,
       pendingCodOrdersTotal: pendingTotal,
+      pendingHandover: waiting
+        ? { amount: Math.abs(waiting.amount || 0), reference: waiting.reference || "", submittedAt: waiting.createdAt }
+        : null,
     },
     pendingOrders: pendingFormatted,
     items,
@@ -528,7 +634,7 @@ export async function getCashSettlementHistoryData({ page, limit, skip }) {
     amount: Math.abs(entry.amount),
     date: entry.createdAt,
     method: entry.notes?.replace("Method: ", "") || "Cash Submission",
-    status: "completed",
+    status: ["Pending", "Processing"].includes(entry.status) ? "pending" : ["Failed", "Cancelled"].includes(entry.status) ? "rejected" : "completed",
   }));
 
   return {

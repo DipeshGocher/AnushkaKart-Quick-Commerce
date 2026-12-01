@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import Pagination from '@shared/components/ui/Pagination';
 import { adminApi } from '../services/adminApi';
+import RiderMoney from '../components/riders/RiderMoney';
 
 const ActiveDeliveryBoys = () => {
     const [riders, setRiders] = useState([]);
@@ -33,6 +34,8 @@ const ActiveDeliveryBoys = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all');
+    // numbers over ALL riders from the server (so they do not change with the filter on screen)
+    const [counts, setCounts] = useState(null);
     const [viewingRider, setViewingRider] = useState(null);
     const [isActionLoading, setIsActionLoading] = useState(false);
 
@@ -42,7 +45,8 @@ const ActiveDeliveryBoys = () => {
         try {
             const params = { page: requestedPage, limit: pageSize };
             if (searchTerm.trim()) params.search = searchTerm.trim();
-            if (statusFilter !== 'all') params.status = statusFilter;
+            if (statusFilter === 'cash') params.hasCash = 'true';
+            else if (statusFilter !== 'all') params.status = statusFilter;
 
             const response = await adminApi.getDeliveryPartners(params);
             const payload = response.data?.result || {};
@@ -70,6 +74,7 @@ const ActiveDeliveryBoys = () => {
                     totalDeliveries: Number(r.totalDeliveries || 0),
                     todayDeliveries: Number(r.todayDeliveries || 0),
                     activeOrdersCount: Number(r.activeOrdersCount || 0),
+                    money: r.money || { cashInHand: 0, withdrawable: 0, totalEarned: 0, withdrawalPending: 0 },
                     avatar: r.profileImage || null,
                     joinDate: r.createdAt
                         ? new Date(r.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -78,6 +83,7 @@ const ActiveDeliveryBoys = () => {
             });
 
             setRiders(mappedRiders);
+            setCounts(payload.counts || null);
             setTotal(typeof payload.total === 'number' ? payload.total : mappedRiders.length);
             setPage(typeof payload.page === 'number' ? payload.page : requestedPage);
         } catch (error) {
@@ -103,7 +109,8 @@ const ActiveDeliveryBoys = () => {
                 r.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                 r.phone.includes(searchTerm) ||
                 r.vehicleNum.toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesStatus = statusFilter === 'all' || r.status === statusFilter;
+            const matchesStatus = statusFilter === 'all'
+                || (statusFilter === 'cash' ? Number(r.money?.cashInHand) > 0 : r.status === statusFilter);
             return matchesSearch && matchesStatus;
         });
     }, [riders, searchTerm, statusFilter]);
@@ -170,10 +177,10 @@ If the rider has worked for you, press Cancel and use "Deactivate" instead: he c
     };
 
     const stats = [
-        { label: 'Total Fleet', value: total || riders.length, color: 'indigo', icon: Users, description: 'Total registered riders' },
-        { label: 'Available (Online)', value: riders.filter((r) => r.status === 'available').length, color: 'emerald', icon: UserCheck, description: 'Ready for deliveries' },
-        { label: 'Offline', value: riders.filter((r) => r.status === 'offline').length, color: 'amber', icon: Activity, description: 'Currently offline' },
-        { label: 'Deactivated', value: riders.filter((r) => r.status === 'deactivated').length, color: 'rose', icon: XCircle, description: 'Blocked from login' },
+        { label: 'Total Fleet', value: counts ? counts.total : (total || riders.length), color: 'indigo', icon: Users, description: 'All registered riders' },
+        { label: 'Available (Online)', value: counts ? counts.available : riders.filter((r) => r.status === 'available').length, color: 'emerald', icon: UserCheck, description: 'Ready for deliveries' },
+        { label: 'Offline', value: counts ? counts.offline : riders.filter((r) => r.status === 'offline').length, color: 'amber', icon: Activity, description: 'Currently offline' },
+        { label: 'Deactivated', value: counts ? counts.deactivated : riders.filter((r) => r.status === 'deactivated').length, color: 'rose', icon: XCircle, description: 'Blocked from login' },
     ];
 
     return (
@@ -182,10 +189,10 @@ If the rider has worked for you, press Cancel and use "Deactivate" instead: he c
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div>
                     <h1 className="ds-h1 flex items-center gap-3">
-                        Active Drivers
+                        All Drivers
                         <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                     </h1>
-                    <p className="ds-description mt-1">Manage active delivery partners, live status, and driver fleet.</p>
+                    <p className="ds-description mt-1">All delivery partners: online, offline and deactivated, with their cash and earnings.</p>
                 </div>
                 <Link
                     to="/admin/delivery-boys/pending"
@@ -235,7 +242,7 @@ If the rider has worked for you, press Cancel and use "Deactivate" instead: he c
                     </div>
                     <div className="flex items-center gap-2">
                         <div className="bg-slate-100/50 p-1 rounded-2xl flex items-center">
-                            {['all', 'available', 'offline', 'deactivated'].map((status) => (
+                            {['all', 'available', 'offline', 'deactivated', 'cash'].map((status) => (
                                 <button
                                     key={status}
                                     onClick={() => setStatusFilter(status)}
@@ -246,7 +253,7 @@ If the rider has worked for you, press Cancel and use "Deactivate" instead: he c
                                             : "text-slate-400 hover:text-slate-600"
                                     )}
                                 >
-                                    {status}
+                                    {status === 'cash' ? `Has cash${counts ? ` (${counts.withCash})` : ''}` : status}
                                 </button>
                             ))}
                         </div>
@@ -356,6 +363,9 @@ If the rider has worked for you, press Cancel and use "Deactivate" instead: he c
                                                 </div>
                                             </div>
                                         </div>
+
+                                        {/* Money */}
+                                        <RiderMoney money={rider.money} compact />
 
                                         {/* Vehicle & Join Date Info */}
                                         <div className="space-y-1.5">
@@ -533,6 +543,15 @@ If the rider has worked for you, press Cancel and use "Deactivate" instead: he c
                                             {viewingRider.totalDeliveries}
                                         </span>
                                     </div>
+                                </div>
+
+                                {/* Money of this rider */}
+                                <div className="mb-4">
+                                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Money</p>
+                                    <RiderMoney money={viewingRider.money} />
+                                    <p className="text-[10px] text-slate-400 font-medium mt-2 leading-relaxed">
+                                        Cash in hand is customer cash he must hand over (see Collect Cash). Withdrawable is his own balance. For a cash order his pay is kept out of the cash, so it is in Total earned but not in Withdrawable.
+                                    </p>
                                 </div>
 
                                 {/* Real Action Buttons */}

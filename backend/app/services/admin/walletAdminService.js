@@ -48,13 +48,41 @@ export async function getAdminWalletOverview({ page, limit }) {
 
 
 
+/** Status filter of the withdrawal lists. "pending" means waiting for the admin: Pending AND Processing. */
+function withdrawalStatusFilter(status) {
+  const wanted = String(status || "").trim().toLowerCase();
+  if (!wanted || wanted === "all") return null;
+  if (wanted === "pending") return { $in: [/^pending$/i, /^processing$/i] };
+  const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); // the filter comes from the URL: never use it as a pattern
+  return new RegExp(`^${escaped}$`, "i");
+}
+
+/**
+ * Numbers for the top of the Money Requests page and the tab badges. They count ALL requests of this kind,
+ * not just the page or the status filter on screen (so pressing "Settled" does not make "Pending" read 0).
+ */
+async function withdrawalSummary(userModel) {
+  const rows = await Transaction.aggregate([
+    { $match: { userModel, type: "Withdrawal" } },
+    { $group: { _id: { $toLower: "$status" }, count: { $sum: 1 }, amount: { $sum: { $abs: "$amount" } } } },
+  ]);
+  const pick = (...names) =>
+    rows.filter((r) => names.includes(r._id)).reduce((a, r) => ({ count: a.count + r.count, amount: a.amount + r.amount }), { count: 0, amount: 0 });
+  const waiting = pick("pending", "processing");
+  const paid = pick("settled", "completed", "processed");
+  return {
+    pendingCount: waiting.count,
+    pendingAmount: Math.round(waiting.amount * 100) / 100,
+    settledCount: paid.count,
+  };
+}
+
 export async function getSellerWithdrawalsData({ page, limit, skip, status }) {
   const query = { userModel: "Seller", type: "Withdrawal" };
-  if (status && status !== "all") {
-    query.status = new RegExp(`^${status}$`, "i");
-  }
+  const statusFilter = withdrawalStatusFilter(status);
+  if (statusFilter) query.status = statusFilter;
 
-  const [transactions, total] = await Promise.all([
+  const [transactions, total, summary] = await Promise.all([
     Transaction.find(query)
       .populate("user", "name shopName phone bankDetails accountHolder accountNumber ifsc bankName")
       .sort({ createdAt: -1 })
@@ -62,6 +90,7 @@ export async function getSellerWithdrawalsData({ page, limit, skip, status }) {
       .limit(limit)
       .lean(),
     Transaction.countDocuments(query),
+    withdrawalSummary("Seller"),
   ]);
 
   return {
@@ -70,6 +99,7 @@ export async function getSellerWithdrawalsData({ page, limit, skip, status }) {
     limit,
     total,
     totalPages: Math.ceil(total / limit) || 1,
+    summary,
   };
 }
 
@@ -218,11 +248,10 @@ export async function getSellerTransactionsData({ page, limit, skip, status, typ
 
 export async function getDeliveryWithdrawalsData({ page, limit, skip, status }) {
   const query = { userModel: "Delivery", type: "Withdrawal" };
-  if (status && status !== "all") {
-    query.status = new RegExp(`^${status}$`, "i");
-  }
+  const statusFilter = withdrawalStatusFilter(status);
+  if (statusFilter) query.status = statusFilter;
 
-  const [transactions, total] = await Promise.all([
+  const [transactions, total, summary] = await Promise.all([
     Transaction.find(query)
       .populate("user", "name phone bankDetails accountHolder accountNumber ifsc bankName upiId")
       .sort({ createdAt: -1 })
@@ -230,6 +259,7 @@ export async function getDeliveryWithdrawalsData({ page, limit, skip, status }) 
       .limit(limit)
       .lean(),
     Transaction.countDocuments(query),
+    withdrawalSummary("Delivery"),
   ]);
 
   return {
@@ -238,6 +268,7 @@ export async function getDeliveryWithdrawalsData({ page, limit, skip, status }) 
     limit,
     total,
     totalPages: Math.ceil(total / limit) || 1,
+    summary,
   };
 }
 

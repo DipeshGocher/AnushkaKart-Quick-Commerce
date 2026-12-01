@@ -4,6 +4,7 @@ import {
   getCashSettlementHistoryData,
   getDeliveryCashBalancesData,
   getRiderCashDetailsData,
+  rejectRiderCashHandover,
   settleRiderCashEntry,
 } from "../../services/admin/cashService.js";
 import { getErrorStatus } from "../../utils/httpError.js";
@@ -42,6 +43,16 @@ export const settleRiderCash = async (req, res) => {
   } catch (error) {
     const statusCode = error.statusCode || (error.message === "Missing riderId or invalid amount" ? 400 : 500);
     return handleResponse(res, statusCode, error.message);
+  }
+};
+
+export const rejectRiderCash = async (req, res) => {
+  try {
+    const { riderId, reason } = req.body || {};
+    const slip = await rejectRiderCashHandover({ riderId, reason, actorId: req.user?.id });
+    return handleResponse(res, 200, "Cash handover rejected", slip);
+  } catch (error) {
+    return handleResponse(res, getErrorStatus(error), error.message);
   }
 };
 

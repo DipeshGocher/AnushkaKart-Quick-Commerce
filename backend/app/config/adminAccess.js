@@ -136,7 +136,7 @@ const RULES = [
   ["*", /^\/admin\/(wallet-data|seller-transactions)$/, "wallet"],
   ["*", /^\/admin\/finance(\/|$)/, "wallet"],
   ["*", /^\/admin\/(seller-withdrawals|delivery-withdrawals|customer-withdrawals|withdrawals)(\/|$)/, "withdrawals"],
-  ["*", /^\/admin\/(delivery-cash|rider-cash-details|settle-cash|cash-history)(\/|$)/, "cash_collection"],
+  ["*", /^\/admin\/(delivery-cash|rider-cash-details|settle-cash|reject-cash-handover|cash-history)(\/|$)/, "cash_collection"],
   ["*", /^\/admin\/settings\/(platform|delivery)$/, ["billing", "settings"]],
   ["PUT", /^\/settings\/payment-modes$/, "payment_modes"],
   ["PUT", /^\/settings\/return-windows$/, "return_modes"],

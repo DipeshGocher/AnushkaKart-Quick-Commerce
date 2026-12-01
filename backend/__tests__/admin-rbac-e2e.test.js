@@ -284,6 +284,7 @@ const STAFF_PASSWORD = "StaffPass@12345";
         ["get", "/api/admin/finance/summary"],
         ["put", "/api/admin/withdrawals/abc"],
         ["post", "/api/admin/settle-cash"],
+        ["post", "/api/admin/reject-cash-handover"],
         ["get", "/api/admin/users"],
         ["get", "/api/admin/sellers/active"],
         ["get", "/api/orders/seller-orders"],

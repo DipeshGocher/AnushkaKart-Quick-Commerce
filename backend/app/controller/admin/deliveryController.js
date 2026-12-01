@@ -5,18 +5,38 @@ import getPagination from "../../utils/pagination.js";
 import { clearRiderPresence } from "../../services/firebaseService.js";
 import { getErrorStatus } from "../../utils/httpError.js";
 import { getRiderDeletionBlockers, deletionRefusal } from "../../services/admin/riderDeletionService.js";
+import { getRiderMoneyMap, getRiderIdsHoldingCash } from "../../services/admin/riderMoneyService.js";
 
 export const getDeliveryPartners = async (req, res) => {
   try {
-    const { status, verified } = req.query;
+    const { status, verified, search, hasCash } = req.query;
     const query = {};
 
     if (status === "online") {
       query.isOnline = true;
+    } else if (status === "available") {
+      // online and allowed to work
+      query.isOnline = true;
+      query.isActive = { $ne: false };
     } else if (status === "offline") {
+      // offline, but not blocked (a blocked rider is under "deactivated")
       query.isOnline = false;
+      query.isActive = { $ne: false };
     } else if (status === "deactivated") {
       query.isActive = false;
+    }
+
+    const searchText = String(search || "").trim();
+    if (searchText) {
+      // typed text, never a pattern
+      const escaped = searchText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pattern = new RegExp(escaped, "i");
+      query.$or = [{ name: pattern }, { phone: pattern }, { vehicleNumber: pattern }];
+    }
+
+    // only the riders who hold customer cash that they still have to hand over
+    if (hasCash === "true") {
+      query._id = { $in: await getRiderIdsHoldingCash() };
     }
 
     if (verified === "true") {
@@ -75,9 +95,21 @@ export const getDeliveryPartners = async (req, res) => {
     const todayDeliveriesMap = new Map(todayDeliveriesAgg.map((a) => [String(a._id), a.count]));
     const activeOrdersMap = new Map(activeOrdersAgg.map((a) => [String(a._id), a.count]));
 
+    const moneyMap = await getRiderMoneyMap(partnerIds);
+
+    // The numbers at the top of the page: over ALL riders, whatever filter or search is on screen.
+    const [countAll, countAvailable, countOffline, countDeactivated, cashHolders] = await Promise.all([
+      Delivery.countDocuments({}),
+      Delivery.countDocuments({ isOnline: true, isActive: { $ne: false } }),
+      Delivery.countDocuments({ isOnline: false, isActive: { $ne: false } }),
+      Delivery.countDocuments({ isActive: false }),
+      getRiderIdsHoldingCash(),
+    ]);
+
     const enrichedItems = deliveryPartners.map((p) => ({
       ...p,
       isActive: p.isActive !== false,
+      money: moneyMap.get(String(p._id)),
       totalDeliveries: totalDeliveriesMap.get(String(p._id)) || 0,
       todayDeliveries: todayDeliveriesMap.get(String(p._id)) || 0,
       activeOrdersCount: activeOrdersMap.get(String(p._id)) || 0,
@@ -89,6 +121,13 @@ export const getDeliveryPartners = async (req, res) => {
       limit,
       total,
       totalPages: Math.ceil(total / limit) || 1,
+      counts: {
+        total: countAll,
+        available: countAvailable,
+        offline: countOffline,
+        deactivated: countDeactivated,
+        withCash: cashHolders.length,
+      },
     });
   } catch (error) {
     return handleResponse(res, getErrorStatus(error), error.message);

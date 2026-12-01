@@ -188,9 +188,16 @@ const note = (...a) => fs.appendFileSync(OUT, a.map((x) => (typeof x === "string
 
   it("step 3: admin 'Collect Cash' - the cash reaches the admin wallet exactly once, over-collection and double clicks are refused", async () => {
     const before = (await wal("ADMIN")).availableBalance;
+    // the admin approves cash the rider SUBMITTED from his app: without a submission there is nothing to approve
+    const noSlip = await request(app).post("/api/admin/settle-cash").set("Authorization", adminTok).send({ riderId: String(rider._id), amount: 100, method: "Cash" });
+    expect(noSlip.status).toBe(409);
+    expect(noSlip.body.message).toMatch(/not submitted any cash/);
+    expect((await wal("ADMIN")).availableBalance).toBe(before);
+    const riderSubmits = (amount) => request(app).post("/api/delivery/cod/pay").set("Authorization", tok(rider._id, "delivery")).send({ amount });
+    expect((await riderSubmits(230)).status).toBeLessThan(300);
     const tooMuch = await request(app).post("/api/admin/settle-cash").set("Authorization", adminTok).send({ riderId: String(rider._id), amount: 300, method: "Cash" });
     expect(tooMuch.status).toBe(400);
-    expect(tooMuch.body.message).toMatch(/only holds ₹230/);
+    expect(tooMuch.body.message).toMatch(/submitted ₹230/);
     expect((await wal("ADMIN")).availableBalance).toBe(before);
 
     const part = await request(app).post("/api/admin/settle-cash").set("Authorization", adminTok).send({ riderId: String(rider._id), amount: 100, method: "Cash" });
@@ -199,10 +206,11 @@ const note = (...a) => fs.appendFileSync(OUT, a.map((x) => (typeof x === "string
     expect((await wal("DELIVERY_PARTNER", rider._id)).cashInHand).toBe(130);
     expect((await reload(ctx.d2)).paymentBreakdown).toMatchObject({ codRemittedAmount: 100, codPendingAmount: 130 });
 
+    expect((await riderSubmits(130)).status).toBeLessThan(300); // the rest, handed in again
     const rest = await request(app).post("/api/admin/settle-cash").set("Authorization", adminTok).send({ riderId: String(rider._id), amount: 130, method: "Cash" });
     expect(rest.status).toBe(201);
     const dblClick = await request(app).post("/api/admin/settle-cash").set("Authorization", adminTok).send({ riderId: String(rider._id), amount: 130, method: "Cash" });
-    expect(dblClick.status).toBe(400);
+    expect(dblClick.status).toBe(409); // nothing submitted any more
     expect((await wal("ADMIN")).availableBalance).toBe(before + 230);
     expect((await wal("DELIVERY_PARTNER", rider._id)).cashInHand).toBe(0);
     const o = await reload(ctx.d2);

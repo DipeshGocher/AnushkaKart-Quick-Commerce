@@ -189,7 +189,7 @@ const navItems = [
     icon: Truck,
     color: "emerald",
     children: [
-      { label: "Active Drivers", path: "/admin/delivery-boys/active", module: "delivery_partners" },
+      { label: "All Drivers", path: "/admin/delivery-boys/active", module: "delivery_partners" },
       { label: "Waiting for Review", path: "/admin/delivery-boys/pending", module: "delivery_partners" },
       { label: "SOS Alerts", path: "/admin/sos-alerts", module: "sos_alerts" },
       { label: "Delivery Pincodes", path: "/admin/delivery-pincodes", module: "delivery_pincodes" },

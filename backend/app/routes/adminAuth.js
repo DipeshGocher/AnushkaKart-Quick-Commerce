@@ -26,6 +26,7 @@ import {
     getDeliveryCashBalances,
     getRiderCashDetails,
     settleRiderCash,
+    rejectRiderCash,
     getCashSettlementHistory,
     getUsers,
     getUserById,
@@ -238,6 +239,7 @@ router.get("/wallet-data", verifyToken, allowRoles("admin"), getAdminWalletData)
 router.get("/delivery-cash", verifyToken, allowRoles("admin"), getDeliveryCashBalances);
 router.get("/rider-cash-details/:id", verifyToken, allowRoles("admin"), getRiderCashDetails);
 router.post("/settle-cash", verifyToken, allowRoles("admin"), settleRiderCash);
+router.post("/reject-cash-handover", verifyToken, allowRoles("admin"), rejectRiderCash);
 router.get("/cash-history", verifyToken, allowRoles("admin"), getCashSettlementHistory);
 
 // Seller Withdrawal Management

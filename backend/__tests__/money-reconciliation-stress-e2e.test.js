@@ -250,9 +250,13 @@ const note = (...a) => fs.appendFileSync(OUT, a.map((x) => (typeof x === "string
     await books("E-delivered");
     const adminBefore = (await wal("ADMIN")).availableBalance;
     const collect = (riderId, amount) => request(app).post("/api/admin/settle-cash").set("Authorization", adminTok).send({ riderId: String(riderId), amount, method: "Cash" });
+    // the admin approves what the rider submitted from his app
+    const submit = async (r, amount) => expect((await request(app).post("/api/delivery/cod/pay").set("Authorization", tok(r._id, "delivery")).send({ amount })).status).toBeLessThan(300);
+    await submit(rider, 100);
     expect((await collect(rider._id, 100)).status).toBe(201);
     expect((await wal("ADMIN")).availableBalance).toBe(adminBefore + 100);
     await books("E-partial");
+    await submit(rider, 130);
     const both = await Promise.all([collect(rider._id, 130), collect(rider._id, 130)]);
     expect(both.filter((r) => r.status === 201)).toHaveLength(1);
     expect([400, 409]).toContain(both.find((r) => r.status !== 201).status);
@@ -260,6 +264,7 @@ const note = (...a) => fs.appendFileSync(OUT, a.map((x) => (typeof x === "string
     expect((await wal("DELIVERY_PARTNER", rider._id)).cashInHand).toBe(0);
     const settlements = await Transaction.find({ user: rider._id, type: "Cash Settlement" }).lean();
     expect(R(settlements.reduce((a, t) => a + Math.abs(t.amount), 0))).toBe(230); // exactly what was collected
+    await submit(rider2, 230);
     expect((await collect(rider2._id, 230)).status).toBe(201);
     expect((await wal("ADMIN")).availableBalance).toBe(adminBefore + 460);
     expect((await reload(c1)).paymentBreakdown.codPendingAmount).toBe(0);

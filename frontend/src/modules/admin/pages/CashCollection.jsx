@@ -23,6 +23,7 @@ import {
     RotateCw
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { handoverState, cashHistoryItemLabel, ridersWaitingForApproval } from '../utils/cashHandover';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // The rider cash history lists cash handed over only. A rider's delivery earning or withdrawal is not cash
@@ -36,6 +37,8 @@ const CashCollection = () => {
     const [isSettleModalOpen, setIsSettleModalOpen] = useState(false);
     const [settlementData, setSettlementData] = useState({ rider: null, amount: 0 });
     const [isProcessing, setIsProcessing] = useState(false);
+    // turning a rider's submitted cash down: { rider, reason }
+    const [rejectData, setRejectData] = useState({ rider: null, reason: '' });
 
     const [ridersCashData, setRidersCashData] = useState([]);
     const [historyData, setHistoryData] = useState([]);
@@ -157,9 +160,36 @@ const CashCollection = () => {
         (h.id || "").toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+    // The admin approves cash the rider SUBMITTED from his app: the approve box opens with that amount.
     const handleSettlement = (rider) => {
-        setSettlementData({ rider, amount: rider.currentCash });
+        const hand = handoverState(rider);
+        if (!hand.canApprove) {
+            toast.info(hand.kind === 'not_submitted'
+                ? 'This rider has not submitted his cash yet. Ask him to submit it from his app first.'
+                : 'This rider has no cash to hand over.');
+            return;
+        }
+        setSettlementData({ rider, amount: hand.amount, max: hand.amount, reference: hand.reference });
         setIsSettleModalOpen(true);
+    };
+
+    const confirmReject = async () => {
+        try {
+            setIsProcessing(true);
+            const response = await adminApi.rejectCashHandover({
+                riderId: rejectData.rider.id,
+                reason: rejectData.reason,
+            });
+            if (response.data.success) {
+                toast.success(`${rejectData.rider.name}'s cash handover was rejected. He has been told.`);
+                setRejectData({ rider: null, reason: '' });
+                fetchData(ridersPage, historyPage);
+            }
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Could not reject the handover');
+        } finally {
+            setIsProcessing(false);
+        }
     };
 
     const confirmSettlement = async () => {
@@ -241,13 +271,12 @@ const CashCollection = () => {
     };
 
     const handleBulkSettle = () => {
-        const ridersWithCash = ridersCashData.filter(r => (r.currentCash || 0) > 0);
-        if (ridersWithCash.length === 0) {
-            toast.info("All delivery partners currently have ₹0 pending cash. Nothing to settle.");
+        const waiting = ridersWaitingForApproval(ridersCashData);
+        if (waiting.length === 0) {
+            toast.info("No rider has submitted cash for approval. Nothing to approve.");
             return;
         }
-        setSettlementData({ rider: ridersWithCash[0], amount: ridersWithCash[0].currentCash });
-        setIsSettleModalOpen(true);
+        handleSettlement(waiting[0]);
     };
 
     return (
@@ -403,7 +432,15 @@ const CashCollection = () => {
                                             {rider.currentCash > 0 ? (
                                                 <div>
                                                     <span className="text-lg font-black text-rose-600">₹{rider.currentCash.toLocaleString('en-IN')}</span>
-                                                    <span className="text-[10px] font-bold text-rose-500 block uppercase tracking-tight">Pending Receive</span>
+                                                    {rider.pendingHandover ? (
+                                                        <span className="text-[10px] font-bold text-amber-600 block uppercase tracking-tight" data-testid="handover-waiting">
+                                                            Handed in {rider.pendingHandover.reference} · waiting for you
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-[10px] font-bold text-rose-500 block uppercase tracking-tight" data-testid="handover-not-submitted">
+                                                            Not submitted by rider yet
+                                                        </span>
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <span className="inline-flex items-center gap-1.5 text-xs font-black text-emerald-700 bg-emerald-50 ring-1 ring-emerald-200/70 px-3 py-1.5 rounded-xl">
@@ -429,17 +466,32 @@ const CashCollection = () => {
                                             <div className="flex items-center justify-end gap-2">
                                                 <button
                                                     onClick={() => handleSettlement(rider)}
-                                                    disabled={!(rider.currentCash > 0)}
-                                                    title={rider.currentCash > 0 ? 'Record the cash received from this rider' : 'This rider has no cash to hand over'}
+                                                    disabled={!handoverState(rider).canApprove}
+                                                    data-testid="approve-cash-button"
+                                                    title={handoverState(rider).canApprove
+                                                        ? 'The rider handed this cash in. Approve it after you have received it.'
+                                                        : handoverState(rider).kind === 'not_submitted'
+                                                            ? 'The rider has not submitted this cash from his app yet'
+                                                            : 'This rider has no cash to hand over'}
                                                     className={cn(
                                                         "px-4 py-2 rounded-xl text-[10px] font-black transition-all shadow-sm uppercase tracking-widest",
-                                                        rider.currentCash > 0
+                                                        handoverState(rider).canApprove
                                                             ? "bg-slate-900 text-white hover:bg-slate-800 active:scale-95"
                                                             : "bg-slate-100 text-slate-400 cursor-not-allowed"
                                                     )}
                                                 >
-                                                    {rider.currentCash > 0 ? 'Receive Cash' : 'No cash due'}
+                                                    {handoverState(rider).buttonLabel}
                                                 </button>
+                                                {handoverState(rider).canApprove && (
+                                                    <button
+                                                        onClick={() => setRejectData({ rider, reason: '' })}
+                                                        data-testid="reject-cash-button"
+                                                        title="The cash did not arrive or the amount is wrong"
+                                                        className="px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-white ring-1 ring-rose-200 text-rose-600 hover:bg-rose-50 active:scale-95"
+                                                    >
+                                                        Reject
+                                                    </button>
+                                                )}
                                                 <button
                                                     onClick={() => setSelectedRider(rider)}
                                                     title="View Full Cash History"
@@ -459,7 +511,8 @@ const CashCollection = () => {
                                 <tr className="bg-slate-50/50 border-b border-slate-100">
                                     <th className="ds-table-header-cell pl-8 py-5">Settlement ID</th>
                                     <th className="ds-table-header-cell">Partner Name</th>
-                                    <th className="ds-table-header-cell text-center">Amount Settled</th>
+                                    <th className="ds-table-header-cell text-center">Amount</th>
+                                    <th className="ds-table-header-cell">Status</th>
                                     <th className="ds-table-header-cell">Method</th>
                                     <th className="ds-table-header-cell text-right pr-8">Date</th>
                                 </tr>
@@ -470,6 +523,16 @@ const CashCollection = () => {
                                         <td className="px-6 py-5 pl-8 text-[10px] font-black text-slate-400 uppercase tracking-tighter">{log.id}</td>
                                         <td className="px-6 py-5 text-sm font-bold text-slate-900">{log.rider}</td>
                                         <td className="px-6 py-5 text-center text-sm font-black text-brand-600">₹{log.amount.toLocaleString()}</td>
+                                        <td className="px-6 py-5">
+                                            <span className={cn(
+                                                "text-[9px] font-black uppercase px-2 py-0.5 rounded-md",
+                                                log.status === 'pending' ? "bg-amber-50 text-amber-700"
+                                                    : log.status === 'rejected' ? "bg-rose-50 text-rose-700"
+                                                        : "bg-emerald-50 text-emerald-700"
+                                            )}>
+                                                {log.status === 'pending' ? 'Waiting approval' : log.status === 'rejected' ? 'Rejected' : 'Received'}
+                                            </span>
+                                        </td>
                                         <td className="px-6 py-5">
                                             <Badge variant="secondary" className="text-[9px] font-black px-2 py-0.5 uppercase">
                                                 {log.method}
@@ -593,6 +656,7 @@ const CashCollection = () => {
                                 ) : (Array.isArray(riderDetails) ? riderDetails : []).length > 0 ? (
                                     (Array.isArray(riderDetails) ? riderDetails : []).map((item, i) => {
                                         const isSettlement = item.type === 'Cash Settlement';
+                                        const itemLabel = cashHistoryItemLabel(item);
                                         return (
                                             <div key={i} className="flex items-center justify-between p-3.5 bg-white ring-1 ring-slate-100 rounded-2xl hover:ring-slate-300 transition-all group">
                                                 <div className="flex items-center gap-3">
@@ -605,11 +669,16 @@ const CashCollection = () => {
                                                     <div>
                                                         <div className="flex items-center gap-2">
                                                             <p className="text-xs font-black text-slate-900 font-mono">{item.id || item.reference}</p>
-                                                            <span className={cn(
-                                                                "text-[9px] font-black uppercase px-2 py-0.5 rounded-md",
-                                                                isSettlement ? "bg-blue-50 text-blue-700" : "bg-emerald-50 text-emerald-700"
-                                                            )}>
-                                                                {isSettlement ? "Admin Settle" : "Cash Collected"}
+                                                            <span
+                                                                data-testid="history-label"
+                                                                className={cn(
+                                                                    "text-[9px] font-black uppercase px-2 py-0.5 rounded-md",
+                                                                    itemLabel.tone === 'amber' ? "bg-amber-50 text-amber-700"
+                                                                        : itemLabel.tone === 'rose' ? "bg-rose-50 text-rose-700"
+                                                                            : itemLabel.tone === 'blue' ? "bg-blue-50 text-blue-700"
+                                                                                : "bg-emerald-50 text-emerald-700"
+                                                                )}>
+                                                                {itemLabel.label}
                                                             </span>
                                                         </div>
                                                         <p className="text-[10px] font-medium text-slate-400 mt-0.5">
@@ -619,9 +688,11 @@ const CashCollection = () => {
                                                 </div>
                                                 <span className={cn(
                                                     "text-sm font-black font-mono",
-                                                    isSettlement ? "text-blue-600" : "text-emerald-600"
+                                                    itemLabel.tone === 'amber' ? "text-amber-600"
+                                                        : itemLabel.tone === 'rose' ? "text-slate-400 line-through"
+                                                            : isSettlement ? "text-blue-600" : "text-emerald-600"
                                                 )}>
-                                                    {isSettlement ? `-₹${Math.abs(item.amount).toLocaleString('en-IN')}` : `+₹${Math.abs(item.amount).toLocaleString('en-IN')}`}
+                                                    {`${itemLabel.sign}₹${Math.abs(item.amount).toLocaleString('en-IN')}`}
                                                 </span>
                                             </div>
                                         );
@@ -638,15 +709,56 @@ const CashCollection = () => {
 
                         <div className="pt-2 flex gap-3">
                             <button
-                                onClick={() => { setSelectedRider(null); handleSettlement(selectedRider); }}
-                                disabled={!((riderIntel?.summary?.currentCash ?? selectedRider.currentCash ?? 0) > 0)}
-                                title={(riderIntel?.summary?.currentCash ?? selectedRider.currentCash ?? 0) > 0 ? undefined : 'This rider has no cash to hand over'}
+                                onClick={() => { const r = { ...selectedRider, pendingHandover: riderIntel?.summary?.pendingHandover ?? selectedRider.pendingHandover, currentCash: riderIntel?.summary?.currentCash ?? selectedRider.currentCash }; setSelectedRider(null); handleSettlement(r); }}
+                                disabled={!handoverState({ ...selectedRider, pendingHandover: riderIntel?.summary?.pendingHandover ?? selectedRider.pendingHandover, currentCash: riderIntel?.summary?.currentCash ?? selectedRider.currentCash }).canApprove}
+                                title={handoverState({ ...selectedRider, pendingHandover: riderIntel?.summary?.pendingHandover ?? selectedRider.pendingHandover, currentCash: riderIntel?.summary?.currentCash ?? selectedRider.currentCash }).canApprove ? undefined : 'The rider has not submitted any cash for approval'}
                                 className="flex-1 py-4 bg-black  hover:bg-brand-700 text-primary-foreground rounded-2xl font-black text-[11px] uppercase tracking-widest shadow-xl shadow-brand-100 transition-all active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
                             >
-                                {(riderIntel?.summary?.currentCash ?? selectedRider.currentCash ?? 0) > 0 ? 'Trigger Settlement' : 'No cash to settle'}
+                                {handoverState({ ...selectedRider, pendingHandover: riderIntel?.summary?.pendingHandover ?? selectedRider.pendingHandover, currentCash: riderIntel?.summary?.currentCash ?? selectedRider.currentCash }).buttonLabel}
                             </button>
                             <button className="p-4 bg-slate-100 text-slate-500 rounded-2xl hover:bg-slate-200 transition-all active:scale-95">
                                 <Bell className="h-5 w-5" />
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </Modal>
+
+            {/* Reject a rider's cash handover */}
+            <Modal
+                isOpen={!!rejectData.rider}
+                onClose={() => !isProcessing && setRejectData({ rider: null, reason: '' })}
+                title="Reject Cash Handover"
+                size="sm"
+            >
+                {rejectData.rider && (
+                    <div className="ds-section-spacing py-4">
+                        <p className="text-sm font-medium text-slate-600">
+                            Use this when the cash did not arrive or the amount is wrong. <span className="font-black text-slate-900">{rejectData.rider.name}</span> will be told and can submit again. Nothing is credited.
+                        </p>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mt-5 mb-2">Reason (the rider sees it)</label>
+                        <textarea
+                            value={rejectData.reason}
+                            onChange={(e) => setRejectData({ ...rejectData, reason: e.target.value })}
+                            rows={3}
+                            placeholder="For example: only 800 arrived"
+                            className="w-full rounded-xl ring-1 ring-slate-200 p-3 text-sm outline-none focus:ring-slate-400"
+                        />
+                        <div className="space-y-3 mt-6">
+                            <button
+                                onClick={confirmReject}
+                                disabled={isProcessing}
+                                data-testid="confirm-reject-cash"
+                                className="w-full py-4 bg-rose-600 text-white rounded-2xl font-black text-[11px] uppercase tracking-widest hover:bg-rose-700 transition-all disabled:opacity-50 active:scale-[0.98]"
+                            >
+                                {isProcessing ? 'REJECTING...' : 'REJECT HANDOVER'}
+                            </button>
+                            <button
+                                onClick={() => setRejectData({ rider: null, reason: '' })}
+                                disabled={isProcessing}
+                                className="w-full py-4 bg-white ring-1 ring-slate-200 text-slate-500 font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-slate-50 transition-all active:scale-[0.98]"
+                            >
+                                CANCEL
                             </button>
                         </div>
                     </div>
@@ -667,19 +779,22 @@ const CashCollection = () => {
                                 <CircleDollarSign className="h-10 w-10" />
                             </div>
                             <div>
-                                <h3 className="text-2xl font-black text-slate-900 tracking-tight">Record Cash Receive</h3>
-                                <p className="text-sm font-medium text-slate-500 mt-1 max-w-[240px] mx-auto">
-                                    Finalizing cash submission for <span className="font-black text-slate-900">{settlementData.rider.name}</span>.
+                                <h3 className="text-2xl font-black text-slate-900 tracking-tight">Approve Cash Handover</h3>
+                                <p className="text-sm font-medium text-slate-500 mt-1 max-w-[260px] mx-auto">
+                                    <span className="font-black text-slate-900">{settlementData.rider.name}</span> handed in this cash from his app
+                                    {settlementData.reference ? <> (slip <span className="font-mono font-black">{settlementData.reference}</span>)</> : null}.
+                                    Approve it only after you have received it.
                                 </p>
                             </div>
                         </div>
 
                         <div className="bg-slate-50 p-6 rounded-xl ring-1 ring-slate-100 mt-6">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-center mb-2">Total Amount to Settle</p>
+                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest text-center mb-2">Amount received (up to ₹{Number(settlementData.max || 0).toLocaleString('en-IN')})</p>
                             <div className="flex items-center justify-center gap-2">
                                 <span className="text-xl font-black italic text-slate-900">₹</span>
                                 <input
                                     type="number"
+                                    max={settlementData.max}
                                     value={settlementData.amount}
                                     onChange={(e) => setSettlementData({ ...settlementData, amount: e.target.value })}
                                     className="bg-transparent text-2xl font-black italic text-slate-900 w-40 outline-none text-center"
@@ -694,14 +809,14 @@ const CashCollection = () => {
                                 className="w-full py-4 bg-slate-900 text-white rounded-2xl font-black text-[11px] uppercase tracking-widest hover:bg-slate-800 transition-all shadow-xl flex items-center justify-center gap-3 disabled:opacity-50 active:scale-[0.98]"
                             >
                                 {isProcessing && <RotateCw className="h-4 w-4 animate-spin" />}
-                                {isProcessing ? 'SYNCHRONIZING...' : 'CONFIRM & DEPOSIT'}
+                                {isProcessing ? 'APPROVING...' : 'APPROVE & RECEIVE'}
                             </button>
                             <button
                                 onClick={() => setIsSettleModalOpen(false)}
                                 disabled={isProcessing}
                                 className="w-full py-4 bg-white ring-1 ring-slate-200 text-slate-400 font-black text-[11px] uppercase tracking-widest rounded-2xl hover:bg-slate-50 transition-all active:scale-[0.98]"
                             >
-                                ABORT SESSION
+                                CANCEL
                             </button>
                         </div>
                     </div>

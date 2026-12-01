@@ -98,6 +98,9 @@ const WithdrawalRequests = () => {
     const [pageSize, setPageSize] = useState(25);
     const [sellerTotal, setSellerTotal] = useState(0);
     const [deliveryTotal, setDeliveryTotal] = useState(0);
+    // Counts over ALL requests of that kind (from the server), not just the rows or the filter on screen.
+    const [sellerSummary, setSellerSummary] = useState(null);
+    const [deliverySummary, setDeliverySummary] = useState(null);
 
     // Detail view modal
     const [selectedRequest, setSelectedRequest] = useState(null);
@@ -135,6 +138,7 @@ const WithdrawalRequests = () => {
                     ? payload.items
                     : sellerRes.data.results || [];
                 setSellerRequests(items);
+                setSellerSummary(payload.summary || null);
                 setSellerTotal(
                     typeof payload.total === 'number' ? payload.total : items.length
                 );
@@ -149,6 +153,7 @@ const WithdrawalRequests = () => {
                     ? payload.items
                     : deliveryRes.data.results || [];
                 setDeliveryRequests(items);
+                setDeliverySummary(payload.summary || null);
                 setDeliveryTotal(
                     typeof payload.total === 'number' ? payload.total : items.length
                 );
@@ -182,21 +187,27 @@ const WithdrawalRequests = () => {
         const pendingItems = combined.filter(isPending);
         const settledItems = combined.filter((r) => r.status === 'Settled');
 
-        const pendingCount = pendingItems.length;
-        const pendingVolume = pendingItems.reduce(
-            (acc, r) => acc + Math.abs(Number(r.amount) || 0),
-            0
-        );
-        const settledCount = settledItems.length;
+        // The server counts every request (any page, any filter). Only when it did not send the counts (an older
+        // server) fall back to counting the rows on screen.
+        const haveServerCounts = Boolean(sellerSummary || deliverySummary);
+        const pendingCount = haveServerCounts
+            ? (sellerSummary?.pendingCount || 0) + (deliverySummary?.pendingCount || 0)
+            : pendingItems.length;
+        const pendingVolume = haveServerCounts
+            ? (sellerSummary?.pendingAmount || 0) + (deliverySummary?.pendingAmount || 0)
+            : pendingItems.reduce((acc, r) => acc + Math.abs(Number(r.amount) || 0), 0);
+        const settledCount = haveServerCounts
+            ? (sellerSummary?.settledCount || 0) + (deliverySummary?.settledCount || 0)
+            : settledItems.length;
 
         return {
             pendingCount,
             pendingVolume,
             settledCount,
-            sellerPendingCount: sList.filter(isPending).length,
-            deliveryPendingCount: dList.filter(isPending).length,
+            sellerPendingCount: sellerSummary ? sellerSummary.pendingCount : sList.filter(isPending).length,
+            deliveryPendingCount: deliverySummary ? deliverySummary.pendingCount : dList.filter(isPending).length,
         };
-    }, [sellerRequests, deliveryRequests]);
+    }, [sellerRequests, deliveryRequests, sellerSummary, deliverySummary]);
 
     // Active tab items with search filtering
     const activeData = useMemo(() => {
@@ -461,16 +472,15 @@ const WithdrawalRequests = () => {
                         >
                             <Building2 className="h-4 w-4" />
                             SELLERS
-                            <span
-                                className={cn(
-                                    'ml-1 px-2 py-0.5 rounded-full text-[10px] font-black',
-                                    activeTab === 'sellers'
-                                        ? 'bg-slate-900 text-white'
-                                        : 'bg-slate-200 text-slate-600'
-                                )}
-                            >
-                                {sellerTotal}
-                            </span>
+                            {stats.sellerPendingCount > 0 && (
+                                <span
+                                    title="Requests waiting for you"
+                                    data-testid="sellers-pending-badge"
+                                    className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white"
+                                >
+                                    {stats.sellerPendingCount}
+                                </span>
+                            )}
                         </button>
 
                         <button
@@ -484,16 +494,15 @@ const WithdrawalRequests = () => {
                         >
                             <Truck className="h-4 w-4" />
                             DELIVERY PARTNERS
-                            <span
-                                className={cn(
-                                    'ml-1 px-2 py-0.5 rounded-full text-[10px] font-black',
-                                    activeTab === 'delivery'
-                                        ? 'bg-slate-900 text-white'
-                                        : 'bg-slate-200 text-slate-600'
-                                )}
-                            >
-                                {deliveryTotal}
-                            </span>
+                            {stats.deliveryPendingCount > 0 && (
+                                <span
+                                    title="Requests waiting for you"
+                                    data-testid="delivery-pending-badge"
+                                    className="ml-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white"
+                                >
+                                    {stats.deliveryPendingCount}
+                                </span>
+                            )}
                         </button>
                     </div>
 
