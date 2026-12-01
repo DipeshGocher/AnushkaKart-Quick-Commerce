@@ -7,6 +7,7 @@ import Wallet from "../models/wallet.js";
 import { getSellerStats as getSellerStatsFromService } from "../services/seller/sellerStatsService.js";
 import { getErrorStatus } from "../utils/httpError.js";
 import { isSellerPayoutHeld } from "../services/finance/payoutHold.js";
+import { allocateWithdrawalsToRows } from "../services/seller/earningsAllocation.js";
 
 /* ===============================
    GET SELLER DASHBOARD STATS
@@ -162,7 +163,7 @@ export const getSellerEarnings = async (req, res) => {
                 totalWithdrawn: totalWithdrawn
             },
             monthlyChart: chartData,
-            ledger: transactions.map((t) => {
+            ledger: allocateWithdrawalsToRows(transactions.map((t) => {
                 const isWithdrawal = t.type === "Withdrawal";
                 const isCancelled =
                     t.order?.status === "cancelled" ||
@@ -225,7 +226,7 @@ export const getSellerEarnings = async (req, res) => {
                     notes: t.notes || null,
                     meta: t.meta || null,
                 };
-            }),
+            }), settledWithdrawals, pendingWithdrawals),
         });
     } catch (error) {
         return handleResponse(res, getErrorStatus(error), error.message);

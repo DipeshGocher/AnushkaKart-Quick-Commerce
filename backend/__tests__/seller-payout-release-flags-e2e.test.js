@@ -108,6 +108,22 @@ describe("isSellerPayoutHeld: the payout state is the truth, the 'held' mirror o
     expect(byId["TX-ORD-REL2"]).toBe("On Hold");
   });
 
+  test("after the seller withdraws and the admin settles it, the older order's row says Sent to Bank (not 'not sent yet')", async () => {
+    const one = await heldCodOrder("ORD-REL4");
+    const two = await heldCodOrder("ORD-REL5");
+    await processPayout(one.payout._id);
+    await processPayout(two.payout._id);
+    // both orders are in the balance (1800); the seller withdraws 900 and the admin settles it
+    await Transaction.create({ user: seller._id, userModel: "Seller", type: "Withdrawal", amount: -900, status: "Settled", reference: "WDR-1" });
+    await Wallet.updateOne({ ownerType: "SELLER", ownerId: seller._id }, { $set: { availableBalance: 900 } });
+
+    const r = await callEarnings();
+    const rows = Object.fromEntries(r.ledger.filter((t) => t.type === "Order Payment").map((t) => [t.id, t]));
+    expect(rows["TX-ORD-REL4"]).toMatchObject({ status: "Settled", bankState: "sent", paidToBank: 900 });
+    expect(rows["TX-ORD-REL5"]).toMatchObject({ status: "Settled", bankState: "balance", paidToBank: 0 });
+    expect(r.balances.availableBalance).toBe(900); // the second order's 900 is still withdrawable
+  });
+
   test("a held order is never paid by the batch while it is still on hold (unchanged)", async () => {
     const one = await heldCodOrder("ORD-REL3");
     const o = await Order.findById(one.order._id).lean();

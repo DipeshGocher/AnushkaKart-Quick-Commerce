@@ -28,6 +28,7 @@ import { useNavigate } from "react-router-dom";
 import { exportToCSV } from "@/lib/exportUtils";
 import { useSellerEarnings } from "../context/SellerEarningsContext";
 import { cn } from "@/lib/utils";
+import { earningMoneyState } from "../components/orders/earningMoneyState";
 
 const formatCurrency = (val) => {
   const n = Number(val || 0);
@@ -359,8 +360,10 @@ const Earnings = () => {
                         </td>
                         <td className="py-3 px-4">
                           {isSettled ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              Moved to Balance
+                            <span
+                              data-testid="earning-status-badge"
+                              className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {earningMoneyState(txn).badge}
                             </span>
                           ) : isOnHold ? (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-sky-50 text-sky-700 border border-sky-200">
@@ -390,7 +393,7 @@ const Earnings = () => {
                               <span className="text-sm font-black text-emerald-700">
                                 +₹{formatCurrency(txn.amount)}
                               </span>
-                              <p className="text-[10px] text-emerald-600 font-medium">Moved to your balance (not sent to bank yet)</p>
+                              <p className="text-[10px] text-emerald-600 font-medium" data-testid="earning-status-note">{earningMoneyState(txn).note}</p>
                             </div>
                           ) : isOnHold ? (
                             <div>
