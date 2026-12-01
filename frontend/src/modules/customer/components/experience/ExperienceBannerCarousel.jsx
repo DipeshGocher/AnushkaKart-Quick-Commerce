@@ -167,21 +167,25 @@ const ExperienceBannerCarousel = ({
         : `-${(index / Math.max(1, totalItems)) * 100}%`,
     [isMobile, maxActiveIndex, cardStep, edgeToEdge, peekNext, totalItems],
   );
-  const slideTransition = isMobile
-    ? { type: "spring", stiffness: 320, damping: 36, mass: 0.8 }
-    : { type: "spring", stiffness: 280, damping: 30 };
+  // One banner at a time, gently: a plain ease-in-out over about 0.7 s. (The old spring was stiff and fast, so a
+  // swipe shot across and wobbled.)
+  const slideTransition = { type: "tween", duration: 0.7, ease: [0.45, 0, 0.2, 1] };
 
-  // keep the track on the active banner (also after a resize or when the banners load)
+  // Keep the track on the active banner (also after a resize or when the banners load). It depends on the TARGET
+  // POSITION itself, not on the function that computes it, so it only restarts when the target really moves
+  // (loading more banners used to restart the slide half way).
+  const targetX = xForIndex(Math.min(activeIndex, maxActiveIndex));
   React.useEffect(() => {
-    controls.start({ x: xForIndex(Math.min(activeIndex, maxActiveIndex)), transition: slideTransition });
+    controls.start({ x: targetX, transition: slideTransition });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex, xForIndex, controls, maxActiveIndex]);
+  }, [targetX, controls]);
 
   const goTo = (index) => {
     const next = Math.max(0, Math.min(maxActiveIndex, index));
     setActiveIndex(next);
-    // always move the track, even when the index did not change (a short drag snaps back)
-    controls.start({ x: xForIndex(next), transition: slideTransition });
+    // A short drag that stays on the same banner changes no state, so snap it back by hand. A real change is
+    // moved by the effect above (starting it here as well made the slide restart twice).
+    if (next === activeIndex) controls.start({ x: targetX, transition: slideTransition });
   };
 
   const handleDragEnd = (_, info) => {
@@ -305,6 +309,7 @@ const ExperienceBannerCarousel = ({
             ? {
                 height: mobileCardHeight > 0 ? `${mobileCardHeight}px` : undefined,
                 minHeight: isSectionBanner ? "115px" : "120px",
+                transition: "height 0.4s ease",
               }
             : undefined
         }
@@ -321,7 +326,7 @@ const ExperienceBannerCarousel = ({
       >
         <motion.div
           drag={!isMobile && totalItems <= 2 ? false : (maxActiveIndex > 0 ? "x" : false)}
-          dragConstraints={{ left: 0, right: 0 }}
+          dragConstraints={{ left: cardStep ? -(maxActiveIndex * cardStep) : 0, right: 0 }}
           dragElastic={0.12}
           dragMomentum={false}
           dragDirectionLock
@@ -452,7 +457,7 @@ const ExperienceBannerCarousel = ({
                       setBannerAspectRatios((previous) => previous[bannerKey] === ratio ? previous : { ...previous, [bannerKey]: ratio });
                     }
                   }}
-                  loading={idx === 0 ? "eager" : "lazy"}
+                  loading={idx <= activeIndex + 1 ? "eager" : "lazy"}
                   fetchPriority={idx === 0 ? "high" : "low"}
                   decoding="async"
                 />
