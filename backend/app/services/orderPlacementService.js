@@ -53,6 +53,13 @@ import { emitNotificationEvent } from "../modules/notifications/notification.emi
 import { NOTIFICATION_EVENTS } from "../modules/notifications/notification.constants.js";
 import * as logger from "./logger.js";
 import { expiryAfterUtrSubmitted, expiryWaitingForUtr } from "../utils/upiApprovalPolicy.js";
+import {
+  UTR_USED_MESSAGE,
+  isUtrUsed,
+  reserveUtrForPlacement,
+  bindPlacementClaim,
+  releaseUtrClaim,
+} from "./order/utrClaimService.js";
 
 const IDEMPOTENCY_RECORD_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -326,16 +333,9 @@ export async function placeOrderAtomic({
       error.statusCode = 400;
       throw error;
     }
-    const duplicateUtrOrder = await Order.findOne({
-      utrNumber: submittedUtr,
-      paymentStatus: {
-        $in: [ORDER_PAYMENT_STATUS.PAID, ORDER_PAYMENT_STATUS.AWAITING_VERIFICATION],
-      },
-    }).lean();
-    if (duplicateUtrOrder) {
-      const error = new Error(
-        `This UTR (${submittedUtr}) has already been submitted for another order. Please check your bank transaction details.`,
-      );
+    // A UTR can be used once, ever (any earlier order, any status).
+    if (await isUtrUsed(submittedUtr)) {
+      const error = new Error(UTR_USED_MESSAGE);
       error.statusCode = 400;
       throw error;
     }
@@ -392,6 +392,22 @@ export async function placeOrderAtomic({
       await storeIdempotencyResult(idempotencyKey, existingResult, normalizedPayload);
     }
     return { ...existingResult, duplicate: true };
+  }
+
+  // Hold the UTR for this order now (atomically, so two orders placed at the same moment cannot both use it).
+  // It is attached to the real order inside the transaction below, or given back if placing fails.
+  let utrPlaceholderKey = null;
+  if (submittedUtr) {
+    const held = await reserveUtrForPlacement({ utr: submittedUtr, customerId });
+    if (!held.ok) {
+      if (idempotencyKey) {
+        await releaseIdempotencyLock(idempotencyKey).catch(() => {});
+      }
+      const error = new Error(held.message);
+      error.statusCode = 400;
+      throw error;
+    }
+    utrPlaceholderKey = held.key;
   }
 
   const session = await mongoose.startSession();
@@ -718,6 +734,17 @@ export async function placeOrderAtomic({
     }));
     await checkoutGroup.save({ session });
 
+    // The UTR held for this order now belongs to its checkout (same transaction: all or nothing).
+    if (utrPlaceholderKey) {
+      await bindPlacementClaim({
+        utr: submittedUtr,
+        placeholderKey: utrPlaceholderKey,
+        checkoutGroupId,
+        orderId: orders[0]?.orderId || null,
+        session,
+      });
+    }
+
     // Deduct wallet balance if used.
     //
     // Audit Phase 4 (C-1 + H-5):
@@ -910,6 +937,11 @@ export async function placeOrderAtomic({
     return { ...resultPayload, duplicate: false };
   } catch (error) {
     await session.abortTransaction();
+
+    // The order was not placed: give the held UTR back (a retry below holds it again).
+    if (utrPlaceholderKey) {
+      await releaseUtrClaim(submittedUtr, utrPlaceholderKey);
+    }
 
     if (idempotencyKey) {
       if (isRetryableError(error)) {

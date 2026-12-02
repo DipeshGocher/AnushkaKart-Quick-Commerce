@@ -16,6 +16,7 @@ import Order from "../app/models/order.js";
 import Transaction from "../app/models/transaction.js";
 import Wallet from "../app/models/wallet.js";
 import LocalPincode from "../app/models/localPincode.js";
+import UtrClaim from "../app/models/utrClaim.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
@@ -280,7 +281,7 @@ const UTR = "402938491029";
       const other = idOf(await place("UPI_QR"));
       const dup = await submitUtr(other, UTR);
       expect(dup.status).toBe(400);
-      expect(dup.body.message).toMatch(/already been submitted/);
+      expect(dup.body.message).toMatch(/already used/);
     });
 
     it("an order can also be placed together with its UTR (older/other clients)", async () => {
@@ -295,6 +296,28 @@ const UTR = "402938491029";
       const bad = await place("UPI_QR", { utrNumber: "12" });
       expect(bad.status).toBe(400);
       expect(await stock()).toBe(48); // only the first order reserved stock
+    });
+
+    it("a UTR is spent for good: placing another order with it is refused even after the first was rejected, and the first claim is kept", async () => {
+      const first = idOf(await place("UPI_QR", { utrNumber: UTR }));
+      expect((await reject(first)).status).toBe(200);
+      const dup = await place("UPI_QR", { utrNumber: UTR });
+      expect(dup.status).toBe(400);
+      expect(dup.body.message).toMatch(/already used/);
+      expect(await UtrClaim.countDocuments({ utr: UTR })).toBe(1);
+      // the claim belongs to the first order's checkout
+      const claim = await UtrClaim.findOne({ utr: UTR }).lean();
+      expect(claim.claimKey).toMatch(/^G:/);
+      expect(claim.orderId).toBe(first);
+    });
+
+    it("a placement that fails after its UTR was held gives the UTR back (it is not burnt by an order that never happened)", async () => {
+      const tooMany = await place("UPI_QR", { utrNumber: UTR }, 9999);
+      expect(tooMany.status).toBeGreaterThanOrEqual(400);
+      expect(await UtrClaim.countDocuments({ utr: UTR })).toBe(0);
+      const ok = await place("UPI_QR", { utrNumber: UTR });
+      expect(ok.status).toBe(201);
+      expect(await UtrClaim.countDocuments({ utr: UTR })).toBe(1);
     });
 
     it("admin approves: order is paid and confirmed, deadline cleared, expiry sweep ignores it forever", async () => {

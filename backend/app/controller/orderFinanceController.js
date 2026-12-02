@@ -20,6 +20,7 @@ import { verifyClientPaymentCallback } from "../services/paymentService.js";
 import { buildCheckoutPricingSnapshot } from "../services/checkoutPricingService.js";
 import { allowedPaymentModesFor, getPlatformRules } from "../services/platformRulesService.js";
 import { afterPlaceOrderV2 } from "../services/orderWorkflowService.js";
+import { claimUtrForOrder, releaseUtrClaim, claimKeyForOrder } from "../services/order/utrClaimService.js";
 import {
   DEFAULT_SELLER_TIMEOUT_MS,
   DEFAULT_SELLER_AUTO_CANCEL_MS,
@@ -372,24 +373,11 @@ export const submitOrderUtr = async (req, res) => {
       return handleResponse(res, 400, "Payment for this order is already verified.");
     }
 
-    // Duplicate UTR check across orders (excluding this order and sibling orders in same checkout)
-    const duplicateQuery = {
-      _id: { $ne: order._id },
-      utrNumber: utrRaw,
-      paymentStatus: { $in: ["PAID", "AWAITING_VERIFICATION"] },
-    };
-    if (order.checkoutGroupId) {
-      duplicateQuery.checkoutGroupId = { $ne: order.checkoutGroupId };
-    }
-
-    const duplicateOrder = await Order.findOne(duplicateQuery).select("orderId").lean();
-
-    if (duplicateOrder) {
-      return handleResponse(
-        res,
-        400,
-        `This UTR (${utrRaw}) has already been submitted for another order. Please check your bank transaction details.`,
-      );
+    // A payment reference (UTR) can be used ONCE, ever: on any other order, whatever became of that order
+    // (rejected, cancelled, refunded), and even when two requests arrive at the same instant.
+    const claim = await claimUtrForOrder({ utr: utrRaw, order, customerId: order.customer, source: "customer" });
+    if (!claim.ok) {
+      return handleResponse(res, 400, claim.message);
     }
 
     const now = new Date();
@@ -418,6 +406,8 @@ export const submitOrderUtr = async (req, res) => {
       { new: true },
     );
     if (!updatedOrder) {
+      // nothing was recorded for this order, so the UTR is not spent
+      if (claim.created) await releaseUtrClaim(utrRaw, claimKeyForOrder(order));
       return handleResponse(
         res,
         409,
@@ -479,6 +469,14 @@ export const approveUpiPayment = async (req, res) => {
     }
 
     const utrToUse = String(req.body?.utrNumber || order.utrNumber || "").trim();
+
+    // A UTR the admin types (different from the one the customer sent) must be unused too.
+    if (utrToUse && utrToUse !== String(order.utrNumber || "").trim()) {
+      const adminClaim = await claimUtrForOrder({ utr: utrToUse, order, customerId: order.customer, source: "admin" });
+      if (!adminClaim.ok) {
+        return handleResponse(res, 409, adminClaim.message);
+      }
+    }
 
     // Find all orders that need approval (this order + siblings if checkoutGroupId exists)
     const ordersToApprove = order.checkoutGroupId
