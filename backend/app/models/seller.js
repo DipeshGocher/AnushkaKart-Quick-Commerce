@@ -81,10 +81,32 @@ const sellerSchema = new mongoose.Schema(
       default: "unregistered",
     },
 
+    // GST number given at signup (15 characters, upper case). The GST certificate photo is optional.
+    gstNumber: { type: String, trim: true, uppercase: true, index: true },
+
+    // What the seller will sell: the Header categories chosen at signup (name kept so the admin reads it as it was).
+    // `category` below is the same names written as one line ("Mobiles, Electronics") for old screens and search.
+    sellingCategories: [
+      {
+        _id: false,
+        headerId: { type: mongoose.Schema.Types.ObjectId, ref: "Category" },
+        name: { type: String, trim: true },
+      },
+    ],
+
+    // Which kind of business proof was uploaded (see constants/sellerDocuments.js)
+    businessProofType: { type: String, trim: true },
+
     documents: {
-      tradeLicense: { type: String, trim: true },
+      businessProof: { type: String, trim: true },
+      tradeLicense: { type: String, trim: true }, // older applications only
       gstCertificate: { type: String, trim: true },
       idProof: { type: String, trim: true },
+      sellerPhoto: { type: String, trim: true }, // the owner's own photo, given at signup only (never changed from the profile)
+      panCard: { type: String, trim: true },
+      aadhaarFront: { type: String, trim: true },
+      aadhaarBack: { type: String, trim: true },
+      shopPhoto: { type: String, trim: true },
       businessRegistration: { type: String, trim: true },
       fssaiLicense: { type: String, trim: true },
       other: { type: String, trim: true },

@@ -1,6 +1,7 @@
 import Seller from "../../models/seller.js";
 import Order from "../../models/order.js";
 import Product from "../../models/product.js";
+import Category from "../../models/category.js";
 import { getSellerMoneyMap } from "./sellerMoneyService.js";
 import {
   computeMapBounds,
@@ -10,6 +11,10 @@ import {
   getSellerDisplayLocation,
   hasValidSellerLocation,
   matchSellerLifecycleFilter,
+  buildSellerSells,
+  formatSellerDocumentFiles,
+  sellerCategoryFilter,
+  sellerCategoryNames,
   normalizeRadiusKm,
   resolveSellerLifecycleStatus,
   sortActiveSellerRows,
@@ -38,9 +43,7 @@ export async function getSellerLocationsData({
 
   const filters = [];
   if (normalizedCategory && normalizedCategory !== "all") {
-    filters.push({
-      category: new RegExp(`^${escapeRegExp(normalizedCategory)}$`, "i"),
-    });
+    filters.push(sellerCategoryFilter(normalizedCategory));
   }
 
   if (search) {
@@ -60,7 +63,7 @@ export async function getSellerLocationsData({
   const baseQuery = filters.length ? { $and: filters } : {};
   const sellers = await Seller.find(baseQuery)
     .select(
-      "_id name shopName email phone category address location serviceRadius isActive isVerified applicationStatus reviewedAt createdAt rejectionReason",
+      "_id name shopName email phone category sellingCategories address location serviceRadius isActive isVerified applicationStatus reviewedAt createdAt rejectionReason",
     )
     .lean();
 
@@ -157,6 +160,7 @@ export async function getSellerLocationsData({
       email: seller.email || "",
       phone: seller.phone || "",
       category: seller.category || "General",
+      sells: sellerCategoryNames(seller),
       city: seller.city,
       lifecycle: seller.lifecycle,
       hasValidLocation: seller.hasValidLocation,
@@ -207,7 +211,7 @@ export async function getSellerLocationsData({
   const allCategories = [
     ...new Set(
       sellersWithDerivedFields
-        .map((row) => row.category || "General")
+        .flatMap((row) => { const names = sellerCategoryNames(row); return names.length ? names : ["General"]; })
         .filter(Boolean)
         .map((value) => String(value).trim()),
     ),
@@ -277,9 +281,7 @@ export async function getActiveSellersData({
   const filters = [baseQuery];
 
   if (category && category !== "all") {
-    filters.push({
-      category: new RegExp(`^${escapeRegExp(category)}$`, "i"),
-    });
+    filters.push(sellerCategoryFilter(category));
   }
 
   const search = String(q || "").trim();
@@ -303,14 +305,14 @@ export async function getActiveSellersData({
     Seller.find(query).lean(),
     Seller.countDocuments(baseQuery),
     Seller.find(baseQuery)
-      .select("_id createdAt category")
+      .select("_id createdAt category sellingCategories")
       .lean(),
   ]);
 
   const sellerIds = sellers.map((seller) => seller._id);
   const allActiveSellerIds = allActiveSellers.map((seller) => seller._id);
 
-  const [ordersBySeller, productsBySeller, overallOrderStats] = await Promise.all([
+  const [ordersBySeller, productsBySeller, overallOrderStats, liveByHeader] = await Promise.all([
     sellerIds.length
       ? Order.aggregate([
           { $match: { seller: { $in: sellerIds } } },
@@ -427,7 +429,27 @@ export async function getActiveSellersData({
           },
         ])
       : Promise.resolve([]),
+    // live products of each seller, counted per Header (what he really sells)
+    sellerIds.length
+      ? Product.aggregate([
+          { $match: { sellerId: { $in: sellerIds }, status: "active", headerId: { $ne: null } } },
+          { $group: { _id: { seller: "$sellerId", header: "$headerId" }, count: { $sum: 1 } } },
+        ])
+      : Promise.resolve([]),
   ]);
+
+  const liveBySeller = new Map(); // seller id -> Map(header id -> live products)
+  for (const row of liveByHeader) {
+    const sid = String(row._id.seller);
+    if (!liveBySeller.has(sid)) liveBySeller.set(sid, new Map());
+    liveBySeller.get(sid).set(String(row._id.header), row.count);
+  }
+  const headerNameById = new Map();
+  const unknownHeaderIds = [...new Set(liveByHeader.map((r) => String(r._id.header)))];
+  if (unknownHeaderIds.length) {
+    const headers = await Category.find({ _id: { $in: unknownHeaderIds } }).select("_id name").lean();
+    for (const h of headers) headerNameById.set(String(h._id), h.name);
+  }
 
   const orderMap = new Map(ordersBySeller.map((row) => [String(row._id), row]));
   const productMap = new Map(productsBySeller.map((row) => [String(row._id), row]));
@@ -456,6 +478,12 @@ export async function getActiveSellersData({
       email: seller.email || "",
       phone: seller.phone || "",
       category: seller.category || "General",
+      sells: sellerCategoryNames(seller),
+      ...buildSellerSells(seller, liveBySeller.get(String(seller._id)) || new Map(), headerNameById),
+      // what the seller gave when he registered (the admin can look at it again any time)
+      gstNumber: seller.gstNumber || "",
+      businessProofType: seller.businessProofType || "",
+      documentFiles: formatSellerDocumentFiles(seller.documents, { businessProofType: seller.businessProofType }),
       status: seller.isVerified && seller.isActive ? "active" : "inactive",
       verificationStatus: seller.isVerified ? "verified" : "unverified",
       joinedAt,
@@ -534,7 +562,7 @@ export async function getActiveSellersData({
   const uniqueCategories = [
     ...new Set(
       allActiveSellers
-        .map((seller) => seller.category)
+        .flatMap((seller) => sellerCategoryNames(seller))
         .filter(Boolean)
         .map((value) => String(value).trim()),
     ),

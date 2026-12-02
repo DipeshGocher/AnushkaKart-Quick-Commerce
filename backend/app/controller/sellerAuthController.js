@@ -9,6 +9,10 @@ import {
 import { uploadToCloudinary } from "../services/mediaService.js";
 import { syncSellerPickupLocationToShiprocket } from "../services/shipping/shiprocketService.js";
 import { getErrorStatus } from "../utils/httpError.js";
+import { checkGstNumber } from "../utils/gst.js";
+import { BUSINESS_PROOF_TYPES } from "../constants/sellerDocuments.js";
+import Category from "../models/category.js";
+import mongoose from "mongoose";
 
 /* ===============================
    Utils
@@ -19,13 +23,36 @@ const generateToken = (seller) =>
         expiresIn: process.env.JWT_EXPIRES_IN || "30d",
     });
 
+// Every file a seller can send at signup. imageOnly = a photo (no PDF).
 const SELLER_DOCUMENT_FIELDS = {
-    tradeLicense: "Trade License",
+    sellerPhoto: "Seller photo",
+    businessProof: "Business proof",
+    panCard: "PAN Card photo",
+    aadhaarFront: "Aadhaar Card photo (front)",
+    aadhaarBack: "Aadhaar Card photo (back)",
+    shopPhoto: "Shop photo",
     gstCertificate: "GST Certificate",
-    idProof: "ID Proof",
 };
+const IMAGE_ONLY_DOCUMENT_FIELDS = ["sellerPhoto", "shopPhoto"];
+// GST Certificate is the only optional one.
+const REQUIRED_SELLER_DOCUMENT_FIELDS = Object.keys(SELLER_DOCUMENT_FIELDS).filter((f) => f !== "gstCertificate");
+const UPLOADABLE_SELLER_DOCUMENT_FIELDS = Object.keys(SELLER_DOCUMENT_FIELDS);
 
-const REQUIRED_SELLER_DOCUMENT_FIELDS = Object.keys(SELLER_DOCUMENT_FIELDS);
+const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const DOCUMENT_TYPES = [...IMAGE_TYPES, "application/pdf"];
+
+/** Signup form: the files are held in memory, at most 5 MB each. Problems are sent as a clear 400 message. */
+export const signupUploadMiddleware = (upload) => (req, res, next) =>
+    upload.any()(req, res, (err) => {
+        if (!err) return next();
+        const tooBig = err.code === "LIMIT_FILE_SIZE";
+        return handleResponse(
+            res,
+            400,
+            tooBig ? "Each file must be smaller than 5 MB." : "The files could not be uploaded. Please try again.",
+        );
+    });
 
 const parseDocumentsPayload = (documents) => {
     if (!documents) {
@@ -56,9 +83,13 @@ const resolveSellerDocuments = (body = {}, parsedDocuments = {}) => {
     const resolved = { ...(parsedDocuments || {}) };
 
     const directFields = {
-        tradeLicense: body.tradeLicenseUrl || body.tradeLicense,
+        businessProof: body.businessProofUrl || body.businessProof,
         gstCertificate: body.gstCertificateUrl || body.gstCertificate,
-        idProof: body.idProofUrl || body.idProof,
+        sellerPhoto: body.sellerPhotoUrl || body.sellerPhoto,
+        panCard: body.panCardUrl || body.panCard,
+        aadhaarFront: body.aadhaarFrontUrl || body.aadhaarFront,
+        aadhaarBack: body.aadhaarBackUrl || body.aadhaarBack,
+        shopPhoto: body.shopPhotoUrl || body.shopPhoto,
     };
 
     for (const [field, candidate] of Object.entries(directFields)) {
@@ -75,6 +106,45 @@ const getMissingRequiredSellerDocuments = (documents = {}) =>
     REQUIRED_SELLER_DOCUMENT_FIELDS.filter(
         (fieldName) => !isValidUploadedDocumentReference(documents[fieldName]),
     );
+
+/* ===============================
+   WHAT THE SELLER WILL SELL (Header categories)
+================================ */
+
+// Headers a new seller can choose from: active, normal (not the "All" tab, not refurbished).
+const SELLABLE_HEADER_QUERY = {
+    type: "header",
+    status: "active",
+    slug: { $ne: "all" },
+    catalogType: { $ne: "refurbished" },
+};
+
+/** GET /seller/signup-categories (public): the list shown at signup, only id and name. */
+export const getSignupCategories = async (req, res) => {
+    try {
+        const headers = await Category.find(SELLABLE_HEADER_QUERY).select("_id name").sort({ sortOrder: 1, name: 1 }).lean();
+        return handleResponse(res, 200, "Categories fetched", {
+            categories: headers.map((h) => ({ id: String(h._id), name: h.name })),
+        });
+    } catch (error) {
+        return handleResponse(res, getErrorStatus(error), error.message);
+    }
+};
+
+/** The ids sent by the form: a JSON list, "id1,id2" or a real list -> unique list of text ids. */
+const parseHeaderIds = (raw) => {
+    let list = raw;
+    if (typeof raw === "string") {
+        const text = raw.trim();
+        if (text.startsWith("[")) {
+            try { list = JSON.parse(text); } catch { list = []; }
+        } else {
+            list = text ? text.split(",") : [];
+        }
+    }
+    if (!Array.isArray(list)) return [];
+    return [...new Set(list.map((v) => String(v || "").trim()).filter(Boolean))];
+};
 
 /* ===============================
    SELLER SIGNUP
@@ -104,11 +174,28 @@ export const signupSeller = async (req, res) => {
         const documentFiles = req.files || [];
         const uploadedDocs = {};
 
+        // Each file must be a photo or PDF (the shop photo: a photo only).
+        for (const file of documentFiles) {
+            const fieldName = file.fieldname;
+            if (!UPLOADABLE_SELLER_DOCUMENT_FIELDS.includes(fieldName)) continue;
+            const allowed = IMAGE_ONLY_DOCUMENT_FIELDS.includes(fieldName) ? IMAGE_TYPES : DOCUMENT_TYPES;
+            if (!allowed.includes(String(file.mimetype || "").toLowerCase())) {
+                return handleResponse(
+                    res,
+                    400,
+                    `${SELLER_DOCUMENT_FIELDS[fieldName]}: please upload ${IMAGE_ONLY_DOCUMENT_FIELDS.includes(fieldName) ? "a photo (JPG, PNG or WEBP)" : "a photo or a PDF"}.`,
+                );
+            }
+            if ((file.size || file.buffer?.length || 0) > MAX_DOCUMENT_BYTES) {
+                return handleResponse(res, 400, `${SELLER_DOCUMENT_FIELDS[fieldName]}: the file must be smaller than 5 MB.`);
+            }
+        }
+
         if (Array.isArray(documentFiles) && documentFiles.length > 0) {
             for (const file of documentFiles) {
                 try {
                     const fieldName = file.fieldname;
-                    if (fieldName && REQUIRED_SELLER_DOCUMENT_FIELDS.includes(fieldName)) {
+                    if (fieldName && UPLOADABLE_SELLER_DOCUMENT_FIELDS.includes(fieldName)) {
                         const url = await uploadToCloudinary(file.buffer, "docs", {
                             mimeType: file.mimetype,
                         });
@@ -132,6 +219,45 @@ export const signupSeller = async (req, res) => {
 
         if (!name || !email || !phone || !password || !shopName) {
             return handleResponse(res, 400, "All fields are required");
+        }
+
+        // Business proof: the seller picks which proof it is (dropdown) and uploads the file.
+        const proofType = String(req.body?.businessProofType || "").trim();
+        if (!proofType) {
+            return handleResponse(res, 400, "Business proof type is mandatory. Please select it.");
+        }
+        if (!BUSINESS_PROOF_TYPES[proofType]) {
+            return handleResponse(res, 400, "Please select a valid business proof type.");
+        }
+
+        // What will the seller sell: at least one Header category from the list.
+        const headerIds = parseHeaderIds(req.body?.sellingHeaders);
+        if (headerIds.length === 0) {
+            return handleResponse(res, 400, "Please select what you will sell. Choose at least one category.");
+        }
+        if (headerIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+            return handleResponse(res, 400, "Please select what you will sell from the list.");
+        }
+        const chosenHeaders = await Category.find({ ...SELLABLE_HEADER_QUERY, _id: { $in: headerIds } }).select("_id name").lean();
+        if (chosenHeaders.length !== headerIds.length) {
+            return handleResponse(res, 400, "Please select what you will sell from the list.");
+        }
+        // in the order the seller chose them
+        const pickedCategories = headerIds.map((id) => {
+            const h = chosenHeaders.find((x) => String(x._id) === id);
+            return { headerId: h._id, name: h.name };
+        });
+
+        // GST number is mandatory; it is checked (shape + check character) and can be used by one seller only.
+        const gst = checkGstNumber(req.body?.gstNumber);
+        if (!gst.ok) {
+            return handleResponse(res, 400, gst.message);
+        }
+
+        // The shop must be pinned on the map (latitude and longitude).
+        const hasNumber = (v) => v !== undefined && v !== null && String(v).trim() !== "" && Number.isFinite(Number(v));
+        if (!hasNumber(lat) || !hasNumber(lng)) {
+            return handleResponse(res, 400, "Shop location on the map is mandatory. Please pin your shop.");
         }
 
         const normAddress = String(address || "").trim();
@@ -177,6 +303,9 @@ export const signupSeller = async (req, res) => {
         if (seller) {
             return handleResponse(res, 400, "Seller with this email or phone already exists");
         }
+        if (await Seller.exists({ gstNumber: gst.value })) {
+            return handleResponse(res, 400, "A seller with this GST number is already registered.");
+        }
 
         const parsedDocuments = parseDocumentsPayload(documents);
         const sellerDocuments = resolveSellerDocuments(augmentedBody, parsedDocuments);
@@ -191,7 +320,7 @@ export const signupSeller = async (req, res) => {
             return handleResponse(
                 res,
                 400,
-                `All required documents must be uploaded: ${readableMissing}`
+                `These documents are mandatory, please upload them: ${readableMissing}`
             );
         }
 
@@ -201,13 +330,16 @@ export const signupSeller = async (req, res) => {
             phone,
             password,
             shopName,
-            category,
+            category: pickedCategories.map((c) => c.name).join(", "),
             description,
             address,
             locality,
             pincode,
             city,
             state,
+            gstNumber: gst.value,
+            sellingCategories: pickedCategories,
+            businessProofType: proofType,
             documents: sellerDocuments,
             applicationStatus: "pending",
             isVerified: false,

@@ -9,6 +9,7 @@ import { fileURLToPath } from "url";
 
 import Seller from "../app/models/seller.js";
 import OtpVerification from "../app/models/otpVerification.js";
+import Category from "../app/models/category.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
@@ -38,11 +39,15 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
 (RUN ? describe : describe.skip)("Seller signup - no OTP - real DB", () => {
   let app;
   let n = 0;
+  let headerId = "";
 
   const docs = JSON.stringify({
-    tradeLicense: "https://example.com/trade-license.pdf",
-    gstCertificate: "https://example.com/gst.pdf",
-    idProof: "https://example.com/id-proof.pdf",
+    sellerPhoto: "https://example.com/seller.jpg",
+    businessProof: "https://example.com/business-proof.pdf",
+    panCard: "https://example.com/pan.jpg",
+    aadhaarFront: "https://example.com/aadhaar-front.jpg",
+    aadhaarBack: "https://example.com/aadhaar-back.jpg",
+    shopPhoto: "https://example.com/shop.jpg",
   });
   const person = () => {
     n += 1;
@@ -58,7 +63,7 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
   const baseFields = (p, extra = {}) => ({
     name: "Seller Owner", email: p.email, phone: p.phone, password: "secret123", shopName: "Noyo Mart",
     category: "Groceries", address: "MG Road, Civil Lines", city: "Jhansi", state: "Uttar Pradesh", pincode: "284001",
-    documents: docs, ...extra,
+    gstNumber: "27AAPFU0939F1ZV", businessProofType: "trade_license", lat: "25.4484", lng: "78.5685", get sellingHeaders() { return JSON.stringify([headerId]); }, documents: docs, ...extra,
   });
   beforeAll(async () => {
     app = express();
@@ -71,6 +76,8 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     jest.spyOn(axios, "post").mockRejectedValue(new Error("no network in this test"));
     await Seller.deleteMany({});
     await OtpVerification.deleteMany({});
+    await Category.deleteMany({});
+    headerId = String((await Category.create({ name: "Grocery", slug: "grocery", type: "header" }))._id);
   });
   afterEach(() => jest.restoreAllMocks());
   afterAll(async () => {

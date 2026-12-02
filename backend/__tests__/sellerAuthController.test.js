@@ -2,6 +2,8 @@ import { jest } from "@jest/globals";
 
 const mockSellerFindOne = jest.fn();
 const mockSellerCreate = jest.fn();
+const mockSellerExists = jest.fn();
+const mockCategoryFind = jest.fn();
 const mockVerifySellerVerificationToken = jest.fn();
 const mockUploadToCloudinary = jest.fn();
 const mockIssueSellerVerificationOtp = jest.fn();
@@ -11,7 +13,12 @@ jest.unstable_mockModule("../app/models/seller.js", () => ({
   default: {
     findOne: mockSellerFindOne,
     create: mockSellerCreate,
+    exists: mockSellerExists,
   },
+}));
+
+jest.unstable_mockModule("../app/models/category.js", () => ({
+  default: { find: mockCategoryFind },
 }));
 
 jest.unstable_mockModule("../app/services/sellerVerificationService.js", () => ({
@@ -50,10 +57,18 @@ describe("sellerAuthController signupSeller", () => {
         city: "Jhansi",
         state: "Uttar Pradesh",
         pincode: "284001",
+        gstNumber: "27AAPFU0939F1ZV",
+        businessProofType: "trade_license",
+        sellingHeaders: JSON.stringify(["64b000000000000000000001"]),
+        lat: "25.4484",
+        lng: "78.5685",
         documents: JSON.stringify({
-          tradeLicense: "https://example.com/trade-license.pdf",
-          gstCertificate: "https://example.com/gst.pdf",
-          idProof: "https://example.com/id-proof.pdf",
+          sellerPhoto: "https://example.com/seller.jpg",
+          businessProof: "https://example.com/business-proof.pdf",
+          panCard: "https://example.com/pan.jpg",
+          aadhaarFront: "https://example.com/aadhaar-front.jpg",
+          aadhaarBack: "https://example.com/aadhaar-back.jpg",
+          shopPhoto: "https://example.com/shop.jpg",
         }),
       },
       files: [],
@@ -66,6 +81,8 @@ describe("sellerAuthController signupSeller", () => {
     };
 
     mockSellerFindOne.mockResolvedValue(null);
+    mockSellerExists.mockResolvedValue(null);
+    mockCategoryFind.mockReturnValue({ select: () => ({ lean: async () => [{ _id: "64b000000000000000000001", name: "Grocery" }] }) });
     mockSellerCreate.mockImplementation(async (payload) => ({
       _id: "seller-1",
       ...payload,

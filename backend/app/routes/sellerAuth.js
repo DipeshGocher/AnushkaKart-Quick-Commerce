@@ -8,6 +8,8 @@ import {
     verifySellerResetOtp,
     resetSellerPassword,
     checkSellerExists,
+    signupUploadMiddleware,
+    getSignupCategories,
 } from "../controller/sellerAuthController.js";
 import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getPublicSellerStore } from "../controller/sellerController.js";
 import { getSellerStats, getSellerEarnings } from "../controller/sellerStatsController.js";
@@ -21,7 +23,7 @@ import {
 import multer from "multer";
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 8 } });
 const sellerOtpPayloadGuard = createContentLengthGuard(
     parseInt(process.env.AUTH_MAX_PAYLOAD_BYTES || "16384", 10),
     "Verification payload too large",
@@ -44,9 +46,10 @@ router.post(
 
 router.post(
     "/signup",
-    upload.any(),
+    signupUploadMiddleware(upload),
     signupSeller
 );
+router.get("/signup-categories", getSignupCategories);
 router.post("/check-exists", checkSellerExists);
 router.post("/login", loginSeller);
 router.get("/nearby", getNearbySellers);

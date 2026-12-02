@@ -2,7 +2,7 @@ import Seller from "../../models/seller.js";
 import {
   escapeRegExp,
   formatSellerApplication,
-  formatSellerDocuments,
+  isApplicationIncomplete,
 } from "./shared/sellerAdminUtils.js";
 
 export async function getPendingSellerApplications({
@@ -62,7 +62,7 @@ export async function getPendingSellerApplications({
         { applicationStatus: { $exists: false } },
       ],
     })
-      .select("address documents createdAt")
+      .select("address gstNumber businessProofType category sellingCategories location documents createdAt")
       .lean(),
   ]);
 
@@ -75,10 +75,7 @@ export async function getPendingSellerApplications({
     (seller) => seller.createdAt && new Date(seller.createdAt) >= todayStart,
   ).length;
 
-  const missingInfo = allPendingForStats.filter((seller) => {
-    const docs = formatSellerDocuments(seller.documents);
-    return !seller.address || docs.length < 3;
-  }).length;
+  const missingInfo = allPendingForStats.filter(isApplicationIncomplete).length;
 
   return {
     items,

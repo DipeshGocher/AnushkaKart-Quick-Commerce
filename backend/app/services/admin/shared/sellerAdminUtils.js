@@ -1,7 +1,15 @@
+import { businessProofLabel } from "../../../constants/sellerDocuments.js";
+
 const SELLER_DOC_LABELS = {
+  sellerPhoto: "Seller Photo",
+  businessProof: "Business Proof",
   tradeLicense: "Trade License",
   gstCertificate: "GST Certificate",
   idProof: "ID Proof",
+  panCard: "PAN Card",
+  aadhaarFront: "Aadhaar (front)",
+  aadhaarBack: "Aadhaar (back)",
+  shopPhoto: "Shop Photo",
   businessRegistration: "Business Registration",
   fssaiLicense: "FSSAI License",
   other: "Other Document",
@@ -28,7 +36,7 @@ export function formatSellerDocuments(documents) {
     .map(([key]) => getSellerDocumentLabel(key));
 }
 
-export function formatSellerDocumentFiles(documents) {
+export function formatSellerDocumentFiles(documents, { businessProofType } = {}) {
   if (!documents || typeof documents !== "object") {
     return [];
   }
@@ -37,7 +45,8 @@ export function formatSellerDocumentFiles(documents) {
     .filter(([, value]) => Boolean(value))
     .map(([key, value]) => {
       const normalizedValue = String(value).trim();
-      const label = getSellerDocumentLabel(key);
+      const proofName = key === "businessProof" ? businessProofLabel(businessProofType) : "";
+      const label = proofName ? `Business Proof: ${proofName}` : getSellerDocumentLabel(key);
       const isUrl = isViewableDocumentUrl(normalizedValue);
       const lowerValue = normalizedValue.toLowerCase();
 
@@ -55,11 +64,77 @@ export function formatSellerDocumentFiles(documents) {
     });
 }
 
+// What an application must contain before the admin can fully check it (the GST certificate is optional).
+export const REQUIRED_APPLICATION_DOCS = ["sellerPhoto", "businessProof", "panCard", "aadhaarFront", "aadhaarBack", "shopPhoto"];
+
+/** The names of what a seller sells: the Header categories chosen at signup (older sellers: the single text they had). */
+export function sellerCategoryNames(seller) {
+  const chosen = Array.isArray(seller?.sellingCategories)
+    ? seller.sellingCategories.map((c) => String(c?.name || "").trim()).filter(Boolean)
+    : [];
+  if (chosen.length) return chosen;
+  const old = String(seller?.category || "").trim();
+  return old ? [old] : [];
+}
+
+/**
+ * What the seller chose at signup (sellsDetail) next to what he really has on sale (live products per Header).
+ *   sellsDetail: [{ name, productCount }]  chosen at signup; productCount = live products in that Header
+ *                (null when it is an old seller who only has a text, so the number is not known)
+ *   sellsExtra : [{ name, productCount }]  Headers he sells in that he did NOT choose
+ * countsByHeaderId: Map(headerId text -> live product count), nameById: Map(headerId text -> Header name)
+ */
+export function buildSellerSells(seller, countsByHeaderId = new Map(), nameById = new Map()) {
+  const chosen = Array.isArray(seller?.sellingCategories) ? seller.sellingCategories.filter((c) => c?.name) : [];
+  const seen = new Set();
+  const sellsDetail = [];
+  if (chosen.length) {
+    for (const c of chosen) {
+      const id = c.headerId ? String(c.headerId) : "";
+      seen.add(String(c.name).trim().toLowerCase());
+      sellsDetail.push({ name: String(c.name).trim(), productCount: id ? Number(countsByHeaderId.get(id) || 0) : null });
+    }
+  } else {
+    // an old seller: only the text he gave at that time
+    for (const name of sellerCategoryNames(seller)) {
+      seen.add(name.toLowerCase());
+      sellsDetail.push({ name, productCount: null });
+    }
+  }
+  const sellsExtra = [];
+  for (const [id, count] of countsByHeaderId) {
+    const name = String(nameById.get(id) || "").trim();
+    if (!name || !(count > 0) || seen.has(name.toLowerCase())) continue;
+    sellsExtra.push({ name, productCount: Number(count) });
+  }
+  sellsExtra.sort((a, c) => c.productCount - a.productCount || a.name.localeCompare(c.name));
+  return { sellsDetail, sellsExtra };
+}
+
+/** Mongo condition: the seller sells this category (exact name, any capital letters). */
+export function sellerCategoryFilter(name) {
+  const re = new RegExp(`^${escapeRegExp(String(name || "").trim())}$`, "i");
+  return { $or: [{ "sellingCategories.name": re }, { category: re }] };
+}
+
+export function isApplicationIncomplete(seller) {
+  const docs = seller.documents || {};
+  const has = (k) => Boolean(String(docs[k] || "").trim());
+  return (
+    !seller.address ||
+    !seller.gstNumber ||
+    sellerCategoryNames(seller).length === 0 ||
+    !(Array.isArray(seller.location?.coordinates) && seller.location.coordinates.length === 2) ||
+    // an older application sent a Trade License instead of the Business Proof
+    REQUIRED_APPLICATION_DOCS.some((k) => !has(k) && !(k === "businessProof" && has("tradeLicense")))
+  );
+}
+
 export function formatSellerApplication(seller) {
   const docs = formatSellerDocuments(seller.documents);
-  const documentFiles = formatSellerDocumentFiles(seller.documents);
+  const documentFiles = formatSellerDocumentFiles(seller.documents, { businessProofType: seller.businessProofType });
   const createdAt = seller.createdAt ? new Date(seller.createdAt) : new Date();
-  const missingInfo = !seller.address || docs.length < 3;
+  const missingInfo = isApplicationIncomplete(seller);
 
   return {
     id: String(seller._id),
@@ -80,6 +155,9 @@ export function formatSellerApplication(seller) {
     status:
       seller.applicationStatus ||
       (seller.isVerified ? "approved" : "pending"),
+    gstNumber: seller.gstNumber || "",
+    sells: sellerCategoryNames(seller),
+    businessProofType: seller.businessProofType || "",
     documents: docs,
     documentFiles,
     location: seller.address || "Not provided",
