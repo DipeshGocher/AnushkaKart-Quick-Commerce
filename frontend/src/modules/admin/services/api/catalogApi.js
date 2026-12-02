@@ -19,6 +19,10 @@ export const adminCatalogApi = {
     updateCategory: (id, formData) =>
         axiosInstance.put(`/admin/categories/${id}`, formData),
     deleteCategory: (id) => axiosInstance.delete(`/admin/categories/${id}`),
+    // Bulk upload of categories (Excel): template, check the file, save it
+    downloadCategoryTemplate: () => axiosInstance.get('/admin/categories/bulk/template', { responseType: 'blob' }),
+    bulkPreviewCategories: (file) => { const f = new FormData(); f.append('file', file); return axiosInstance.post('/admin/categories/bulk/preview', f, { timeout: 120000 }); },
+    bulkCommitCategories: (file) => { const f = new FormData(); f.append('file', file); return axiosInstance.post('/admin/categories/bulk/commit', f, { timeout: 300000 }); },
     getParentUnits: () =>
         axiosInstance.get('/admin/categories?flat=true', {
             params: { _t: Date.now() },

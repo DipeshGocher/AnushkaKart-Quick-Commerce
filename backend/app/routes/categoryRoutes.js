@@ -5,6 +5,7 @@ import {
     updateCategory,
     deleteCategory
 } from "../controller/categoryController.js";
+import { downloadTemplate, previewBulk, commitBulk } from "../controller/bulkCategoryController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import multer from "multer";
 
@@ -33,6 +34,19 @@ const cacheControlMiddleware = (req, res, next) => {
 };
 
 router.get("/", cacheControlMiddleware, getCategories);
+
+// Bulk upload (Excel), admin only: template, check the file, save it
+const excelUpload = multer({ storage, limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
+const singleExcel = (req, res, next) =>
+    excelUpload.single("file")(req, res, (err) => {
+        if (!err) return next();
+        const tooBig = err.code === "LIMIT_FILE_SIZE";
+        return res.status(400).json({ success: false, error: true, message: tooBig ? "The file is larger than 5 MB." : "The file could not be uploaded." });
+    });
+const adminOnly = [verifyToken, allowRoles("admin")];
+router.get("/bulk/template", ...adminOnly, downloadTemplate);
+router.post("/bulk/preview", ...adminOnly, singleExcel, previewBulk);
+router.post("/bulk/commit", ...adminOnly, singleExcel, commitBulk);
 
 // Admin only routes
 router.post(

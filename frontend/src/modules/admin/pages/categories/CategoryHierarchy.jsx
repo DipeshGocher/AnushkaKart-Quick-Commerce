@@ -16,11 +16,13 @@ import { adminApi } from "../../services/adminApi";
 import Card from "@shared/components/ui/Card";
 import Badge from "@shared/components/ui/Badge";
 import { toast } from "sonner";
+import BulkCategoryUploadModal from "../../components/categories/BulkCategoryUploadModal";
 
 const CategoryHierarchy = () => {
   const [categories, setCategories] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   // Selection State for Miller Columns
   const [selectedHeader, setSelectedHeader] = useState(null);
@@ -192,6 +194,14 @@ const CategoryHierarchy = () => {
         </div>
 
         <div className="flex items-center gap-6">
+          <button
+            type="button"
+            onClick={() => setBulkOpen(true)}
+            data-testid="open-bulk-category"
+            className="rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+          >
+            Bulk Upload (Excel)
+          </button>
           <div className="flex items-center gap-4 text-sm text-gray-500 bg-gray-50 px-4 py-2 rounded-xl">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-brand-500"></span>
@@ -216,6 +226,8 @@ const CategoryHierarchy = () => {
           </div>
         </div>
       </div>
+
+      <BulkCategoryUploadModal isOpen={bulkOpen} onClose={() => setBulkOpen(false)} onSaved={fetchCategories} />
 
       {/* Miller Columns View */}
       <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-3 md:grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden">

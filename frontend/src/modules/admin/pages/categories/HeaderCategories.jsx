@@ -26,6 +26,7 @@ import CategoryIcon from "@shared/components/CategoryIcon";
 import Pagination from "@shared/components/ui/Pagination";
 import { getFontAwesomeIconId } from "@shared/constants/fontAwesomeCategoryIcons";
 import TrustBadgesManager from "../../components/categories/TrustBadgesManager";
+import BulkCategoryUploadModal from "../../components/categories/BulkCategoryUploadModal";
 import { FormCard, FieldLabel, ChoiceCard, SwitchRow, inputClass } from "../../components/categories/CategoryFormParts";
 import { invalidateCache } from "@core/api/dedupe";
 
@@ -135,6 +136,7 @@ const HeaderCategories = () => {
   // Image state
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const imageInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
@@ -459,14 +461,24 @@ const HeaderCategories = () => {
             Manage top-level categories shown in the site header
           </p>
         </div>
-        <button
-          onClick={openAddModal}
-          className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors font-medium"
-        >
-          <Plus className="w-5 h-5" />
-          Add Header Category
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setBulkOpen(true)}
+            data-testid="open-bulk-category"
+            className="flex items-center gap-2 bg-white text-gray-800 border border-gray-300 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+          >
+            Bulk Upload (Excel)
+          </button>
+          <button
+            onClick={openAddModal}
+            className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors font-medium"
+          >
+            <Plus className="w-5 h-5" />
+            Add Header Category
+          </button>
+        </div>
       </div>
+      <BulkCategoryUploadModal isOpen={bulkOpen} onClose={() => setBulkOpen(false)} onSaved={() => fetchCategories(1)} />
 
       <Card className="border-none shadow-sm">
         {/* Toolbar */}
