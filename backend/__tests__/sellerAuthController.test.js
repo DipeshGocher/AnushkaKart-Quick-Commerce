@@ -26,6 +26,7 @@ jest.unstable_mockModule("../app/services/sellerVerificationService.js", () => (
   verifySellerOtpCode: mockVerifySellerOtpCode,
   issueSellerResetOtp: jest.fn(),
   verifySellerResetOtpCode: jest.fn(),
+  consumeSellerResetSession: jest.fn(),
   verifySellerVerificationToken: mockVerifySellerVerificationToken,
 }));
 

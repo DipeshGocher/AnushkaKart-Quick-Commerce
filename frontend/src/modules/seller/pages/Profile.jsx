@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import Card from "@shared/components/ui/Card";
 import Button from "@shared/components/ui/Button";
 import MapPicker from "../../../shared/components/MapPicker";
+import ChangePasswordCard from "../components/ChangePasswordCard";
 
 const SellerProfile = () => {
   const [profile, setProfile] = useState(null);
@@ -382,6 +383,9 @@ const SellerProfile = () => {
               </div>
             </form>
           </Card>
+
+          {/* Password: change it while logged in */}
+          <ChangePasswordCard />
 
           {/* Bank Account & Payout Details Card */}
           <Card className="p-5 sm:p-7 md:p-8 border-none shadow-[0_20px_50px_rgba(0,0,0,0.05)] rounded-2xl border-t-4 border-t-emerald-500 bg-white">

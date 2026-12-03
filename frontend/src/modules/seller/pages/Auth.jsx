@@ -32,6 +32,7 @@ import { toast } from "sonner";
 import Lottie from "lottie-react";
 import sellerAnimation from "../../../assets/INSTANT_6.json";
 import { sellerApi } from "../services/sellerApi";
+import ForgotPasswordFlow from "../components/ForgotPasswordFlow";
 import MapPicker from "../../../shared/components/MapPicker";
 import {
   BUSINESS_PROOF_TYPES,
@@ -240,17 +241,6 @@ const Auth = () => {
     }
   }, [verifications, isLogin]);
   const [forgotPasswordStep, setForgotPasswordStep] = useState(0);
-  const [resetData, setResetData] = useState({
-    channel: "email",
-    rawValue: "",
-    otp: "",
-    newPassword: "",
-    confirmPassword: "",
-    token: "",
-    isSending: false,
-    isVerifying: false,
-    isResetting: false,
-  });
 
   // the map answers "Custom Location" when it could not read the address: that is not an address
   const usableAddress = (a) => (a && String(a).trim() && !/^custom location$/i.test(String(a).trim()) ? String(a).trim() : "");
@@ -385,67 +375,6 @@ const Auth = () => {
     panel.scrollTop += e.deltaY;
   };
 
-
-  // --- Forgot Password Handlers ---
-  const handleSendResetOtp = async (e) => {
-    e.preventDefault();
-    if (!resetData.rawValue) return;
-    setResetData(prev => ({ ...prev, isSending: true }));
-    try {
-      await sellerApi.sendResetOtp({ channel: resetData.channel, rawValue: resetData.rawValue });
-      toast.success(`OTP sent to ${resetData.rawValue}`);
-      setForgotPasswordStep(2);
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to send OTP");
-    } finally {
-      setResetData(prev => ({ ...prev, isSending: false }));
-    }
-  };
-
-  const handleVerifyResetOtp = async (e) => {
-    e.preventDefault();
-    if (resetData.otp.length !== 4) return;
-    setResetData(prev => ({ ...prev, isVerifying: true }));
-    try {
-      const payload = {
-        channel: resetData.channel,
-        rawValue: resetData.rawValue,
-        otp: resetData.otp
-      };
-      const response = await sellerApi.verifyResetOtp(payload);
-      setResetData(prev => ({ ...prev, token: response.data?.result?.verificationToken || response.data?.result?.token || response.data?.verificationToken }));
-      toast.success("OTP verified successfully");
-      setForgotPasswordStep(3);
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Invalid OTP");
-    } finally {
-      setResetData(prev => ({ ...prev, isVerifying: false }));
-    }
-  };
-
-  const handleResetPassword = async (e) => {
-    e.preventDefault();
-    if (resetData.newPassword !== resetData.confirmPassword) {
-      toast.error("Passwords do not match");
-      return;
-    }
-    setResetData(prev => ({ ...prev, isResetting: true }));
-    try {
-      await sellerApi.resetPassword({
-        channel: resetData.channel,
-        rawValue: resetData.rawValue,
-        token: resetData.token,
-        newPassword: resetData.newPassword
-      });
-      toast.success("Password reset successfully. Please login.");
-      setForgotPasswordStep(0);
-      setResetData({ channel: "email", rawValue: "", otp: "", newPassword: "", confirmPassword: "", token: "", isSending: false, isVerifying: false, isResetting: false });
-    } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to reset password");
-    } finally {
-      setResetData(prev => ({ ...prev, isResetting: false }));
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -717,10 +646,10 @@ const Auth = () => {
   return (
     <SignInCard2
       showBackButton={false}
-      title={isLogin ? "Welcome Back" : `Seller Signup (${signupStep}/3)`}
+      title={isLogin ? (forgotPasswordStep > 0 ? "Forgot Password" : "Welcome Back") : `Seller Signup (${signupStep}/3)`}
       subtitle={
         isLogin
-          ? "Access your unified Seller Dashboard and manage orders."
+          ? (forgotPasswordStep > 0 ? "Verify your mobile number with an OTP, then set a new password." : "Access your unified Seller Dashboard and manage orders.")
           : signupStep === 1
             ? "Register your store and Start Operating instantly."
             : signupStep === 2
@@ -732,144 +661,13 @@ const Auth = () => {
     >
 
                             {forgotPasswordStep > 0 ? (
-                <div className="space-y-4">
-                  {forgotPasswordStep === 1 && (
-                    <form onSubmit={handleSendResetOtp} className="space-y-4">
-                      <div>
-                        <div className="relative group">
-                          <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
-                            <User size={18} />
-                          </div>
-                          <input
-                            type="text"
-                            required
-                            placeholder="Email or Phone Number"
-                            className={`w-full pl-12 pr-6 py-4 bg-slate-50 border-2 rounded-lg text-sm font-bold text-slate-700 outline-none transition-all placeholder:text-slate-300 ${
-                              resetData.rawValue
-                                ? isValidLoginIdentifier(resetData.rawValue)
-                                  ? "border-emerald-500 bg-emerald-50/20 focus:border-emerald-600 focus:bg-white"
-                                  : "border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:bg-white"
-                                : "border-transparent focus:bg-white focus:border-slate-200"
-                            }`}
-                            value={resetData.rawValue}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              const isPhone = /^\d/.test(val);
-                              setResetData({ ...resetData, rawValue: val, channel: isPhone ? 'phone' : 'email' });
-                            }}
-                          />
-                        </div>
-                        {resetData.rawValue && (
-                          <div className="mt-1.5 px-1 text-xs font-semibold transition-all">
-                            {isValidEmail(resetData.rawValue) ? (
-                              <span className="text-emerald-600 flex items-center gap-1.5">
-                                <CheckCircle size={14} className="shrink-0" /> Standard Email format detected
-                              </span>
-                            ) : isValidPhone(resetData.rawValue) ? (
-                              <span className="text-emerald-600 flex items-center gap-1.5">
-                                <CheckCircle size={14} className="shrink-0" /> Standard 10-digit Mobile number detected
-                              </span>
-                            ) : (
-                              <span className="text-rose-500 flex items-center gap-1.5">
-                                <AlertCircle size={14} className="shrink-0" /> Enter a valid email or 10-digit phone number
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={resetData.isSending || !isValidLoginIdentifier(resetData.rawValue)}
-                        className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white p-4 rounded-xl text-sm font-black uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {resetData.isSending ? <Loader2 className="w-5 h-5 animate-spin" /> : "Send OTP"}
-                        <ArrowRight size={18} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setForgotPasswordStep(0)}
-                        className="w-full flex items-center justify-center bg-slate-100 text-slate-700 p-4 rounded-xl text-sm font-black uppercase tracking-widest hover:bg-slate-200 transition-colors"
-                      >
-                        Back to Login
-                      </button>
-                    </form>
-                  )}
-                  {forgotPasswordStep === 2 && (
-                    <form onSubmit={handleVerifyResetOtp} className="space-y-4">
-                      <div className="relative group">
-                        <input
-                          type="text"
-                          required
-                          maxLength={4}
-                          placeholder="Enter 4-digit OTP"
-                          className="w-full px-6 py-4 text-center tracking-[0.5em] bg-slate-50 border-2 border-transparent rounded-lg text-xl font-black text-slate-700 outline-none focus:bg-white focus:border-slate-200 transition-all placeholder:text-slate-300 placeholder:tracking-normal placeholder:font-bold placeholder:text-sm"
-                          value={resetData.otp}
-                          onChange={(e) => setResetData({ ...resetData, otp: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={resetData.isVerifying || resetData.otp.length !== 4}
-                        className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white p-4 rounded-xl text-sm font-black uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {resetData.isVerifying ? <Loader2 className="w-5 h-5 animate-spin" /> : "Verify OTP"}
-                        <ArrowRight size={18} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setForgotPasswordStep(1)}
-                        className="w-full flex items-center justify-center bg-slate-100 text-slate-700 p-4 rounded-xl text-sm font-black uppercase tracking-widest hover:bg-slate-200 transition-colors"
-                      >
-                        Change Contact Info
-                      </button>
-                    </form>
-                  )}
-                  {forgotPasswordStep === 3 && (
-                    <form onSubmit={handleResetPassword} className="space-y-4">
-                      <div className="relative group">
-                        <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
-                          <Lock size={18} />
-                        </div>
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          required
-                          placeholder="New Password"
-                          className="w-full pl-12 pr-14 py-4 bg-slate-50 border-2 border-transparent rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-200 transition-all placeholder:text-slate-300"
-                          value={resetData.newPassword}
-                          onChange={(e) => setResetData({ ...resetData, newPassword: e.target.value })}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-5 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-600 transition-colors px-2"
-                        >
-                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                        </button>
-                      </div>
-                      <div className="relative group">
-                        <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
-                          <Lock size={18} />
-                        </div>
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          required
-                          placeholder="Confirm New Password"
-                          className="w-full pl-12 pr-14 py-4 bg-slate-50 border-2 border-transparent rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-200 transition-all placeholder:text-slate-300"
-                          value={resetData.confirmPassword}
-                          onChange={(e) => setResetData({ ...resetData, confirmPassword: e.target.value })}
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={resetData.isResetting}
-                        className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white p-4 rounded-xl text-sm font-black uppercase tracking-widest hover:bg-black transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {resetData.isResetting ? <Loader2 className="w-5 h-5 animate-spin" /> : "Reset Password"}
-                        <ArrowRight size={18} />
-                      </button>
-                    </form>
-                  )}
-                </div>
+                <ForgotPasswordFlow
+                  onBack={() => setForgotPasswordStep(0)}
+                  onDone={(phone) => {
+                    setForgotPasswordStep(0);
+                    setFormData((prev) => ({ ...prev, email: phone, password: "" }));
+                  }}
+                />
               ) : (
               <form onSubmit={handleSubmit} noValidate className="space-y-4">
                 {/* LOGIN OR SIGNUP STEP 1 */}

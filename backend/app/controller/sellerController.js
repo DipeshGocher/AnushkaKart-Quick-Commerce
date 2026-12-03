@@ -336,3 +336,47 @@ export const getPublicSellerStore = async (req, res) => {
     return handleResponse(res, getErrorStatus(error), error.message);
   }
 };
+
+/* ===============================
+   CHANGE PASSWORD (seller is logged in and knows the old one)
+================================ */
+export const SELLER_MIN_PASSWORD_LENGTH = 8;
+
+export const changeSellerPassword = async (req, res) => {
+  try {
+    const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+    const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+    if (!currentPassword) {
+      return handleResponse(res, 400, "Please enter your current password");
+    }
+    if (newPassword.length < SELLER_MIN_PASSWORD_LENGTH) {
+      return handleResponse(res, 400, `New password must be at least ${SELLER_MIN_PASSWORD_LENGTH} characters long`);
+    }
+    if (newPassword.length > 128) {
+      return handleResponse(res, 400, "New password is too long (max 128 characters)");
+    }
+    if (newPassword === currentPassword) {
+      return handleResponse(res, 400, "New password must be different from the current password");
+    }
+
+    const seller = await Seller.findById(req.user.id).select("+password");
+    if (!seller) {
+      return handleResponse(res, 404, "Seller not found");
+    }
+
+    // 400, not 401: the login is still valid, only the typed old password is wrong
+    // (a 401 would make the app sign the seller out).
+    const isMatch = await seller.comparePassword(currentPassword);
+    if (!isMatch) {
+      return handleResponse(res, 400, "Current password is incorrect");
+    }
+
+    seller.password = newPassword; // hashed by the pre-save hook
+    await seller.save();
+
+    return handleResponse(res, 200, "Password changed successfully");
+  } catch (error) {
+    return handleResponse(res, getErrorStatus(error), error.message);
+  }
+};

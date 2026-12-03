@@ -34,6 +34,8 @@ const OTP_VERIFY_LIMIT_WINDOW_SECONDS = () =>
 const OTP_VERIFY_LIMIT_PER_WINDOW = () =>
   parseInt(process.env.SELLER_OTP_VERIFY_LIMIT_PER_WINDOW || "20", 10);
 const OTP_LENGTH = () => 4;
+// After the OTP is right, how long the seller has to type the new password.
+const RESET_WINDOW_MINUTES = () => parseInt(process.env.SELLER_RESET_WINDOW_MINUTES || "15", 10);
 
 function verificationSecret() {
   return (
@@ -215,7 +217,10 @@ function signVerificationToken({ channel, target, purpose = SELLER_SIGNUP_PURPOS
     },
     verificationSecret(),
     {
-      expiresIn: process.env.SELLER_VERIFICATION_TOKEN_EXPIRY || "2h",
+      expiresIn:
+        purpose === SELLER_RESET_PURPOSE
+          ? process.env.SELLER_RESET_TOKEN_EXPIRY || "15m"
+          : process.env.SELLER_VERIFICATION_TOKEN_EXPIRY || "2h",
     },
   );
 }
@@ -302,9 +307,6 @@ export async function issueSellerVerificationOtp({
   }
 
   let otp = generateSellerOtp(normalizedChannel);
-  if (normalizedChannel === "phone" && target === "6268423925") {
-    otp = "1234";
-  }
   const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MINUTES() * 60 * 1000);
 
   if (!session) {
@@ -485,9 +487,6 @@ export async function issueSellerResetOtp({
   }
 
   let otp = generateSellerOtp(normalizedChannel);
-  if (normalizedChannel === "phone" && target === "6268423925") {
-    otp = "1234";
-  }
   const expiresAt = new Date(now.getTime() + OTP_EXPIRY_MINUTES() * 60 * 1000);
 
   if (!session) {
@@ -601,9 +600,17 @@ export async function verifySellerResetOtpCode({
     throw error;
   }
 
+  // The OTP is used up now (it can not be typed again). The session stays a little longer only
+  // so the seller can type the new password; resetting the password closes it for good.
   session.verifiedAt = new Date();
   session.failedAttempts = 0;
+  session.otpHash = crypto.randomBytes(32).toString("hex");
+  session.expiresAt = new Date(Date.now() + RESET_WINDOW_MINUTES() * 60 * 1000);
   await session.save();
+
+  const account = await Seller.findOne(normalizedChannel === "email" ? { email: target } : { phone: target })
+    .select("name shopName")
+    .lean();
 
   console.log(
     JSON.stringify({
@@ -619,11 +626,27 @@ export async function verifySellerResetOtpCode({
   return {
     verified: true,
     channel: normalizedChannel,
+    // shown only after the OTP is right: whose account this number belongs to
+    account: account ? { name: account.name || "", shopName: account.shopName || "" } : null,
     verificationToken: signVerificationToken({
       channel: normalizedChannel,
       target,
       purpose: SELLER_RESET_PURPOSE,
     }),
   };
+}
+
+/**
+ * Closes a verified reset session. Returns true only the first time: a reset token can change
+ * the password once, not again and again.
+ */
+export async function consumeSellerResetSession({ channel, target }) {
+  const gone = await OtpVerification.findOneAndDelete({
+    purpose: SELLER_RESET_PURPOSE,
+    channel,
+    target,
+    verifiedAt: { $ne: null },
+  });
+  return Boolean(gone);
 }
 

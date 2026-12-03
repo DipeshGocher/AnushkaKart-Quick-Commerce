@@ -4,6 +4,7 @@ import handleResponse from "../utils/helper.js";
 import {
     verifySellerVerificationToken,
     issueSellerResetOtp,
+    consumeSellerResetSession,
     verifySellerResetOtpCode,
 } from "../services/sellerVerificationService.js";
 import { uploadToCloudinary } from "../services/mediaService.js";
@@ -490,21 +491,30 @@ export const verifySellerResetOtp = async (req, res) => {
 
 export const resetSellerPassword = async (req, res) => {
     try {
-        const { channel, rawValue, token, newPassword } = req.body;
-        
-        if (!newPassword || newPassword.length < 8) {
+        const { channel, rawValue, token } = req.body || {};
+        const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+
+        if (newPassword.length < 8) {
             return handleResponse(res, 400, "Password must be at least 8 characters long");
         }
+        if (newPassword.length > 128) {
+            return handleResponse(res, 400, "Password is too long (max 128 characters)");
+        }
 
-        // Verify the token
-        verifySellerVerificationToken({ channel, rawValue, token, purpose: "seller_reset" });
+        // The token proves this exact number/email passed the OTP check (and nothing else)
+        const verified = verifySellerVerificationToken({ channel, rawValue, token, purpose: "seller_reset" });
 
-        // Find the seller
-        const query = channel === "email" ? { email: rawValue.toLowerCase() } : { phone: rawValue };
-        const seller = await Seller.findOne(query);
-
+        const seller = await Seller.findOne(
+            verified.channel === "email" ? { email: verified.target } : { phone: verified.target },
+        );
         if (!seller) {
             return handleResponse(res, 404, "Seller not found");
+        }
+
+        // One OTP check = one password change
+        const closed = await consumeSellerResetSession({ channel: verified.channel, target: verified.target });
+        if (!closed) {
+            return handleResponse(res, 400, "This reset was already used or has expired. Please start again.");
         }
 
         // Update password (pre-save hook will hash it)

@@ -9,6 +9,7 @@ export const sellerApi = {
     verifyVerificationOtp: (data) => axiosInstance.post('/seller/verification/verify-otp', data),
     sendResetOtp: (data) => axiosInstance.post('/seller/forgot-password/send-otp', data),
     verifyResetOtp: (data) => axiosInstance.post('/seller/forgot-password/verify-otp', data),
+    changePassword: (data) => axiosInstance.post('/seller/change-password', data),
     resetPassword: (data) => axiosInstance.post('/seller/reset-password', data),
     // Products
     getProducts: (params) => axiosInstance.get('/products/seller/me', { params }),

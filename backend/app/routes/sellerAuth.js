@@ -11,7 +11,7 @@ import {
     signupUploadMiddleware,
     getSignupCategories,
 } from "../controller/sellerAuthController.js";
-import { getSellerProfile, updateSellerProfile, requestWithdrawal, getNearbySellers, getPublicSellerStore } from "../controller/sellerController.js";
+import { getSellerProfile, updateSellerProfile, changeSellerPassword, requestWithdrawal, getNearbySellers, getPublicSellerStore } from "../controller/sellerController.js";
 import { getSellerStats, getSellerEarnings } from "../controller/sellerStatsController.js";
 import { getSellerWalletSummaryController } from "../controller/adminFinanceController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
@@ -44,6 +44,28 @@ router.post(
     verifySellerSignupOtp
 );
 
+// Forgot password: OTP to the registered number -> verify -> new password
+router.post(
+    "/forgot-password/send-otp",
+    authRouteRateLimiter,
+    otpRouteRateLimiter,
+    sellerOtpPayloadGuard,
+    sendSellerResetOtp
+);
+router.post(
+    "/forgot-password/verify-otp",
+    authRouteRateLimiter,
+    otpRouteRateLimiter,
+    sellerOtpPayloadGuard,
+    verifySellerResetOtp
+);
+router.post(
+    "/reset-password",
+    authRouteRateLimiter,
+    sellerOtpPayloadGuard,
+    resetSellerPassword
+);
+
 router.post(
     "/signup",
     signupUploadMiddleware(upload),
@@ -68,6 +90,16 @@ router.put(
     verifyToken,
     allowRoles("seller"),
     updateSellerProfile
+);
+
+// The seller changes the password while logged in (old password needed).
+router.post(
+    "/change-password",
+    authRouteRateLimiter,
+    sellerOtpPayloadGuard,
+    verifyToken,
+    allowRoles("seller"),
+    changeSellerPassword
 );
 
 // Analytics & Financials
