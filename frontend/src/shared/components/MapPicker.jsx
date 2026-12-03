@@ -1,16 +1,15 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import {
   GoogleMap,
-  useJsApiLoader,
   Marker,
   Autocomplete,
 } from "@react-google-maps/api";
+import useGoogleMaps from "@core/hooks/useGoogleMaps";
 import { Search, MapPin, Navigation, Loader2 } from "lucide-react";
 import Modal from "./ui/Modal";
 import Button from "./ui/Button";
 import Input from "./ui/Input";
 
-const libraries = ["places"];
 const mapContainerStyle = {
   width: "100%",
   height: "340px",
@@ -93,11 +92,7 @@ const MapPicker = ({
     mapRef.current = mapInstance;
   }, []);
 
-  const { isLoaded, loadError } = useJsApiLoader({
-    id: "google-map-script",
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "",
-    libraries,
-  });
+  const { isLoaded, loadError } = useGoogleMaps();
 
   useEffect(() => {
     if (initialLocation) {
@@ -253,7 +248,7 @@ const MapPicker = ({
     return (
       <Modal isOpen={isOpen} onClose={onClose} title="Select Location">
         <div className="p-8 text-center text-red-500">
-          Failed to load Google Maps. Please check your API key and connection.
+          Failed to load Google Maps. Please check your internet connection and refresh the page (Ctrl + F5).
         </div>
       </Modal>
     );

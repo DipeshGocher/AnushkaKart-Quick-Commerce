@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
-import { GoogleMap, useJsApiLoader, Marker, OverlayViewF, OverlayView } from "@react-google-maps/api";
+import { GoogleMap, Marker, OverlayViewF, OverlayView } from "@react-google-maps/api";
+import useGoogleMaps from "@core/hooks/useGoogleMaps";
 import { Loader2 } from "lucide-react";
 import customerPin from "@/assets/customer-pin.png";
 import { deliveryApi } from "../services/deliveryApi";
@@ -10,7 +11,6 @@ import {
   saveDeliveryPartnerLocation,
 } from "../utils/deliveryLastLocation";
 
-const libraries = ["geometry"];
 const ROUTE_REFRESH_THRESHOLD_M = 150;
 const ROUTE_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
 const RECENTER_INTERVAL_MS = 15000;
@@ -129,11 +129,7 @@ const DeliveryTrackingMapComponent = ({
 
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
-  const { isLoaded, loadError } = useJsApiLoader({
-    id: "delivery-tracking-map",
-    googleMapsApiKey: apiKey,
-    libraries,
-  });
+  const { isLoaded, loadError } = useGoogleMaps();
 
   const isSimulatingRef = useRef(false);
   const simulationIntervalRef = useRef(null);

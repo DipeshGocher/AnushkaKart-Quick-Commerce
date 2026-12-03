@@ -33,6 +33,15 @@ import Lottie from "lottie-react";
 import sellerAnimation from "../../../assets/INSTANT_6.json";
 import { sellerApi } from "../services/sellerApi";
 import MapPicker from "../../../shared/components/MapPicker";
+import {
+  BUSINESS_PROOF_TYPES,
+  documentsOfStep,
+  emptyDocuments,
+  firstError,
+  normalizeGst,
+  validateDocumentFile,
+  validateSignupStep,
+} from "../utils/signupValidation";
 
 // --- Live Standard Input Validation Helpers ---
 const isValidEmail = (val) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((val || "").trim());
@@ -54,11 +63,13 @@ const createInitialVerificationState = () => ({
   exists: false,
 });
 
-const REQUIRED_DOCUMENT_CONFIG = [
-  { id: "tradeLicense", label: "Trade License" },
-  { id: "gstCertificate", label: "GST Certificate" },
-  { id: "idProof", label: "ID Proof" },
-];
+// A message under a field that is empty or wrong (red text).
+const FieldError = ({ id, message }) =>
+  message ? (
+    <p data-testid={`error-${id}`} role="alert" className="mt-1 px-1 text-xs font-semibold text-rose-500 flex items-center gap-1">
+      <AlertCircle size={13} className="shrink-0" /> {message}
+    </p>
+  ) : null;
 
 const INITIAL_FORM_DATA = {
   email: "",
@@ -76,6 +87,9 @@ const INITIAL_FORM_DATA = {
   lng: null,
   radius: 5,
   address: "",
+  gstNumber: "",
+  businessProofType: "",
+  sellingHeaders: [],
 };
 
 const Auth = () => {
@@ -109,11 +123,39 @@ const Auth = () => {
     pincode: false,
   });
 
+  const [errors, setErrors] = useState({});
+  // "What will you sell?": the Header categories the admin has made
+  const [sellOptions, setSellOptions] = useState({ status: "loading", list: [] });
+  const loadSellOptions = async () => {
+    setSellOptions({ status: "loading", list: [] });
+    try {
+      const res = await sellerApi.signupCategories();
+      const list = res.data?.result?.categories || [];
+      setSellOptions({ status: "ok", list });
+    } catch {
+      setSellOptions({ status: "error", list: [] });
+    }
+  };
+  useEffect(() => {
+    if (!isLogin) loadSellOptions();
+  }, [isLogin]);
+  const toggleSelling = (id) => {
+    clearError("sellingHeaders");
+    setFormData((prev) => {
+      const now = Array.isArray(prev.sellingHeaders) ? prev.sellingHeaders : [];
+      return { ...prev, sellingHeaders: now.includes(id) ? now.filter((x) => x !== id) : [...now, id] };
+    });
+  };
+  const clearError = (name) => setErrors((prev) => (prev[name] ? { ...prev, [name]: undefined } : prev));
+
   const markTouched = (fieldName) => {
     setTouched((prev) => ({ ...prev, [fieldName]: true }));
   };
 
   const getFieldBorderClass = (fieldName, isValid) => {
+    if (errors[fieldName]) {
+      return "border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:bg-white";
+    }
     if (!touched[fieldName] || !formData[fieldName]) {
       return "border-slate-200 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#E60067]/20 focus:border-[#E60067]";
     }
@@ -210,13 +252,19 @@ const Auth = () => {
     isResetting: false,
   });
 
+  // the map answers "Custom Location" when it could not read the address: that is not an address
+  const usableAddress = (a) => (a && String(a).trim() && !/^custom location$/i.test(String(a).trim()) ? String(a).trim() : "");
+
   const handleLocationSelect = (location) => {
+    clearError("location");
+    ["locality", "pincode", "city", "state", "address"].forEach(clearError);
     setFormData((prev) => ({
       ...prev,
       lat: location.lat,
       lng: location.lng,
       radius: location.radius,
-      address: location.address,
+      // the address boxes are filled from the map (when the map could not read the place, what is typed stays)
+      address: usableAddress(location.address) || prev.address,
       locality: location.locality || prev.locality,
       pincode: location.pincode || prev.pincode,
       city: location.city || prev.city,
@@ -224,14 +272,7 @@ const Auth = () => {
     }));
   };
 
-  const [documents, setDocuments] = useState({
-    tradeLicense: null,
-    gstCertificate: null,
-    idProof: null,
-  });
-
-  const getMissingRequiredDocuments = () =>
-    REQUIRED_DOCUMENT_CONFIG.filter((doc) => !documents[doc.id]);
+  const [documents, setDocuments] = useState(emptyDocuments());
 
   const updateVerificationState = (field, updates) => {
     setVerifications((prev) => ({
@@ -260,6 +301,11 @@ const Auth = () => {
   const handleChange = (e) => {
     const { name, value } = e.target;
     markTouched(name);
+    clearError(name);
+    if (name === "gstNumber") {
+      setFormData({ ...formData, gstNumber: normalizeGst(value).slice(0, 15) });
+      return;
+    }
     if (name === "name") {
       // Owner name: only alphabets and spaces
       const cleaned = value.replace(/[^a-zA-Z\s]/g, "");
@@ -315,7 +361,18 @@ const Auth = () => {
   };
 
   const handleDocumentChange = (e, docName) => {
-    setDocuments({ ...documents, [docName]: e.target.files[0] });
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const problem = validateDocumentFile(docName, file);
+    if (problem) {
+      setErrors((prev) => ({ ...prev, [docName]: problem }));
+      setDocuments((prev) => ({ ...prev, [docName]: null }));
+      e.target.value = "";
+      toast.error(problem);
+      return;
+    }
+    clearError(docName);
+    setDocuments((prev) => ({ ...prev, [docName]: file }));
   };
 
   const handlePanelWheel = (e) => {
@@ -407,6 +464,18 @@ const Auth = () => {
         }
       }
 
+      // Every mandatory field of this step must be filled: a message is shown under each empty field.
+      if (!isLogin) {
+        const stepErrors = validateSignupStep(signupStep, formData, documents);
+        if (Object.keys(stepErrors).length > 0) {
+          setErrors(stepErrors);
+          toast.error(firstError(stepErrors));
+          setIsLoading(false);
+          return;
+        }
+        setErrors({});
+      }
+
       // Basic client-side validation for signup
       if (!isLogin) {
         const email = formData.email || "";
@@ -445,18 +514,6 @@ const Auth = () => {
         return;
       }
 
-      if (!isLogin) {
-        const missingRequiredDocuments = getMissingRequiredDocuments();
-        if (missingRequiredDocuments.length > 0) {
-          toast.error(
-            `Please upload all required documents: ${missingRequiredDocuments
-              .map((doc) => doc.label)
-              .join(", ")}`,
-          );
-          return;
-        }
-      }
-
       setIsLoading(true);
       // Note: backend expects a single address string, derive from city + state
       const address =
@@ -485,7 +542,9 @@ const Auth = () => {
             lng: formData.lng,
             radius: formData.radius,
           }).forEach(([key, value]) => {
-            if (value !== null && value !== undefined && value !== "") {
+            if (key === "sellingHeaders") {
+              signupPayload.append(key, JSON.stringify(Array.isArray(value) ? value : []));
+            } else if (value !== null && value !== undefined && value !== "") {
               signupPayload.append(key, value);
             }
           });
@@ -515,11 +574,8 @@ const Auth = () => {
       } else {
         setIsLogin(true);
         setSignupStep(1);
-        setDocuments({
-          tradeLicense: null,
-          gstCertificate: null,
-          idProof: null,
-        });
+        setDocuments(emptyDocuments());
+        setErrors({});
         setVerifications({
           email: createInitialVerificationState(),
           phone: createInitialVerificationState(),
@@ -560,6 +616,104 @@ const Auth = () => {
     }
   };
 
+  // One file box (label, chosen file name, message). Used on step 2 (shop photo) and step 3 (documents).
+  const renderDocument = (doc) => (
+    <div key={doc.id} className="relative">
+      {doc.id === "businessProof" && (
+        <div className="mb-3">
+          <select
+            name="businessProofType"
+            data-testid="business-proof-type"
+            value={formData.businessProofType}
+            onChange={handleChange}
+            className={`w-full px-4 py-4 bg-slate-50 border-2 rounded-lg text-sm font-bold outline-none focus:bg-white transition-all ${formData.businessProofType ? "text-slate-700" : "text-slate-400"} ${errors.businessProofType ? "border-rose-400 bg-rose-50/20" : "border-transparent focus:border-slate-200"}`}>
+            <option value="">Select business proof type *</option>
+            {BUSINESS_PROOF_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </select>
+          <FieldError id="businessProofType" message={errors.businessProofType} />
+        </div>
+      )}
+      <input
+        type="file"
+        id={doc.id}
+        className="hidden"
+        data-testid={`doc-${doc.id}`}
+        accept={doc.imageOnly ? "image/jpeg,image/png,image/webp" : "image/jpeg,image/png,image/webp,application/pdf"}
+        onChange={(e) => handleDocumentChange(e, doc.id)}
+      />
+      <label
+        htmlFor={doc.id}
+        className={`flex items-center justify-between p-3.5 rounded-lg border-2 border-dashed transition-all cursor-pointer ${errors[doc.id]
+          ? "border-rose-300 bg-rose-50/40"
+          : documents[doc.id]
+            ? "border-brand-200 bg-brand-50/50"
+            : "border-slate-200 bg-slate-50 hover:border-slate-300"
+          }`}>
+        <div className="flex items-center gap-3">
+          <div
+            className={`p-2 rounded-md ${documents[doc.id] ? "bg-brand-100 text-brand-600" : "bg-white text-slate-600 shadow-sm"}`}>
+            {documents[doc.id] ? (
+              <CheckCircle className="w-4 h-4" />
+            ) : (
+              <Upload className="w-4 h-4" />
+            )}
+          </div>
+          <div className="text-left">
+            <p
+              className={`text-xs font-bold ${documents[doc.id] ? "text-brand-700" : "text-slate-600"}`}>
+              {doc.label}
+              {doc.required ? <span className="text-rose-500"> *</span> : <span className="text-slate-400 font-medium"> (optional)</span>}
+            </p>
+            <p className="text-xs text-slate-600 font-medium truncate max-w-[220px]">
+              {documents[doc.id]
+                ? documents[doc.id].name
+                : doc.hint}
+            </p>
+          </div>
+        </div>
+      </label>
+      <FieldError id={doc.id} message={errors[doc.id]} />
+    </div>
+  );
+
+  // The map pin box: pressing it opens the map. It sits with the shop photo on step 2.
+  const renderPinBox = () => (
+    <div className="mt-3">
+      <button
+        type="button"
+        data-testid="pin-shop-location"
+        onClick={() => setIsMapOpen(true)}
+        className={`w-full flex items-center justify-between p-3.5 rounded-lg border-2 border-dashed transition-all cursor-pointer ${errors.location
+          ? "border-rose-300 bg-rose-50/40"
+          : formData.lat
+            ? "border-brand-200 bg-brand-50/50"
+            : "border-slate-200 bg-slate-50 hover:border-slate-300"
+          }`}>
+        <div className="flex items-center gap-3">
+          <div className={`p-2 rounded-md ${formData.lat ? "bg-brand-100 text-brand-600" : "bg-white text-slate-600 shadow-sm"}`}>
+            {formData.lat ? <CheckCircle className="w-4 h-4" /> : <MapPin className="w-4 h-4" />}
+          </div>
+          <div className="text-left">
+            <p className={`text-xs font-bold ${formData.lat ? "text-brand-700" : "text-slate-600"}`}>
+              {formData.lat ? "Shop location pinned" : "Pin your shop on the map"}
+              {!formData.lat && <span className="text-rose-500"> *</span>}
+            </p>
+            <p className="text-xs text-slate-600 font-medium truncate max-w-[220px]">
+              {formData.lat ? `${formData.address || "Location selected"} (${formData.radius}km)` : "Mark the exact place of your shop"}
+            </p>
+          </div>
+        </div>
+        {formData.lat && (
+          <span className="text-[10px] font-black text-brand-600 bg-brand-100 px-2 py-0.5 rounded-full uppercase tracking-tighter">Pinned</span>
+        )}
+      </button>
+      <FieldError id="location" message={errors.location} />
+    </div>
+
+  );
+
   return (
     <SignInCard2
       showBackButton={false}
@@ -570,7 +724,7 @@ const Auth = () => {
           : signupStep === 1
             ? "Register your store and Start Operating instantly."
             : signupStep === 2
-              ? "Set your shop address and service area precisely."
+              ? "Add your shop photo, pin the shop on the map and check the address."
               : "Upload verification documents to complete your application."
       }
       logoUrl={logoUrl || "/logo.png"}
@@ -717,7 +871,7 @@ const Auth = () => {
                   )}
                 </div>
               ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
                 {/* LOGIN OR SIGNUP STEP 1 */}
                 {(isLogin || signupStep === 1) && (
                   <>
@@ -744,6 +898,7 @@ const Auth = () => {
                               onBlur={handleBlur}
                             />
                           </div>
+                          <FieldError id="name" message={errors.name} />
                           {touched.name && formData.name && (
                             <div className="mt-1 px-1 text-xs font-semibold">
                               {isValidName(formData.name) ? (
@@ -775,6 +930,7 @@ const Auth = () => {
                               onBlur={handleBlur}
                             />
                           </div>
+                          <FieldError id="shopName" message={errors.shopName} />
                           {touched.shopName && formData.shopName && (
                             <div className="mt-1 px-1 text-xs font-semibold">
                               {isValidShopName(formData.shopName) ? (
@@ -810,6 +966,7 @@ const Auth = () => {
                           onBlur={handleBlur}
                         />
                       </div>
+                      {!isLogin && <FieldError id="email" message={errors.email} />}
                       {/* Live Validation Feedback for Email / Identifier */}
                       {touched.email && formData.email && (
                         <div className="mt-1.5 px-1 text-xs font-semibold transition-all">
@@ -858,6 +1015,7 @@ const Auth = () => {
                               onBlur={handleBlur}
                             />
                           </div>
+                          <FieldError id="phone" message={errors.phone} />
                           {touched.phone && formData.phone && (
                             <div className="mt-1.5 px-1 text-xs font-semibold transition-all">
                               {isValidPhone(formData.phone) ? (
@@ -901,6 +1059,7 @@ const Auth = () => {
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
                       </div>
+                      {!isLogin && <FieldError id="password" message={errors.password} />}
                       {touched.password && formData.password && (
                         <div className="mt-1.5 px-1 text-xs font-semibold transition-all">
                           {isValidPassword(formData.password) ? (
@@ -915,6 +1074,44 @@ const Auth = () => {
                         </div>
                       )}
                     </div>
+                    {!isLogin && (
+                      <div data-testid="selling-section">
+                        <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-2">
+                          What will you sell? <span className="text-rose-500">*</span>
+                        </p>
+                        {sellOptions.status === "loading" && <p className="text-xs font-medium text-slate-500">Loading categories...</p>}
+                        {sellOptions.status === "error" && (
+                          <p className="text-xs font-semibold text-rose-500">
+                            Could not load the categories.{" "}
+                            <button type="button" onClick={loadSellOptions} className="underline">Try again</button>
+                          </p>
+                        )}
+                        {sellOptions.status === "ok" && sellOptions.list.length === 0 && (
+                          <p className="text-xs font-semibold text-slate-500">No categories are available yet. Please try again later.</p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          {sellOptions.list.map((c) => {
+                            const on = (formData.sellingHeaders || []).includes(c.id);
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                data-testid={`sell-chip-${c.name}`}
+                                aria-pressed={on}
+                                onClick={() => toggleSelling(c.id)}
+                                className={`px-3.5 py-2 rounded-full border-2 text-xs font-bold transition-all ${on
+                                  ? "border-[#6666FF] bg-[#6666FF] text-white"
+                                  : errors.sellingHeaders
+                                    ? "border-rose-300 bg-rose-50/40 text-slate-600"
+                                    : "border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300"}`}>
+                                {on ? "✓ " : ""}{c.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <FieldError id="sellingHeaders" message={errors.sellingHeaders} />
+                      </div>
+                    )}
                     {isLogin && (
                       <div className="flex justify-end mt-1">
                         <button
@@ -934,60 +1131,35 @@ const Auth = () => {
                   <div className="space-y-4">
                     <div className="pt-2">
                       <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-3">
-                        Shop Location & Service Area
+                        Shop Photo & Location
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setIsMapOpen(true)}
-                        className={`w-full flex items-center justify-between p-4 rounded-lg border-2 border-dashed transition-all cursor-pointer ${formData.lat
-                          ? "border-brand-200 bg-brand-50/50"
-                          : "border-slate-200 bg-slate-50 hover:border-slate-300"
-                          }`}>
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={`p-2 rounded-md ${formData.lat ? "bg-brand-100 text-brand-600" : "bg-white text-slate-600 shadow-sm"}`}>
-                            {formData.lat ? (
-                              <CheckCircle className="w-4 h-4" />
-                            ) : (
-                              <MapPin className="w-4 h-4" />
-                            )}
-                          </div>
-                          <div className="text-left">
-                            <p
-                              className={`text-xs font-bold ${formData.lat ? "text-brand-700" : "text-slate-600"}`}>
-                              {formData.lat
-                                ? "Location Selected"
-                                : "Pin Shop on Map"}
-                            </p>
-                            <p className="text-xs text-slate-600 font-medium truncate max-w-[250px]">
-                              {formData.lat
-                                ? `${formData.address} (${formData.radius}km)`
-                                : "Precisely mark your shop location"}
-                            </p>
-                          </div>
-                        </div>
-                        {formData.lat && (
-                          <span className="text-[10px] font-black text-brand-600 bg-brand-100 px-2 py-0.5 rounded-full uppercase tracking-tighter">
-                            Verified
-                          </span>
-                        )}
-                      </button>
+                      <div className="space-y-3">
+                        {documentsOfStep(2).map((doc) => renderDocument(doc))}
+                        {renderPinBox()}
+                      </div>
+                      <p className="mt-2 text-[11px] font-medium text-slate-500">
+                        After you pin the shop, the address boxes below are filled from the map. Please check them and correct them if needed.
+                      </p>
                     </div>
 
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="relative group">
-                        <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
-                          <MapPin size={18} />
+                      <div>
+                        <div className="relative group">
+                          <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
+                            <MapPin size={18} />
+                          </div>
+                          <input
+                            type="text"
+                            name="locality"
+                            required
+                            placeholder="Locality / Area"
+                            className={`w-full pl-12 pr-6 py-4 bg-slate-50 border-2 rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white transition-all placeholder:text-slate-300 ${errors.locality ? "border-rose-400 bg-rose-50/20" : "border-transparent focus:border-slate-200"}`}
+                            value={formData.locality}
+                            onChange={handleChange}
+                          />
                         </div>
-                        <input
-                          type="text"
-                          name="locality"
-                          required
-                          placeholder="Locality / Area"
-                          className="w-full pl-12 pr-6 py-4 bg-slate-50 border-2 border-transparent rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-200 transition-all placeholder:text-slate-300"
-                          value={formData.locality}
-                          onChange={handleChange}
-                        />
+                        <FieldError id="locality" message={errors.locality} />
                       </div>
                       <div>
                         <div className="relative group">
@@ -1005,6 +1177,7 @@ const Auth = () => {
                             onBlur={handleBlur}
                           />
                         </div>
+                        <FieldError id="pincode" message={errors.pincode} />
                         {touched.pincode && formData.pincode && (
                           <div className="mt-1 px-1 text-xs font-semibold">
                             {isValidPincode(formData.pincode) ? (
@@ -1019,49 +1192,58 @@ const Auth = () => {
                           </div>
                         )}
                       </div>
-                      <div className="relative group">
-                        <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
-                          <MapPin size={18} />
+                      <div>
+                        <div className="relative group">
+                          <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
+                            <MapPin size={18} />
+                          </div>
+                          <input
+                            type="text"
+                            name="city"
+                            required
+                            placeholder="City"
+                            className={`w-full pl-12 pr-6 py-4 bg-slate-50 border-2 rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white transition-all placeholder:text-slate-300 ${errors.city ? "border-rose-400 bg-rose-50/20" : "border-transparent focus:border-slate-200"}`}
+                            value={formData.city}
+                            onChange={handleChange}
+                          />
                         </div>
-                        <input
-                          type="text"
-                          name="city"
-                          required
-                          placeholder="City"
-                          className="w-full pl-12 pr-6 py-4 bg-slate-50 border-2 border-transparent rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-200 transition-all placeholder:text-slate-300"
-                          value={formData.city}
-                          onChange={handleChange}
-                        />
+                        <FieldError id="city" message={errors.city} />
                       </div>
-                      <div className="relative group">
-                        <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
-                          <MapPin size={18} />
+                      <div>
+                        <div className="relative group">
+                          <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
+                            <MapPin size={18} />
+                          </div>
+                          <input
+                            type="text"
+                            name="state"
+                            required
+                            placeholder="State"
+                            className={`w-full pl-12 pr-6 py-4 bg-slate-50 border-2 rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white transition-all placeholder:text-slate-300 ${errors.state ? "border-rose-400 bg-rose-50/20" : "border-transparent focus:border-slate-200"}`}
+                            value={formData.state}
+                            onChange={handleChange}
+                          />
                         </div>
-                        <input
-                          type="text"
-                          name="state"
-                          required
-                          placeholder="State"
-                          className="w-full pl-12 pr-6 py-4 bg-slate-50 border-2 border-transparent rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-200 transition-all placeholder:text-slate-300"
-                          value={formData.state}
-                          onChange={handleChange}
-                        />
+                        <FieldError id="state" message={errors.state} />
                       </div>
                     </div>
 
-                    <div className="relative group">
-                      <div className="absolute left-5 top-5 text-slate-300 group-focus-within:text-violet-600 transition-colors">
-                        <MapPin size={18} />
+                    <div>
+                      <div className="relative group">
+                        <div className="absolute left-5 top-5 text-slate-300 group-focus-within:text-violet-600 transition-colors">
+                          <MapPin size={18} />
+                        </div>
+                        <textarea
+                          name="address"
+                          rows={3}
+                          required
+                          placeholder="Full address"
+                          className={`w-full pl-12 pr-6 py-4 bg-slate-50 border-2 rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white transition-all placeholder:text-slate-300 resize-none ${errors.address ? "border-rose-400 bg-rose-50/20" : "border-transparent focus:border-slate-200"}`}
+                          value={formData.address}
+                          onChange={handleChange}
+                        />
                       </div>
-                      <textarea
-                        name="address"
-                        rows={3}
-                        required
-                        placeholder="Full address"
-                        className="w-full pl-12 pr-6 py-4 bg-slate-50 border-2 border-transparent rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white focus:border-slate-200 transition-all placeholder:text-slate-300 resize-none"
-                        value={formData.address}
-                        onChange={handleChange}
-                      />
+                      <FieldError id="address" message={errors.address} />
                     </div>
                   </div>
                 )}
@@ -1071,48 +1253,33 @@ const Auth = () => {
                   <div className="space-y-4">
                     <div className="pt-2">
                       <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-3">
-                        Verification Documents
+                        Verification Details
+                      </p>
+                      <div className="mb-4">
+                        <div className="relative group">
+                          <div className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300 group-focus-within:text-violet-600 transition-colors">
+                            <FileText size={18} />
+                          </div>
+                          <input
+                            type="text"
+                            name="gstNumber"
+                            required
+                            maxLength={15}
+                            autoCapitalize="characters"
+                            placeholder="GST Number * (15 characters)"
+                            data-testid="gst-number"
+                            className={`w-full pl-12 pr-6 py-4 bg-slate-50 border-2 rounded-lg text-sm font-bold text-slate-700 outline-none focus:bg-white transition-all placeholder:text-slate-300 uppercase ${errors.gstNumber ? "border-rose-400 bg-rose-50/20" : "border-transparent focus:border-slate-200"}`}
+                            value={formData.gstNumber}
+                            onChange={handleChange}
+                          />
+                        </div>
+                        <FieldError id="gstNumber" message={errors.gstNumber} />
+                      </div>
+                      <p className="text-sm font-black text-slate-600 uppercase tracking-widest mb-3">
+                        Documents
                       </p>
                       <div className="space-y-3">
-                        {REQUIRED_DOCUMENT_CONFIG.map((doc) => (
-                          <div key={doc.id} className="relative">
-                            <input
-                              type="file"
-                              id={doc.id}
-                              className="hidden"
-                              accept="image/*,.pdf"
-                              onChange={(e) => handleDocumentChange(e, doc.id)}
-                            />
-                            <label
-                              htmlFor={doc.id}
-                              className={`flex items-center justify-between p-3.5 rounded-lg border-2 border-dashed transition-all cursor-pointer ${documents[doc.id]
-                                ? "border-brand-200 bg-brand-50/50"
-                                : "border-slate-200 bg-slate-50 hover:border-slate-300"
-                                }`}>
-                              <div className="flex items-center gap-3">
-                                <div
-                                  className={`p-2 rounded-md ${documents[doc.id] ? "bg-brand-100 text-brand-600" : "bg-white text-slate-600 shadow-sm"}`}>
-                                  {documents[doc.id] ? (
-                                    <CheckCircle className="w-4 h-4" />
-                                  ) : (
-                                    <Upload className="w-4 h-4" />
-                                  )}
-                                </div>
-                                <div className="text-left">
-                                  <p
-                                    className={`text-xs font-bold ${documents[doc.id] ? "text-brand-700" : "text-slate-600"}`}>
-                                    {doc.label}
-                                  </p>
-                                  <p className="text-xs text-slate-600 font-medium truncate max-w-[150px]">
-                                    {documents[doc.id]
-                                      ? documents[doc.id].name
-                                      : "Upload secure PDF or image"}
-                                  </p>
-                                </div>
-                              </div>
-                            </label>
-                          </div>
-                        ))}
+                        {documentsOfStep(3).map((doc) => renderDocument(doc))}
                       </div>
                     </div>
                   </div>

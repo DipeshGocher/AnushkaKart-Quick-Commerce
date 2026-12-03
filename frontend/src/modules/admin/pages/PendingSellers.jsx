@@ -49,7 +49,7 @@ const PendingSellers = () => {
             setSummaryStats({
                 totalApplications: payload.stats?.totalApplications ?? items.length,
                 receivedToday: payload.stats?.receivedToday ?? 0,
-                missingInfo: payload.stats?.missingInfo ?? items.filter((s) => (s.documents || []).length < 3).length,
+                missingInfo: payload.stats?.missingInfo ?? items.filter((s) => s.missingInfo).length,
                 avgReviewTimeHours: payload.stats?.avgReviewTimeHours ?? 24
             });
         } catch (error) {
@@ -224,6 +224,13 @@ const PendingSellers = () => {
                                             <div>
                                                 <p className="text-sm font-bold text-slate-900 group-hover/name:text-primary transition-colors">{s.shopName}</p>
                                                 <p className="text-[10px] font-bold text-slate-400">{s.ownerName}</p>
+                                                {(s.sells || []).length > 0 && (
+                                                    <div className="mt-1 flex flex-wrap gap-1" data-testid={`sells-${s.id}`}>
+                                                        {s.sells.map((n) => (
+                                                            <span key={n} className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[9px] font-bold rounded-full ring-1 ring-amber-100">{n}</span>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     </td>
@@ -323,7 +330,7 @@ const PendingSellers = () => {
                                         <div className="space-y-6">
                                             <div>
                                                 <h3 className="ds-h2 leading-tight">{viewingSeller.shopName}</h3>
-                                                <p className="text-xs font-bold text-primary mt-1 uppercase tracking-widest">{viewingSeller.category || 'General'} PARTNER</p>
+                                                <p className="text-xs font-bold text-primary mt-1 uppercase tracking-widest">{(viewingSeller.sells || []).length ? viewingSeller.sells.join(', ') : (viewingSeller.category || 'General')} PARTNER</p>
                                             </div>
 
                                             <div className="space-y-4">
@@ -342,6 +349,14 @@ const PendingSellers = () => {
                                                 <div className="flex items-center gap-3">
                                                     <HiOutlineMapPin className="h-4 w-4 text-slate-400" />
                                                     <span className="text-xs font-semibold text-slate-500">{viewingSeller.location}</span>
+                                                </div>
+                                                <div className="flex items-start gap-3" data-testid="seller-sells">
+                                                    <HiOutlineDocumentText className="h-4 w-4 text-slate-400 mt-0.5" />
+                                                    <span className="text-xs font-bold text-slate-700">Will sell: {(viewingSeller.sells || []).length ? viewingSeller.sells.join(', ') : <span className="text-rose-500">not given</span>}</span>
+                                                </div>
+                                                <div className="flex items-center gap-3" data-testid="seller-gst-number">
+                                                    <HiOutlineDocumentText className="h-4 w-4 text-slate-400" />
+                                                    <span className="text-xs font-bold text-slate-700">GST No: {viewingSeller.gstNumber || <span className="text-rose-500">not given</span>}</span>
                                                 </div>
                                             </div>
 

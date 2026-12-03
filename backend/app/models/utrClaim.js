@@ -22,4 +22,4 @@ const utrClaimSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-export default mongoose.models.UtrClaim || mongoose.model("UtrClaim", utrClaimSchema);
+export default mongoose.models?.UtrClaim || mongoose.model("UtrClaim", utrClaimSchema);

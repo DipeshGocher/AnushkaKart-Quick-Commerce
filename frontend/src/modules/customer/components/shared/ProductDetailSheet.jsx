@@ -1055,9 +1055,9 @@ const ProductDetailSheet = () => {
             catalogType === "grocery"
         ) {
             return [
-                { icon: "quality", title: "Quality Assured", subtitle: "CHECK AT DOORSTEP" },
-                { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-                { icon: "return", title: "Doorstep Return", subtitle: "NO QUESTIONS ASKED" },
+                { icon: "quality", title: "Quality Assured" },
+                { icon: "cod", title: "Cash on Delivery" },
+                { icon: "return", title: "Doorstep Return" },
             ];
         }
 
@@ -1067,9 +1067,9 @@ const ProductDetailSheet = () => {
             categoryName.includes("health")
         ) {
             return [
-                { icon: "warranty", title: "100% Genuine", subtitle: "VERIFIED PHARMACY" },
-                { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-                { icon: "delivery", title: "Express Delivery", subtitle: "TEMPERATURE SAFE" },
+                { icon: "warranty", title: "100% Genuine" },
+                { icon: "cod", title: "Cash on Delivery" },
+                { icon: "delivery", title: "Express Delivery" },
             ];
         }
 
@@ -1079,17 +1079,17 @@ const ProductDetailSheet = () => {
             categoryName.includes("appliance")
         ) {
             return [
-                { icon: "return", title: "7-Day Replacement", subtitle: "BRAND REPLACEMENT" },
-                { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-                { icon: "warranty", title: "1 Year Warranty", subtitle: "BRAND WARRANTY" },
+                { icon: "return", title: "7-Day Replacement" },
+                { icon: "cod", title: "Cash on Delivery" },
+                { icon: "warranty", title: "1 Year Warranty" },
             ];
         }
 
         // Default 3 standard badges
         return [
-            { icon: "return", title: "7-Day Return", subtitle: "EASY RETURN" },
-            { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-            { icon: "warranty", title: "1 Year Warranty details", subtitle: "" },
+            { icon: "return", title: "7-Day Return" },
+            { icon: "cod", title: "Cash on Delivery" },
+            { icon: "warranty", title: "1 Year Warranty details" },
         ];
     }, [activeProduct]);
 
@@ -1108,7 +1108,6 @@ const ProductDetailSheet = () => {
                     const IconComp = getTrustBadgeIcon(badge.icon);
                     const isWarrantyOrDetail =
                         badge.title?.toLowerCase().includes("detail") ||
-                        badge.subtitle?.toLowerCase().includes("detail") ||
                         badge.title?.toLowerCase().includes("return");
 
                     return (
@@ -1125,11 +1124,6 @@ const ProductDetailSheet = () => {
                                     <ChevronRight size={12} className="text-slate-400 shrink-0" />
                                 )}
                             </div>
-                            {badge.subtitle && !badge.subtitle.toLowerCase().includes("detail") && (
-                                <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider mt-0.5 line-clamp-1">
-                                    {badge.subtitle}
-                                </span>
-                            )}
                         </div>
                     );
                 })}

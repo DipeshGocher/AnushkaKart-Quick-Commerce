@@ -132,10 +132,6 @@ const categorySchema = new mongoose.Schema(
           type: String,
           trim: true,
         },
-        subtitle: {
-          type: String,
-          trim: true,
-        },
       },
     ],
     mappedAttributes: [

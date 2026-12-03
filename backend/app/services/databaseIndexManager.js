@@ -177,9 +177,35 @@ const INDEX_DEFINITIONS = {
  * Create all required indexes across all collections
  * @returns {Promise<void>}
  */
+/**
+ * Old indexes that must go because the rule changed.
+ *   products.sku_1: SKU was unique in the whole shop; it is now unique per seller (index uniq_seller_sku on the schema).
+ * Only a UNIQUE index of that name is dropped. Safe to run at every start.
+ */
+const LEGACY_INDEXES_TO_DROP = [{ collection: "products", name: "sku_1", mustBeUnique: true }];
+
+export async function dropLegacyIndexes() {
+  const dropped = [];
+  for (const { collection: collectionName, name, mustBeUnique } of LEGACY_INDEXES_TO_DROP) {
+    try {
+      const collection = mongoose.connection.collection(collectionName);
+      const found = (await collection.indexes()).find((idx) => idx.name === name);
+      if (!found || (mustBeUnique && !found.unique)) continue;
+      await collection.dropIndex(name);
+      dropped.push(`${collectionName}.${name}`);
+      logger.info(`[DatabaseIndexManager] Dropped old index "${name}" on ${collectionName}`);
+    } catch (error) {
+      if (error.code === 26 || error.codeName === "NamespaceNotFound" || error.codeName === "IndexNotFound") continue;
+      logger.error(`[DatabaseIndexManager] Could not drop old index ${name} on ${collectionName}:`, error);
+    }
+  }
+  return dropped;
+}
+
 export async function createAllIndexes() {
   const startTime = Date.now();
   logger.info("[DatabaseIndexManager] Starting index creation...");
+  await dropLegacyIndexes();
   
   const results = {
     created: 0,

@@ -52,6 +52,16 @@ const OrderMock = jest.fn().mockImplementation((doc) => {
 });
 OrderMock.find = mockOrderFind;
 OrderMock.findOne = jest.fn();
+OrderMock.exists = jest.fn();
+
+// every UTR ever used is kept in the UtrClaim list (a UTR can be used only once)
+const UtrClaimMock = {
+  exists: jest.fn(),
+  create: jest.fn(),
+  deleteOne: jest.fn(),
+  updateOne: jest.fn(),
+  findOne: jest.fn(),
+};
 
 class MockSchema {
   constructor(def) { this.def = def; }
@@ -97,6 +107,10 @@ jest.unstable_mockModule("../app/models/checkoutGroup.js", () => ({
 
 jest.unstable_mockModule("../app/models/order.js", () => ({
   default: OrderMock,
+}));
+
+jest.unstable_mockModule("../app/models/utrClaim.js", () => ({
+  default: UtrClaimMock,
 }));
 
 jest.unstable_mockModule("../app/models/transaction.js", () => ({
@@ -183,6 +197,12 @@ describe("checkout atomic service", () => {
     mockValidateIdempotencyKey.mockReturnValue(true);
     mockCheckoutGroupFindOne.mockReturnValue(mockLean(null));
     OrderMock.findOne.mockReturnValue(mockLean(null));
+    OrderMock.exists.mockResolvedValue(null);
+    UtrClaimMock.exists.mockResolvedValue(null);
+    UtrClaimMock.create.mockResolvedValue({});
+    UtrClaimMock.deleteOne.mockResolvedValue({});
+    UtrClaimMock.updateOne.mockResolvedValue({});
+    UtrClaimMock.findOne.mockReturnValue(mockLean(null));
     mockOrderFind.mockReturnValue({
       sort: jest.fn().mockReturnValue({
         lean: jest.fn().mockResolvedValue([]),
@@ -272,25 +292,32 @@ describe("checkout atomic service", () => {
     expect(mockSession.commitTransaction).toHaveBeenCalledTimes(1);
   });
 
-  test("the UTR is looked up for duplicates before anything is reserved", async () => {
+  test("the UTR is looked up (every status, also orders from before) and held before anything is reserved", async () => {
     await place({ utrNumber: "402938491029" });
-    const query = OrderMock.findOne.mock.calls.find((c) => c[0]?.utrNumber)?.[0];
-    expect(query).toMatchObject({
-      utrNumber: "402938491029",
-      paymentStatus: { $in: ["PAID", "AWAITING_VERIFICATION"] },
-    });
+    expect(UtrClaimMock.exists).toHaveBeenCalledWith({ utr: "402938491029" });
+    expect(OrderMock.exists).toHaveBeenCalledWith({ utrNumber: "402938491029" }); // whatever became of that order
+    expect(UtrClaimMock.create).toHaveBeenCalledWith(expect.objectContaining({ utr: "402938491029", source: "placement" }));
+    expect(UtrClaimMock.updateOne).toHaveBeenCalledTimes(1); // the held UTR is attached to the checkout in the same transaction
   });
 
-  test("a UTR already used by another order is rejected and nothing is created or reserved", async () => {
-    OrderMock.findOne.mockReturnValue(mockLean({ orderId: "ORD-OLD" }));
+  test("a UTR that was used before (a claim exists) is rejected and nothing is created or reserved", async () => {
+    UtrClaimMock.exists.mockResolvedValue({ _id: "claim-old" });
 
     await expect(place({ utrNumber: "402938491029" })).rejects.toMatchObject({
       statusCode: 400,
-      message: expect.stringContaining("already been submitted"),
+      message: expect.stringContaining("already used"),
     });
     expect(OrderMock).not.toHaveBeenCalled();
     expect(mockReserveStockForItems).not.toHaveBeenCalled();
     expect(mockStartSession).not.toHaveBeenCalled();
+  });
+
+  test("a UTR on an older order that never got a claim is rejected too", async () => {
+    OrderMock.exists.mockResolvedValue({ _id: "order-old" });
+
+    await expect(place({ utrNumber: "402938491029" })).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("already used") });
+    expect(OrderMock).not.toHaveBeenCalled();
+    expect(UtrClaimMock.create).not.toHaveBeenCalled();
   });
 
   test.each(["12345", "abcdefghijkl", "1234567890123"])("invalid UTR %j for UPI QR is refused without side effects", async (bad) => {
@@ -334,7 +361,8 @@ describe("checkout atomic service", () => {
     expect(doc.paymentMode).toBe("COD");
     expect(doc.utrNumber).toBeUndefined();
     expect(doc.paymentStatus).toBe("PENDING_CASH_COLLECTION");
-    expect(OrderMock.findOne.mock.calls.some((c) => c[0]?.utrNumber)).toBe(false);
+    expect(UtrClaimMock.exists).not.toHaveBeenCalled();
+    expect(UtrClaimMock.create).not.toHaveBeenCalled();
   });
 
   test("if the order cannot be created (e.g. out of stock) the whole thing rolls back and no UTR is recorded", async () => {
@@ -342,6 +370,8 @@ describe("checkout atomic service", () => {
     await expect(place({ utrNumber: "402938491029" })).rejects.toMatchObject({ statusCode: 409 });
     expect(mockSession.abortTransaction).toHaveBeenCalledTimes(1);
     expect(mockSession.commitTransaction).not.toHaveBeenCalled();
+    // the UTR held for this order is given back, so the customer can try again
+    expect(UtrClaimMock.deleteOne).toHaveBeenCalledWith(expect.objectContaining({ utr: "402938491029" }));
   });
 });
 

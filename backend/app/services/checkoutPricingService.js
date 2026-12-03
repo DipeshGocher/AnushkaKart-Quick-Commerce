@@ -643,9 +643,10 @@ export async function buildCheckoutPricingSnapshot({
         deliveryPincode: address?.pincode,
         // same 0.5 kg minimum the booking uses, so the quoted fee and the real freight are for the same parcel
         weight: Math.max(0.5, totalWeight || 0.5),
-        length: Math.max(5, Math.min(100, maxLength)),
-        breadth: Math.max(5, Math.min(100, maxBreadth)),
-        height: Math.max(5, Math.min(100, totalHeight || 10)),
+        // rounded UP, exactly like the booking, so the quote and the booking are for the same parcel
+        length: Math.max(5, Math.min(100, Math.ceil(maxLength - 1e-9))),
+        breadth: Math.max(5, Math.min(100, Math.ceil(maxBreadth - 1e-9))),
+        height: Math.max(5, Math.min(100, Math.ceil((totalHeight || 10) - 1e-9))),
         cod: 0,
         includeCodFee: true,
       });

@@ -31,33 +31,33 @@ export const TRUST_BADGE_PRESETS = [
   {
     name: "Grocery",
     badges: [
-      { icon: "quality", title: "Quality Assured", subtitle: "CHECK AT DOORSTEP" },
-      { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-      { icon: "return", title: "Doorstep Return", subtitle: "NO QUESTIONS ASKED" },
+      { icon: "quality", title: "Quality Assured" },
+      { icon: "cod", title: "Cash on Delivery" },
+      { icon: "return", title: "Doorstep Return" },
     ],
   },
   {
     name: "Electronics",
     badges: [
-      { icon: "return", title: "7-Day Replacement", subtitle: "BRAND REPLACEMENT" },
-      { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-      { icon: "warranty", title: "1 Year Warranty", subtitle: "BRAND WARRANTY" },
+      { icon: "return", title: "7-Day Replacement" },
+      { icon: "cod", title: "Cash on Delivery" },
+      { icon: "warranty", title: "1 Year Warranty" },
     ],
   },
   {
     name: "Medicine",
     badges: [
-      { icon: "warranty", title: "100% Genuine", subtitle: "VERIFIED PHARMACY" },
-      { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-      { icon: "delivery", title: "Express Delivery", subtitle: "TEMPERATURE SAFE" },
+      { icon: "warranty", title: "100% Genuine" },
+      { icon: "cod", title: "Cash on Delivery" },
+      { icon: "delivery", title: "Express Delivery" },
     ],
   },
   {
     name: "Fashion",
     badges: [
-      { icon: "return", title: "7-Day Return & Exchange", subtitle: "DOORSTEP PICKUP" },
-      { icon: "cod", title: "Cash on Delivery", subtitle: "PAY AT DOORSTEP" },
-      { icon: "quality", title: "100% Original", subtitle: "QUALITY GUARANTEE" },
+      { icon: "return", title: "7-Day Return & Exchange" },
+      { icon: "cod", title: "Cash on Delivery" },
+      { icon: "quality", title: "100% Original" },
     ],
   },
 ];
@@ -80,13 +80,15 @@ const TrustBadgesManager = ({
     const newBadge = {
       icon: defaultIcon,
       title: "",
-      subtitle: "",
     };
     onChange([...badges, newBadge]);
   };
 
+  // A badge is only a symbol and a heading. Older badges may still carry a "small text": it is dropped on the next edit.
+  const headingOnly = (b) => ({ icon: b?.icon || "return", title: b?.title || "" });
+
   const handleUpdate = (index, field, val) => {
-    const updated = badges.map((b, i) => (i === index ? { ...b, [field]: val } : b));
+    const updated = badges.map((b, i) => (i === index ? { ...headingOnly(b), [field]: val } : headingOnly(b)));
     onChange(updated);
   };
 
@@ -96,7 +98,7 @@ const TrustBadgesManager = ({
   };
 
   const applyPreset = (presetBadges) => {
-    onChange(presetBadges.slice(0, maxBadges));
+    onChange(presetBadges.slice(0, maxBadges).map(headingOnly));
   };
 
   return (
@@ -212,20 +214,6 @@ const TrustBadgesManager = ({
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 placeholder:text-slate-300"
                     />
                   </div>
-
-                  {/* Subtitle */}
-                  <div className="sm:col-span-2">
-                    <label className="text-[11px] font-bold text-slate-500 ml-0.5 mb-1 block">
-                      Small text (optional)
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Pay at doorstep"
-                      value={badge.subtitle || ""}
-                      onChange={(e) => handleUpdate(idx, "subtitle", e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 placeholder:text-slate-300"
-                    />
-                  </div>
                 </div>
               </div>
             );
@@ -269,15 +257,10 @@ const TrustBadgesManager = ({
                   </div>
                   <div className="flex items-center justify-center gap-0.5 text-[10.5px] font-bold text-slate-900 leading-tight">
                     <span className="truncate">{b.title || "Badge Title"}</span>
-                    {b.subtitle && b.subtitle.toLowerCase().includes("detail") && (
+                    {/detail|return/i.test(b.title || "") && (
                       <ChevronRight size={10} className="text-slate-400 shrink-0" />
                     )}
                   </div>
-                  {b.subtitle && !b.subtitle.toLowerCase().includes("detail") && (
-                    <span className="text-[8.5px] font-semibold text-slate-400 uppercase tracking-wider mt-0.5 truncate max-w-full">
-                      {b.subtitle}
-                    </span>
-                  )}
                 </div>
               );
             })}

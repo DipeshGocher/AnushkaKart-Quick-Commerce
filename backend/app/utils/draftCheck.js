@@ -35,6 +35,13 @@ export const DRAFT_LABELS = Object.freeze({
 
 /** Message when a seller tries to publish a draft that is still incomplete. */
 export function publishBlockedMessage(reasons = []) {
-  const parts = reasons.map((r) => (r === "photo" ? "a product photo" : "the parcel weight and box size"));
-  return `Add ${parts.join(" and ")} before publishing this product.`;
+  const photo = reasons.includes("photo");
+  const parcel = reasons.includes("parcel");
+  if (photo && parcel) {
+    return "Photo, parcel weight and box size are mandatory before this product can be made public. Please add at least one photo and the parcel size.";
+  }
+  if (photo) {
+    return "Photo is mandatory. Please add at least one photo (main photo, gallery photo or a variant photo) before making this product public.";
+  }
+  return "Parcel weight and box size are mandatory before this product can be made public.";
 }

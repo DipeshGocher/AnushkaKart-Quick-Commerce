@@ -7,6 +7,19 @@ import HeroConfig from "../models/heroConfig.js";
 import { handleResponse } from "../utils/helper.js";
 import { buildVariantMatrix, normalizeOptions, mergeUploadedImages } from "../utils/variantMatrix.js";
 import { computeDraftReasons, publishBlockedMessage } from "../utils/draftCheck.js";
+import { checkParcelInput } from "../utils/parcelCheck.js";
+import {
+  ProductRuleError,
+  coercePricing,
+  draftSavedMessage,
+  normalizeStatus,
+  publishBlockReasons,
+  resolveProductCategories,
+  resolveSellerSku,
+  stripProtectedFields,
+  uniqueSlug,
+  validatePricing,
+} from "../services/product/productRules.js";
 import https from "https";
 
 // Helper function to translate input search terms to English dynamically
@@ -1195,10 +1208,38 @@ export const createProduct = async (req, res) => {
       productData.sellerId = req.user.id;
     }
 
+    // What the client may not decide (Top Deal / Featured are admin only), and the checks that need no upload.
+    stripProtectedFields(productData, role);
+    normalizeStatus(productData);
+    if (!String(productData.name || "").trim()) {
+      return handleResponse(res, 400, "Product name is required");
+    }
+    const checkedCategories = await resolveProductCategories({
+      headerId: productData.headerId,
+      categoryId: productData.categoryId,
+      subcategoryId: productData.subcategoryId,
+    });
+    if (!checkedCategories.ok) {
+      return handleResponse(res, 400, checkedCategories.message);
+    }
+    productData.headerId = checkedCategories.headerId;
+    productData.categoryId = checkedCategories.categoryId;
+    productData.subcategoryId = checkedCategories.subcategoryId;
+    if (!hasMatrixInput(productData)) {
+      // Size/Color products get their price and stock from the combinations (checked again below)
+      const earlyVariants = parseJsonIfString(productData.variants);
+      const earlyPriceError = validatePricing({ ...productData, variants: Array.isArray(earlyVariants) ? earlyVariants : undefined });
+      if (earlyPriceError) return handleResponse(res, 400, earlyPriceError);
+    }
+    // parcel weight / box size: written wrong = refused; left empty = the product waits as a draft (see below)
+    const parcelInputError = checkParcelInput(productData);
+    if (parcelInputError) return handleResponse(res, 400, parcelInputError);
+
     // Handle multipart files (mainImage, image, galleryImages, and variantImage_*)
     const files = req.files || [];
     const variantImagesMap = {};
     let uploadedMainImage = null;
+    let uploadFailed = false;
     const uploadedGalleryImages = [];
 
     if (files.length > 0) {
@@ -1234,6 +1275,7 @@ export const createProduct = async (req, res) => {
             uploadedGalleryImages.push(url);
           }
         } catch (err) {
+          uploadFailed = true;
           logger.error("Cloudinary upload failed", {
             scope: "createProduct",
             error: err,
@@ -1348,16 +1390,10 @@ export const createProduct = async (req, res) => {
         }));
     }
 
-    if (!productData.name) {
-      return handleResponse(res, 400, "Product name is required");
-    }
-
-    // Auto-generate slug
-    if (!productData.slug || productData.slug.trim() === "") {
-      productData.slug = slugify(productData.name);
-    } else {
-      productData.slug = slugify(productData.slug);
-    }
+    // The page address: made from the name, a number is added when someone already has it
+    productData.slug = await uniqueSlug(
+      productData.slug && String(productData.slug).trim() !== "" ? productData.slug : productData.name,
+    );
 
     productData.description =
       typeof productData.description === "string"
@@ -1399,10 +1435,12 @@ export const createProduct = async (req, res) => {
       productData.sellerId = new mongoose.Types.ObjectId(String(productData.sellerId));
     }
 
-    // Auto-generate product SKU if missing
-    if (!productData.sku || String(productData.sku).trim() === "") {
-      productData.sku = makeProductSku(productData.name, 1);
-    }
+    // SKU: unique inside this seller. Empty (or an automatic one that is taken) becomes the next free one.
+    productData.sku = await resolveSellerSku({
+      sellerId: productData.sellerId,
+      sku: productData.sku,
+      name: productData.name,
+    });
 
     applyMediaFields(productData);
 
@@ -1438,8 +1476,26 @@ export const createProduct = async (req, res) => {
       throw matrixErr;
     }
 
+    // Final price / stock check (also covers the Size/Color combinations)
+    const finalPriceError = validatePricing(productData);
+    if (finalPriceError) {
+      return handleResponse(res, 400, finalPriceError);
+    }
+    coercePricing(productData);
+
+    // No photo at all (main, gallery or any variant photo), or no parcel weight / box size: saved as a draft,
+    // hidden from customers until they are added
+    const missingForPublic = computeDraftReasons(productData);
+    productData.draftReasons = missingForPublic;
+    const savedAsDraft = missingForPublic.length > 0;
+    if (savedAsDraft) {
+      productData.status = "inactive";
+    }
+
     let moderationUpdate = {};
-    let successMessage = "Product created successfully";
+    let successMessage = savedAsDraft
+      ? draftSavedMessage(missingForPublic, { uploadFailed })
+      : "Product created successfully";
 
     if (role === "admin") {
       moderationUpdate = buildAdminApprovedModerationUpdate(req.user?.id || null);
@@ -1448,7 +1504,24 @@ export const createProduct = async (req, res) => {
     }
     Object.assign(productData, moderationUpdate);
 
-    const product = await Product.create(productData);
+    // (two people saving at the same second can pick the same slug / SKU: try again with the next free one)
+    let product;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      try {
+        product = await Product.create(productData);
+        break;
+      } catch (createError) {
+        if (createError?.code !== 11000 || attempt === 11) throw createError;
+        const clash = Object.keys(createError.keyPattern || {});
+        if (clash.includes("slug")) {
+          productData.slug = await uniqueSlug(productData.name);
+        } else if (clash.includes("sku")) {
+          productData.sku = await resolveSellerSku({ sellerId: productData.sellerId, sku: productData.sku, name: productData.name });
+        } else {
+          throw createError;
+        }
+      }
+    }
 
     if (product && product._id) {
       // Enqueue search indexing asynchronously
@@ -1474,8 +1547,11 @@ export const createProduct = async (req, res) => {
     );
   } catch (error) {
     logger.error("Create Product Error", { scope: "createProduct", error });
+    if (error instanceof ProductRuleError) {
+      return handleResponse(res, error.status, error.message);
+    }
     if (error.code === 11000) {
-      return handleResponse(res, 400, "Slug or SKU already exists");
+      return handleResponse(res, 400, "A product with the same name or SKU is being saved right now. Please try again.");
     }
     return handleResponse(res, getErrorStatus(error), error.message);
   }
@@ -1502,6 +1578,46 @@ export const updateProduct = async (req, res) => {
     if (!product) {
       return handleResponse(res, 404, "Product not found or unauthorized");
     }
+
+    // What the client may not decide, and the checks that need no upload.
+    stripProtectedFields(productData, role);
+    normalizeStatus(productData);
+    const categoryFieldsSent = ["headerId", "categoryId", "subcategoryId"].some((k) => productData[k] !== undefined);
+    if (categoryFieldsSent) {
+      const wanted = {
+        headerId: productData.headerId ?? product.headerId,
+        categoryId: productData.categoryId ?? product.categoryId,
+        subcategoryId: productData.subcategoryId !== undefined ? (productData.subcategoryId || null) : product.subcategoryId,
+      };
+      const same =
+        String(wanted.headerId || "") === String(product.headerId || "") &&
+        String(wanted.categoryId || "") === String(product.categoryId || "") &&
+        String(wanted.subcategoryId || "") === String(product.subcategoryId || "");
+      if (same) {
+        // unchanged: leave the saved categories exactly as they are (even if a category was switched off later)
+        delete productData.headerId;
+        delete productData.categoryId;
+        delete productData.subcategoryId;
+      } else {
+        const checkedCategories = await resolveProductCategories(wanted);
+        if (!checkedCategories.ok) {
+          return handleResponse(res, 400, checkedCategories.message);
+        }
+        productData.headerId = checkedCategories.headerId;
+        productData.categoryId = checkedCategories.categoryId;
+        productData.subcategoryId = checkedCategories.subcategoryId;
+      }
+    }
+    if (!hasMatrixInput(productData)) {
+      const earlyVariants = parseJsonIfString(productData.variants);
+      const earlyPriceError = validatePricing(
+        { ...productData, variants: Array.isArray(earlyVariants) ? earlyVariants : undefined },
+        { current: product },
+      );
+      if (earlyPriceError) return handleResponse(res, 400, earlyPriceError);
+    }
+    const parcelInputError = checkParcelInput(productData);
+    if (parcelInputError) return handleResponse(res, 400, parcelInputError);
 
     // Handle multipart files (mainImage, image, galleryImages, and variantImage_*)
     const files = req.files || [];
@@ -1660,11 +1776,11 @@ export const updateProduct = async (req, res) => {
     }
 
     if (productData.name) {
-      if (!productData.slug || productData.slug.trim() === "") {
-        productData.slug = slugify(productData.name);
-      } else {
-        productData.slug = slugify(productData.slug);
-      }
+      const wantedSlugSource =
+        productData.slug && String(productData.slug).trim() !== "" ? productData.slug : productData.name;
+      // an unchanged address stays; a new one gets a number when somebody else has it
+      productData.slug =
+        slugify(wantedSlugSource) === product.slug ? product.slug : await uniqueSlug(wantedSlugSource, product._id);
     }
 
     if (productData.description !== undefined) {
@@ -1709,8 +1825,19 @@ export const updateProduct = async (req, res) => {
     }
 
     const skuBaseName = productData.name || product.name;
-    if (!productData.sku || String(productData.sku).trim() === "") {
-      productData.sku = product.sku || makeProductSku(skuBaseName, 1);
+    const sentSku = String(productData.sku || "").trim();
+    if (sentSku && sentSku === String(product.sku || "")) {
+      productData.sku = sentSku; // unchanged
+    } else if (!sentSku && product.sku) {
+      productData.sku = product.sku;
+    } else {
+      // a new / empty SKU: unique inside this seller
+      productData.sku = await resolveSellerSku({
+        sellerId: product.sellerId,
+        sku: sentSku,
+        name: skuBaseName,
+        excludeId: product._id,
+      });
     }
     if (productData.mainImage === undefined && product.mainImage) {
       productData.mainImage = product.mainImage;
@@ -1755,6 +1882,32 @@ export const updateProduct = async (req, res) => {
     } catch (matrixErr) {
       if (matrixErr.name === "VariantMatrixError") return handleResponse(res, 400, matrixErr.message);
       throw matrixErr;
+    }
+
+    // Final price / stock check (also covers the Size/Color combinations)
+    const finalPriceError = validatePricing(productData, { current: product });
+    if (finalPriceError) {
+      return handleResponse(res, 400, finalPriceError);
+    }
+    coercePricing(productData);
+
+    // Public needs at least one photo (main, gallery or a variant photo) and the parcel weight + box size
+    const afterSave = {
+      mainImage: productData.mainImage ?? product.mainImage,
+      galleryImages: productData.galleryImages ?? product.galleryImages,
+      variants: productData.variants ?? product.variants,
+      weight: productData.weight ?? product.weight,
+      length: productData.length ?? product.length,
+      breadth: productData.breadth ?? product.breadth,
+      height: productData.height ?? product.height,
+    };
+    const cannotGoPublic = publishBlockReasons({
+      after: afterSave,
+      afterStatus: String(productData.status ?? product.status),
+      before: product,
+    });
+    if (cannotGoPublic.length > 0) {
+      return handleResponse(res, 400, publishBlockedMessage(cannotGoPublic));
     }
 
     let moderationUpdate = {};
@@ -1814,6 +1967,9 @@ export const updateProduct = async (req, res) => {
     );
   } catch (error) {
     logger.error("Update Product Error", { scope: "updateProduct", error });
+    if (error instanceof ProductRuleError) {
+      return handleResponse(res, error.status, error.message);
+    }
     if (error.name === "ValidationError") {
       return handleResponse(
         res,
@@ -1827,7 +1983,7 @@ export const updateProduct = async (req, res) => {
       return handleResponse(res, 400, `Invalid ${error.path}: ${error.value}`);
     }
     if (error.code === 11000) {
-      return handleResponse(res, 400, "Slug or SKU already exists");
+      return handleResponse(res, 400, "Another product already has this SKU or page address. Please change it and try again.");
     }
     return handleResponse(res, getErrorStatus(error), error.message);
   }

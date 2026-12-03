@@ -31,6 +31,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { applyCloudinaryTransform } from '@/core/utils/imageUtils';
 import VariantMatrixEditor from '@shared/components/VariantMatrixEditor';
 import { matrixSubmitParts, optionsStateFromProduct } from '@shared/utils/variantMatrix';
+import { checkVariantNumbers } from "@shared/utils/productNumbers";
+import ParcelSizeFields from "@shared/components/ParcelSizeFields";
+import { confirmParcelNumbers, validateParcel } from "@shared/utils/parcel";
 
 const StatusBadge = React.memo(function StatusBadge({ status, stock, lowStockAlert }) {
     if (stock === 0) return <Badge variant="error" className="text-[10px] px-1.5 py-0">Out of Stock</Badge>;
@@ -219,6 +222,9 @@ const ProductManagement = () => {
         deliveryMode: 'inherit',
         tags: '',
         weight: '',
+        length: '',
+        breadth: '',
+        height: '',
         brand: '',
         shelfLife: '',
         countryOfOrigin: '',
@@ -366,13 +372,35 @@ const ProductManagement = () => {
             return toast.error('Please select a Sub-Category');
         }
 
+        // Parcel weight + box size are mandatory for a public product (the courier needs them).
+        // An old live product keeps whatever it had if the admin does not touch the parcel section;
+        // a draft going public, or any parcel number that is changed, must be complete and sensible.
+        const parcelKeys = ['weight', 'length', 'breadth', 'height'];
+        const parcelFilled = parcelKeys.some((k) => String(formData[k] ?? '').trim() !== '');
+        const parcelSameAsSaved = parcelKeys.every((k) => String(formData[k] ?? '') === String(editingItem[k] ?? ''));
+        const staysLiveAsBefore = editingItem.status === 'active' && formData.status === 'active';
+        const parcelMayStayAsIs = (!parcelFilled && formData.status !== 'active') || (staysLiveAsBefore && parcelSameAsSaved);
+        if (!parcelMayStayAsIs) {
+            const parcelError = validateParcel(formData);
+            if (parcelError) {
+                setModalTab('general');
+                return toast.error(parcelError);
+            }
+            if (!confirmParcelNumbers(formData)) {
+                setModalTab('general');
+                return;
+            }
+        }
+
         const vm = matrixSubmitParts(formData, groupFiles);
         if (vm.error) {
             return toast.error(vm.error);
         }
         const firstVariant = (formData.variants && formData.variants.length > 0) ? formData.variants[0] : null;
-        if (!formData.useOptions && (!firstVariant || !firstVariant.price || !firstVariant.stock)) {
-            return toast.error("Main variant must have price and stock");
+        if (!formData.useOptions) {
+            if (!firstVariant) return toast.error("Main variant must have price and stock");
+            const numbersError = formData.variants.map((v, i) => checkVariantNumbers(v, i === 0 ? "" : v.name || `Variant ${i + 1}`)).find(Boolean);
+            if (numbersError) return toast.error(numbersError);
         }
 
         const invalidVariant = formData.useOptions ? null : formData.variants?.find((v) => v.salePrice && Number(v.salePrice) > Number(v.price));
@@ -403,6 +431,9 @@ const ProductManagement = () => {
             data.append('deliveryMode', formData.deliveryMode || 'inherit');
             data.append('brand', formData.brand);
             data.append('weight', formData.weight);
+            for (const k of ['length', 'breadth', 'height']) {
+                if (String(formData[k] ?? '').trim() !== '') data.append(k, formData[k]);
+            }
             data.append('tags', formData.tags);
             data.append('shelfLife', formData.shelfLife);
             data.append('countryOfOrigin', formData.countryOfOrigin);
@@ -570,6 +601,9 @@ const ProductManagement = () => {
                 deliveryMode: item.deliveryMode || 'inherit',
                 tags: Array.isArray(item.tags) ? item.tags.join(', ') : (item.tags || ''),
                 weight: item.weight || '',
+                length: item.length || '',
+                breadth: item.breadth || '',
+                height: item.height || '',
                 brand: item.brand || '',
                 shelfLife: item.shelfLife || '',
                 countryOfOrigin: item.countryOfOrigin || '',
@@ -599,7 +633,7 @@ const ProductManagement = () => {
                 name: '', slug: '', sku: '', description: '', price: '',
                 salePrice: '', stock: '', lowStockAlert: 5, unit: 'packet',
                 header: '', categoryId: '', subcategoryId: '', status: 'active',
-                isFeatured: false, isTopDeal: false, deliveryMode: 'inherit', tags: '', weight: '', brand: '',
+                isFeatured: false, isTopDeal: false, deliveryMode: 'inherit', tags: '', weight: '', length: '', breadth: '', height: '', brand: '',
                 shelfLife: '', countryOfOrigin: '', fssaiLicense: '',
                 isReturnable: true, returnPolicyNote: '',
                 mainImage: null, galleryImages: [],
@@ -1032,6 +1066,11 @@ const ProductManagement = () => {
                                                         placeholder="e.g. 100123..."
                                                     />
                                                 </div>
+                                            </div>
+
+                                            {/* Parcel weight + box size (what the courier needs) */}
+                                            <div className="mt-6">
+                                                <ParcelSizeFields formData={formData} setFormData={setFormData} />
                                             </div>
 
                                             {/* Return Policy & Non-Returnable Flag */}

@@ -254,6 +254,19 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
       expect(calls.find((c) => c.url === "/courier/assign/awb").body.courier_id).toBe(12);
     });
 
+    it("the parcel sides are rounded UP, the same for the checkout quote and for the booking (never declared smaller than they are)", async () => {
+      await Product.updateOne({ _id: ctx.product._id }, { $set: { weight: "250 g", length: 30.4, breadth: 20.2, height: 5.1 } });
+      const res = await place("COD"); // a COD order can be booked at once (an online one only after it is paid)
+      expect(res.status).toBe(201);
+      const quote = calls.filter((c) => c.url === "/courier/serviceability/").pop().params;
+      expect([quote.length, quote.breadth, quote.height]).toEqual([31, 21, 6]);
+      const o = await Order.findById((await placed(res))._id);
+      await processShiprocketOrder(o);
+      const create = calls.find((c) => c.url === "/orders/create/adhoc").body;
+      expect([create.length, create.breadth, create.height]).toEqual([31, 21, 6]);
+      expect(create.weight).toBe(0.5); // 250 g: the courier minimum slab
+    });
+
     it("the COD fee earns what the extra freight costs: the platform is the same as for a prepaid order", async () => {
       const cod = computePlatformEarning(await placed(await place("COD")));
       const online = computePlatformEarning(await placed(await place("ONLINE")));

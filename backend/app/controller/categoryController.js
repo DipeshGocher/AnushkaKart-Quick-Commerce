@@ -295,7 +295,6 @@ export const createCategory = async (req, res) => {
         .map((b) => ({
           icon: String(b?.icon || "return").trim().slice(0, 30),
           title: String(b?.title || "").trim().slice(0, 60),
-          subtitle: String(b?.subtitle || "").trim().slice(0, 60),
         }))
         .filter((b) => b.title);
     }
@@ -421,7 +420,6 @@ export const updateCategory = async (req, res) => {
         .map((b) => ({
           icon: String(b?.icon || "return").trim().slice(0, 30),
           title: String(b?.title || "").trim().slice(0, 60),
-          subtitle: String(b?.subtitle || "").trim().slice(0, 60),
         }))
         .filter((b) => b.title);
     }

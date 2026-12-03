@@ -74,7 +74,8 @@ async function planFromRequest(req, res) {
     }
   }
   const [skuDocs, nameDocs] = await Promise.all([
-    skuCandidates.size ? Product.find({ sku: { $in: [...skuCandidates] } }).select("sku").lean() : [],
+    // SKU is unique inside one seller: only HIS products count
+    skuCandidates.size ? Product.find({ sellerId, sku: { $in: [...skuCandidates] } }).select("sku").lean() : [],
     Product.find({ sellerId }).select("name").limit(20000).lean(),
   ]);
   const plan = planProducts(rows, {
@@ -112,11 +113,11 @@ export const previewBulk = async (req, res) => {
   }
 };
 
-async function uniqueSku(name) {
+async function uniqueSku(name, sellerId) {
   for (let i = 0; i < 8; i += 1) {
     const sku = autoSkuFor(name);
     // eslint-disable-next-line no-await-in-loop
-    if (!(await Product.exists({ sku }))) return sku;
+    if (!(await Product.exists({ sellerId, sku }))) return sku;
   }
   return `${autoSkuFor(name)}-${Date.now().toString(36).toUpperCase()}`;
 }
@@ -148,7 +149,7 @@ export const commitBulk = async (req, res) => {
       moderation: buildSellerApprovedModerationUpdate(),
       fetchImage,
       uploadImage: uploadToCloudinary,
-      makeUnique: { sku: uniqueSku, slug: uniqueSlug },
+      makeUnique: { sku: (name) => uniqueSku(name, sellerId), slug: uniqueSlug },
       createProduct: (data) => Product.create(data),
       afterCreate: async (id) => {
         await enqueueProductIndex(id);

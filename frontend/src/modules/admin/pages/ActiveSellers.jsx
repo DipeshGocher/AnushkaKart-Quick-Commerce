@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { adminApi } from "../services/adminApi";
+import SellerSells from "../components/sellers/SellerSells";
+import SellerDocuments from "../components/sellers/SellerDocuments";
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Newest first" },
@@ -359,11 +361,16 @@ const ActiveSellers = () => {
                             <span className="text-[10px] font-semibold text-slate-400">
                               {seller.ownerName}
                             </span>
-                            <span className="h-1 w-1 rounded-full bg-slate-300" />
-                            <span className="text-[10px] font-bold text-primary uppercase tracking-widest">
-                              {seller.category || "General"}
-                            </span>
+                            {!(seller.sellsDetail || []).length && (
+                              <>
+                                <span className="h-1 w-1 rounded-full bg-slate-300" />
+                                <span className="text-[10px] font-bold text-primary uppercase tracking-widest">
+                                  {seller.category || "General"}
+                                </span>
+                              </>
+                            )}
                           </div>
+                          <SellerSells detail={seller.sellsDetail} extra={seller.sellsExtra} variant="row" />
                         </div>
                       </div>
                     </td>
@@ -498,9 +505,10 @@ const ActiveSellers = () => {
               initial={{ opacity: 0, scale: 0.96, y: 24 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 24 }}
-              className="relative z-10 w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden"
+              data-testid="seller-profile-window"
+              className="relative z-10 w-full max-w-3xl max-h-[88vh] flex flex-col bg-white rounded-3xl shadow-2xl overflow-hidden"
             >
-              <div className="flex items-start justify-between p-5 border-b border-slate-100">
+              <div className="shrink-0 flex items-start justify-between p-4 border-b border-slate-100">
                 <div className="flex items-center gap-4">
                   <div className="h-16 w-16 rounded-2xl overflow-hidden bg-slate-100 ring-4 ring-white shadow-lg">
                     <img
@@ -541,8 +549,8 @@ const ActiveSellers = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12">
-                <div className="lg:col-span-4 bg-slate-50 p-5 border-r border-slate-100">
+              <div data-testid="seller-profile-scroll" className="grid grid-cols-1 lg:grid-cols-12 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+                <div className="lg:col-span-4 bg-slate-50 p-4 border-r border-slate-100">
                   <div className="space-y-5">
                     <div className="space-y-3">
                       <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">
@@ -602,12 +610,20 @@ const ActiveSellers = () => {
                   </div>
                 </div>
 
-                <div className="lg:col-span-8 p-5 bg-white">
+                <div className="lg:col-span-8 p-4 bg-white">
+                  <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3" data-testid="seller-sells-box">
+                    <p className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-2">What this seller sells</p>
+                    <SellerSells detail={selectedSeller.sellsDetail} extra={selectedSeller.sellsExtra} variant="full" />
+                  </div>
+                  <div className="mb-4 rounded-xl border border-slate-100 bg-slate-50/60 p-3" data-testid="seller-registration-box">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Registration details and documents</p>
+                    <SellerDocuments gstNumber={selectedSeller.gstNumber} files={selectedSeller.documentFiles} />
+                  </div>
                   <div className="mb-6">
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Money to pay this seller</p>
                     <SellerMoney money={selectedSeller.money} variant="full" />
                   </div>
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
                     {[
                       {
                         label: "Orders",
@@ -635,36 +651,36 @@ const ActiveSellers = () => {
                     ].map((item) => (
                       <div
                         key={item.label}
-                        className="p-4 rounded-2xl bg-slate-50 border border-slate-100"
+                        className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100"
                       >
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">
+                        <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-0.5">
                           {item.label}
                         </p>
-                        <p className="text-lg font-black text-slate-900">{item.value}</p>
+                        <p className="text-sm font-black text-slate-900">{item.value}</p>
                       </div>
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-4 rounded-2xl bg-brand-50 border border-brand-100">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div className="p-3 rounded-xl bg-brand-50 border border-brand-100">
                       <p className="text-[10px] font-black text-brand-600 uppercase tracking-widest mb-1">
                         Performance
                       </p>
-                      <p className="text-sm font-semibold text-slate-700 leading-relaxed">
+                      <p className="text-xs font-semibold text-slate-700 leading-relaxed">
                         {(selectedSeller.fulfillmentRate || 0)}% of the orders for this seller have been completed successfully.
                       </p>
                     </div>
-                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
                       <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-1">
                         Average per delivered order
                       </p>
-                      <p className="text-sm font-semibold text-slate-700 leading-relaxed">
+                      <p className="text-xs font-semibold text-slate-700 leading-relaxed">
                         Customers pay {currency(selectedSeller.avgOrderValue)}, seller earns {currency(selectedSeller.avgSellerEarning)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="mt-6 flex items-center justify-end gap-3">
+                  <div className="mt-4 flex items-center justify-end gap-3">
                     <button
                       onClick={() => setSelectedSeller(null)}
                       className="px-4 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition-all"

@@ -14,9 +14,9 @@ const productSchema = new mongoose.Schema(
             trim: true,
             lowercase: true,
         },
+        // SKU is unique INSIDE one seller (index below), not in the whole shop: two sellers may use the same code.
         sku: {
             type: String,
-            unique: true,
             trim: true,
         },
         description: {
@@ -269,7 +269,6 @@ const productSchema = new mongoose.Schema(
             {
                 icon: { type: String, trim: true },
                 title: { type: String, trim: true },
-                subtitle: { type: String, trim: true },
             }
         ],
             qcPassed: {
@@ -286,6 +285,12 @@ const productSchema = new mongoose.Schema(
         }
     },
     { timestamps: true }
+);
+
+// A seller cannot use one SKU on two products (products without a SKU are ignored by this index).
+productSchema.index(
+    { sellerId: 1, sku: 1 },
+    { unique: true, name: "uniq_seller_sku", partialFilterExpression: { sku: { $type: "string" } } },
 );
 
 // ─── MongoDB Indexes — performance-critical for homepage + search ────────────

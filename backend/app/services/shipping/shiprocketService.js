@@ -544,9 +544,11 @@ export async function processShiprocketOrder(orderParam) {
     if (pB > maxBreadth) maxBreadth = pB;
     totalHeight += pH * qty;
   }
-  const finalLength = Math.max(5, Math.min(100, Math.round(maxLength)));
-  const finalBreadth = Math.max(5, Math.min(100, Math.round(maxBreadth)));
-  const finalHeight = Math.max(5, Math.min(100, Math.round(totalHeight || 10)));
+  // rounded UP: a parcel declared smaller than it is would bring a weight charge
+  const ceilCm = (n) => Math.ceil(Number(n) - 1e-9);
+  const finalLength = Math.max(5, Math.min(100, ceilCm(maxLength)));
+  const finalBreadth = Math.max(5, Math.min(100, ceilCm(maxBreadth)));
+  const finalHeight = Math.max(5, Math.min(100, ceilCm(totalHeight || 10)));
 
   const totalWeightKg = Math.max(0.5, (order.items || []).reduce((total, item) =>
     total + itemWeightKg(productsById.get(String(item.product))) * Number(item.quantity || 1), 0));

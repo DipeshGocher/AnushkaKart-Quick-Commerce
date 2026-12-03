@@ -459,7 +459,8 @@ describe("draft rules", () => {
     expect(computeDraftReasons({})).toEqual(["photo", "parcel"]);
   });
   test("publish message", () => {
-    expect(publishBlockedMessage(["photo", "parcel"])).toBe("Add a product photo and the parcel weight and box size before publishing this product.");
-    expect(publishBlockedMessage(["parcel"])).toMatch(/parcel weight and box size/);
+    expect(publishBlockedMessage(["photo", "parcel"])).toBe("Photo, parcel weight and box size are mandatory before this product can be made public. Please add at least one photo and the parcel size.");
+    expect(publishBlockedMessage(["photo"])).toMatch(/^Photo is mandatory/);
+    expect(publishBlockedMessage(["parcel"])).toMatch(/^Parcel weight and box size are mandatory/);
   });
 });

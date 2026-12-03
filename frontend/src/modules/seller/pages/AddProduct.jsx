@@ -23,7 +23,8 @@ import { toast } from "sonner";
 import { sellerApi } from "../services/sellerApi";
 import VariantMatrixEditor from "@shared/components/VariantMatrixEditor";
 import ParcelSizeFields from "@shared/components/ParcelSizeFields";
-import { validateParcel } from "@shared/utils/parcel";
+import { confirmParcelNumbers, validateParcel } from "@shared/utils/parcel";
+import { checkVariantNumbers } from "@shared/utils/productNumbers";
 import { matrixSubmitParts } from "@shared/utils/variantMatrix";
 
 export const PRESET_HIGHLIGHT_ICONS = [
@@ -247,15 +248,23 @@ const AddProduct = () => {
       setModalTab("general");
       return;
     }
+    // a number that looks like a mistake (e.g. 500 kg instead of 500 g): ask once
+    if (!confirmParcelNumbers(formData)) {
+      setModalTab("general");
+      return;
+    }
     const vm = matrixSubmitParts(formData, groupFiles);
     if (vm.error) {
       toast.error(vm.error);
       return;
     }
     const firstVariant = formData.variants[0] || {};
-    if (!formData.useOptions && (!firstVariant.price || !firstVariant.stock)) {
-      toast.error("Main variant must have price and stock");
-      return;
+    if (!formData.useOptions) {
+      const numbersError = formData.variants.map((v, i) => checkVariantNumbers(v, i === 0 ? "" : v.name || `Variant ${i + 1}`)).find(Boolean);
+      if (numbersError) {
+        toast.error(numbersError);
+        return;
+      }
     }
 
     // Validate variants price vs salePrice

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   GoogleMap,
-  useJsApiLoader,
   Marker,
   Circle,
 } from "@react-google-maps/api";
+import useGoogleMaps from "@core/hooks/useGoogleMaps";
 import Card from "@shared/components/ui/Card";
 import Badge from "@shared/components/ui/Badge";
 import Pagination from "@shared/components/ui/Pagination";
@@ -21,7 +21,6 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { adminApi } from "../services/adminApi";
 
-const MAP_LIBRARIES = ["geometry"];
 const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 };
 const PAGE_SIZE = 25;
 const TARGET_VIEW_RADIUS_KM = 25;
@@ -114,11 +113,7 @@ const ActiveSellerMap = ({
   getCircleOptions,
 }) => {
   const mapRef = useRef(null);
-  const { isLoaded: mapLoaded, loadError: mapLoadError } = useJsApiLoader({
-    id: "admin-seller-locations-map",
-    googleMapsApiKey: googleMapApiKey,
-    libraries: MAP_LIBRARIES,
-  });
+  const { isLoaded: mapLoaded, loadError: mapLoadError } = useGoogleMaps();
 
   useEffect(() => {
     if (!mapLoaded || !mapRef.current || !window.google) return;

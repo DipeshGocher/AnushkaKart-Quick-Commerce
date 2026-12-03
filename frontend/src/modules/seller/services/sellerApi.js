@@ -3,6 +3,7 @@ import axiosInstance from '@core/api/axios';
 export const sellerApi = {
     login: (data) => axiosInstance.post('/seller/login', data),
     signup: (data) => axiosInstance.post('/seller/signup', data),
+    signupCategories: () => axiosInstance.get('/seller/signup-categories'),
     checkExists: (data) => axiosInstance.post('/seller/check-exists', data),
     sendVerificationOtp: (data) => axiosInstance.post('/seller/verification/send-otp', data),
     verifyVerificationOtp: (data) => axiosInstance.post('/seller/verification/verify-otp', data),

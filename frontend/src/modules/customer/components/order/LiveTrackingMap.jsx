@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback, memo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { GoogleMap, useJsApiLoader, Marker, Polyline } from "@react-google-maps/api";
+import { GoogleMap, Marker, Polyline } from "@react-google-maps/api";
+import useGoogleMaps from "@core/hooks/useGoogleMaps";
 import {
   MapPin,
   Navigation,
@@ -16,7 +17,6 @@ import customerPin from "@/assets/customer-pin.png";
 import deliveryIcon from "@/assets/deliveryIcon.png";
 import storePin from "@/assets/store-pin.png";
 
-const libraries = ["geometry"];
 
 const containerStyle = {
   width: "100%",
@@ -68,11 +68,7 @@ const LiveTrackingMap = memo(({
 
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 
-  const { isLoaded, loadError } = useJsApiLoader({
-    id: "customer-tracking-map",
-    googleMapsApiKey: apiKey,
-    libraries,
-  });
+  const { isLoaded, loadError } = useGoogleMaps();
 
   const onMapLoad = useCallback((map) => {
     mapRef.current = map;
