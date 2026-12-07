@@ -156,6 +156,7 @@ const HeaderCategories = () => {
     trustBadges: [],
     deliveryMode: "both",
     financeEnabled: false,
+    productFormType: "standard",
   });
 
   useEffect(() => {
@@ -412,6 +413,7 @@ const HeaderCategories = () => {
       trustBadges: [],
       deliveryMode: "both",
       financeEnabled: false,
+      productFormType: "standard",
     });
     setIsAddModalOpen(true);
   };
@@ -442,6 +444,7 @@ const HeaderCategories = () => {
       trustBadges: Array.isArray(item.trustBadges) ? item.trustBadges : [],
       deliveryMode: item.deliveryMode || "both",
       financeEnabled: item.financeEnabled === true,
+      productFormType: item.productFormType === "mobile" ? "mobile" : "standard",
     });
     setIsAddModalOpen(true);
   };
@@ -1053,6 +1056,26 @@ const HeaderCategories = () => {
                         title="Allow EMI on this category"
                         description='Customers see a "Buy on EMI" button on the product page. Turn this ON for Mobiles. Interest and file charges are set under Finance (EMI) → EMI Settings.'
                       />
+                    </FormCard>
+
+                    {/* Product form */}
+                    <FormCard title="Add Product form" hint="What does the seller fill when adding a product in this category?">
+                      <div className="space-y-2.5">
+                        <ChoiceCard
+                          emoji="📝"
+                          selected={formData.productFormType !== "mobile"}
+                          onClick={() => setFormData({ ...formData, productFormType: "standard" })}
+                          title="Normal form"
+                          description="The usual product form. Good for clothes, grocery, home items and everything else."
+                        />
+                        <ChoiceCard
+                          emoji="📱"
+                          selected={formData.productFormType === "mobile"}
+                          onClick={() => setFormData({ ...formData, productFormType: "mobile" })}
+                          title="Mobile form"
+                          description="For mobile phones: brand from your list, RAM / Storage / Color with selling price and actual price (MRP), key details like display, camera and battery, and New or Refurbished."
+                        />
+                      </div>
                     </FormCard>
 
                     {/* Charges */}

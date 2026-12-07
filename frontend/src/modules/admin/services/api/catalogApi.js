@@ -19,6 +19,12 @@ export const adminCatalogApi = {
     updateCategory: (id, formData) =>
         axiosInstance.put(`/admin/categories/${id}`, formData),
     deleteCategory: (id) => axiosInstance.delete(`/admin/categories/${id}`),
+    // Brand master (one brand = one Brand Store page for customers)
+    getPublicBrands: (headerId) => axiosInstance.get('/brands', { params: { headerId, _t: Date.now() } }),
+    getBrands: (params) => axiosInstance.get('/admin/brands', { params: { ...params, _t: Date.now() } }),
+    createBrand: (formData) => axiosInstance.post('/admin/brands', formData),
+    updateBrand: (id, formData) => axiosInstance.put(`/admin/brands/${id}`, formData),
+    deleteBrand: (id) => axiosInstance.delete(`/admin/brands/${id}`),
     // Bulk upload of categories (Excel): template, check the file, save it
     downloadCategoryTemplate: () => axiosInstance.get('/admin/categories/bulk/template', { responseType: 'blob' }),
     bulkPreviewCategories: (file) => { const f = new FormData(); f.append('file', file); return axiosInstance.post('/admin/categories/bulk/preview', f, { timeout: 120000 }); },

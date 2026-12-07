@@ -54,6 +54,13 @@ const categorySchema = new mongoose.Schema(
       enum: ["quick_only", "both"],
       default: "both",
     },
+    // Header categories only: which "Add Product" form the seller gets. "mobile" = the mobile form (brand, RAM / storage /
+    // colour variants, key specifications, new or refurbished). Every other header uses the normal form.
+    productFormType: {
+      type: String,
+      enum: ["standard", "mobile"],
+      default: "standard",
+    },
     // Header categories only (e.g. Mobile): show the EMI / finance calculator on their products.
     financeEnabled: {
       type: Boolean,

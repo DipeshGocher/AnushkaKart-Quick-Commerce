@@ -80,7 +80,10 @@ const ProductCard = ({ product, className, priority = false }) => {
     product?.image ||
     "";
 
-  const brandName = product?.brand ? String(product.brand).trim() : "";
+  // the title often starts with the brand already ("Samsung Galaxy S24"): do not show the brand twice
+  const rawBrandName = product?.brand ? String(product.brand).trim() : "";
+  const brandName =
+    rawBrandName && String(product?.name || "").trim().toLowerCase().startsWith(rawBrandName.toLowerCase()) ? "" : rawBrandName;
 
   const handleProductClick = React.useCallback(
     (e) => {

@@ -28,6 +28,7 @@ import legalPageRoute from "./legalPageRoutes.js";
 import attributeRoute from "./attributeRoutes.js";
 import shippingRoute from "./shippingRoutes.js";
 import emiRoute from "./emiRoutes.js";
+import { publicBrandRouter, adminBrandRouter } from "./brandRoutes.js";
 
 import express from "express";
 
@@ -45,10 +46,12 @@ const setupRoutes = (app) => {
     //   /categories       → public category browsing (read-only handlers)
     // Same router, two URL surfaces. Do not deduplicate without coordinated frontend changes.
     router.use("/admin/categories", categoryRoute);
+    router.use("/admin/brands", adminBrandRouter);
     router.use("/admin", adminRoute);
     router.use("/seller", sellerRoute);
     router.use("/settings", settingsRoute);
     router.use("/categories", categoryRoute);
+    router.use("/brands", publicBrandRouter);
     router.use("/products", productRoute);
     router.use("/cart", cartRoute);
     router.use("/wishlist", wishlistRoute);

@@ -38,6 +38,9 @@ import { draftReasonLabel } from "@shared/utils/bulkReport";
 import { confirmParcelNumbers, validateParcel } from "@shared/utils/parcel";
 import { checkVariantNumbers } from "@shared/utils/productNumbers";
 import { matrixSubmitParts, optionsStateFromProduct } from "@shared/utils/variantMatrix";
+import BrandPicker from "@shared/components/BrandPicker";
+import MobileDetailsForm from "@shared/components/MobileDetailsForm";
+import { checkMobileBrand, checkMobileDetails, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor } from "@shared/utils/productTemplates";
 import { applyCloudinaryTransform } from "@/core/utils/imageUtils";
 
 const SellerStatusBadge = React.memo(function SellerStatusBadge({ status, stock, draftReasons }) {
@@ -382,6 +385,9 @@ const ProductManagement = () => {
     breadth: "",
     height: "",
     brand: "",
+    brandId: "",
+    conditionType: "new",
+    refurbishedDetails: { grade: "", warrantyMonths: "", batteryHealth: "", imeiNumber: "" },
     shelfLife: "",
     countryOfOrigin: "",
     fssaiLicense: "",
@@ -393,6 +399,51 @@ const ProductManagement = () => {
       { id: Date.now(), name: "", price: "", salePrice: "", stock: "", sku: "" },
     ],
   });
+
+  // ------------------------------------------------------------------ form type (normal / mobile) and brands
+  const formHeader = categories.find((h) => String(h._id || h.id || "") === String(formData.header || ""));
+  const formType = formTypeOfHeader(formHeader);
+  const template = templateFor(formType);
+  const isMobile = formType === "mobile";
+  const [brands, setBrands] = useState([]);
+  const [brandsLoading, setBrandsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isProductModalOpen || !formData.header) {
+      setBrands([]);
+      return undefined;
+    }
+    let alive = true;
+    setBrandsLoading(true);
+    sellerApi
+      .getBrands(formData.header)
+      .then((res) => {
+        if (alive) setBrands(Array.isArray(res.data?.results) ? res.data.results : []);
+      })
+      .catch(() => {
+        if (alive) setBrands([]);
+      })
+      .finally(() => {
+        if (alive) setBrandsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isProductModalOpen, formData.header]);
+
+  // a mobile always has the three options RAM / Storage / Color
+  useEffect(() => {
+    if (!isProductModalOpen || !template.lockedAxes) return;
+    setFormData((prev) => {
+      const axes = lockedAxesFor(template, prev.variantOptions);
+      const same =
+        prev.useOptions &&
+        prev.variantOptions.length === axes.length &&
+        axes.every((a, i) => prev.variantOptions[i]?.name === a.name);
+      if (same) return prev;
+      return { ...prev, useOptions: true, variantOptions: axes, variants: prev.variants.filter((v) => v.options) };
+    });
+  }, [isProductModalOpen, template]);
 
   const safeProducts = useMemo(
     () => (Array.isArray(products) ? products : []),
@@ -442,9 +493,13 @@ const ProductManagement = () => {
         toast.error("Please fill all required fields, including categories");
         return;
       }
-      if (availableSubcategories.length > 0 && !formData.subcategory) {
-        toast.error("Please select a Sub-Category");
-        return;
+      if (isMobile) {
+        const mobileProblem = checkMobileBrand(formData) || checkMobileVariants(formData) || checkMobileDetails(formData);
+        if (mobileProblem) {
+          toast.error(mobileProblem);
+          setModalTab(checkMobileVariants(formData) ? "variants" : checkMobileBrand(formData) ? "general" : "specifications");
+          return;
+        }
       }
 
       const parcelError = validateParcel(formData);
@@ -495,6 +550,11 @@ const ProductManagement = () => {
       data.append("isFeatured", String(formData.isFeatured));
       data.append("isTopDeal", String(formData.isTopDeal));
       data.append("brand", formData.brand);
+      data.append("brandId", formData.brandId || "");
+      if (template.hasCondition) {
+        data.append("conditionType", formData.conditionType || "new");
+        if (formData.conditionType === "refurbished") data.append("refurbishedDetails", JSON.stringify(formData.refurbishedDetails || {}));
+      }
       data.append("weight", formData.weight);
       data.append("length", formData.length);
       data.append("breadth", formData.breadth);
@@ -718,6 +778,14 @@ const ProductManagement = () => {
         breadth: freshItem.breadth || "",
         height: freshItem.height || "",
         brand: freshItem.brand || "",
+        brandId: freshItem.brandId ? String(freshItem.brandId._id || freshItem.brandId) : "",
+        conditionType: freshItem.conditionType === "refurbished" ? "refurbished" : "new",
+        refurbishedDetails: {
+          grade: freshItem.refurbishedDetails?.grade || "",
+          warrantyMonths: freshItem.refurbishedDetails?.warrantyMonths ?? "",
+          batteryHealth: freshItem.refurbishedDetails?.batteryHealth ?? "",
+          imeiNumber: freshItem.refurbishedDetails?.imeiNumber || "",
+        },
         shelfLife: freshItem.shelfLife || "",
         countryOfOrigin: freshItem.countryOfOrigin || "",
         fssaiLicense: freshItem.fssaiLicense || "",
@@ -762,6 +830,9 @@ const ProductManagement = () => {
         breadth: "",
         height: "",
         brand: "",
+        brandId: "",
+        conditionType: "new",
+        refurbishedDetails: { grade: "", warrantyMonths: "", batteryHealth: "", imeiNumber: "" },
         mainImage: null,
         mainImageFile: null,
         mainImagePreview: null,
@@ -1372,18 +1443,15 @@ const ProductManagement = () => {
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-1.5 flex flex-col">
                           <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                            Brand Name
+                            Brand {template.needsBrandFromList && <span className="text-rose-500">*</span>}
                           </label>
-                          <input
-                            value={formData.brand}
-                            onChange={(e) =>
-                              setFormData({
-                                ...formData,
-                                brand: e.target.value,
-                              })
-                            }
-                            className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-semibold outline-none ring-primary/5 focus:ring-2"
-                            placeholder="e.g. Amul"
+                          <BrandPicker
+                            brands={brands}
+                            brandId={formData.brandId}
+                            brandText={formData.brandId ? "" : formData.brand}
+                            onChange={({ brandId, brand }) => setFormData((prev) => ({ ...prev, brandId: brandId || "", brand: brand || "" }))}
+                            mustPickFromList={template.needsBrandFromList}
+                            loading={brandsLoading}
                           />
                         </div>
                         <div className="space-y-1.5 flex flex-col">
@@ -1604,7 +1672,7 @@ const ProductManagement = () => {
                           <select
                             value={formData.header}
                             onChange={(e) =>
-                              setFormData({ ...formData, header: e.target.value, category: "", subcategory: "" })
+                              setFormData({ ...formData, header: e.target.value, category: "", subcategory: "", brandId: "", brand: "" })
                             }
                             className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-bold outline-none cursor-pointer">
                             <option value="">Select Main Group</option>
@@ -1688,6 +1756,10 @@ const ProductManagement = () => {
                     <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
                       <VariantMatrixEditor
                         key={editingItem?._id || editingItem?.id || "new"}
+                        locked={Boolean(template.lockedAxes)}
+                        priceLabel={isMobile ? "Actual price (MRP)" : "Price"}
+                        saleLabel={isMobile ? "Selling price" : "Sale price"}
+                        title={isMobile ? "RAM, Storage and Color" : "Product Options"}
                         axes={formData.variantOptions}
                         variants={formData.variants}
                         groupFiles={groupFiles}
@@ -1903,7 +1975,16 @@ const ProductManagement = () => {
                     </div>
                   )}
 
-                  {modalTab === "specifications" && (
+                  {modalTab === "specifications" && isMobile && (
+                    <div className="space-y-5 animate-in fade-in slide-in-from-right-2 duration-300">
+                      <p className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700">
+                        This is a {formData.conditionType === "refurbished" ? "Refurbished" : "New"} phone. New and Refurbished phones are separate products, this can not be changed.
+                      </p>
+                      <MobileDetailsForm formData={formData} setFormData={setFormData} />
+                    </div>
+                  )}
+
+                  {modalTab === "specifications" && !isMobile && (
                     <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                         <div>

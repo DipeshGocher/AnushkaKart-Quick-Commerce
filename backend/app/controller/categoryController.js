@@ -64,7 +64,7 @@ export const getCategories = async (req, res) => {
     if (tree === "true") {
       const cacheKey = categoryCacheKey({ tree: true, type: "header", catalogType: catalogType || "grocery" });
       const fetchTreeCategories = async () => {
-        const selectFields = "name slug image iconId type parentId headerColor headerFontColor headerIconColor sortOrder catalogType isFeatured trustBadges deliveryMode adminCommission adminCommissionValue handlingFees handlingFeeValue";
+        const selectFields = "name slug image iconId type parentId headerColor headerFontColor headerIconColor sortOrder catalogType isFeatured trustBadges deliveryMode adminCommission adminCommissionValue handlingFees handlingFeeValue productFormType";
           const matchQuery = { type: "header" };
           if (catalogType === "refurbished") {
             matchQuery.catalogType = "refurbished";
@@ -261,7 +261,7 @@ export const getCategories = async (req, res) => {
 export const createCategory = async (req, res) => {
   try {
     const categoryData = {};
-    const allowedKeys = ["name", "slug", "description", "type", "parentId", "status", "iconId", "headerColor", "headerFontColor", "headerIconColor", "adminCommission", "adminCommissionType", "adminCommissionValue", "handlingFees", "handlingFeeType", "handlingFeeValue", "isKitCategory", "isFeatured", "sortOrder", "catalogType", "mappedAttributes", "trustBadges", "deliveryMode", "financeEnabled"];
+    const allowedKeys = ["name", "slug", "description", "type", "parentId", "status", "iconId", "headerColor", "headerFontColor", "headerIconColor", "adminCommission", "adminCommissionType", "adminCommissionValue", "handlingFees", "handlingFeeType", "handlingFeeValue", "isKitCategory", "isFeatured", "sortOrder", "catalogType", "mappedAttributes", "trustBadges", "deliveryMode", "financeEnabled", "productFormType"];
     
     // Strict Whitelisting and Sanitization
     for (const key of allowedKeys) {
@@ -305,6 +305,11 @@ export const createCategory = async (req, res) => {
     }
     if (categoryData.financeEnabled !== undefined) {
       categoryData.financeEnabled = [true, "true", 1, "1"].includes(categoryData.financeEnabled);
+    }
+    if (categoryData.productFormType !== undefined) {
+      // only a header can have the mobile form; anything else is the normal form
+      const isHeader = categoryData.type === undefined || categoryData.type === "header";
+      categoryData.productFormType = isHeader && String(categoryData.productFormType).trim() === "mobile" ? "mobile" : "standard";
     }
     
     // Handle Images
@@ -388,7 +393,7 @@ export const updateCategory = async (req, res) => {
     }
 
     const categoryData = {};
-    const allowedKeys = ["name", "slug", "description", "type", "parentId", "status", "iconId", "headerColor", "headerFontColor", "headerIconColor", "adminCommission", "adminCommissionType", "adminCommissionValue", "handlingFees", "handlingFeeType", "handlingFeeValue", "isFeatured", "sortOrder", "catalogType", "mappedAttributes", "trustBadges", "deliveryMode", "financeEnabled"];
+    const allowedKeys = ["name", "slug", "description", "type", "parentId", "status", "iconId", "headerColor", "headerFontColor", "headerIconColor", "adminCommission", "adminCommissionType", "adminCommissionValue", "handlingFees", "handlingFeeType", "handlingFeeValue", "isFeatured", "sortOrder", "catalogType", "mappedAttributes", "trustBadges", "deliveryMode", "financeEnabled", "productFormType"];
     
     for (const key of allowedKeys) {
       if (Object.prototype.hasOwnProperty.call(req.body, key)) {
@@ -430,6 +435,11 @@ export const updateCategory = async (req, res) => {
     }
     if (categoryData.financeEnabled !== undefined) {
       categoryData.financeEnabled = [true, "true", 1, "1"].includes(categoryData.financeEnabled);
+    }
+    if (categoryData.productFormType !== undefined) {
+      // only a header can have the mobile form; anything else is the normal form
+      const isHeader = categoryData.type === undefined || categoryData.type === "header";
+      categoryData.productFormType = isHeader && String(categoryData.productFormType).trim() === "mobile" ? "mobile" : "standard";
     }
 
     if (req.file) {

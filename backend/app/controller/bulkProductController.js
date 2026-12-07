@@ -5,6 +5,7 @@
  */
 import Product from "../models/product.js";
 import Category from "../models/category.js";
+import Brand, { brandNameKey } from "../models/brand.js";
 import { handleResponse } from "../utils/helper.js";
 import { slugify } from "../utils/slugify.js";
 import logger from "../services/logger.js";
@@ -30,7 +31,7 @@ const XLSX_TYPES = new Set([
 const committing = new Set(); // seller ids with a save running (blocks a double click)
 
 async function loadCategoryIndex() {
-  const docs = await Category.find({}).select("_id name type parentId status catalogType").lean();
+  const docs = await Category.find({}).select("_id name type parentId status catalogType productFormType").lean();
   return buildCategoryIndex(docs);
 }
 
@@ -151,6 +152,12 @@ export const commitBulk = async (req, res) => {
       uploadImage: uploadToCloudinary,
       makeUnique: { sku: (name) => uniqueSku(name, sellerId), slug: uniqueSlug },
       createProduct: (data) => Product.create(data),
+      // the brand text of the sheet: when the admin made this brand for the header, link it to the Brand master
+      brandFor: async (headerId, text) => {
+        const key = brandNameKey(text);
+        if (!key) return null;
+        return Brand.findOne({ nameKey: key, status: "active", headerIds: headerId }).select("_id name").lean();
+      },
       afterCreate: async (id) => {
         await enqueueProductIndex(id);
         await invalidate(`cache:catalog:product:${id}`);

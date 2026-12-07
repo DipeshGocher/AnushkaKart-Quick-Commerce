@@ -32,15 +32,16 @@ export function buildCategoryIndex(categories = []) {
     for (const c of kids(h._id).filter((x) => x.type === "category")) {
       const subs = kids(c._id).filter((x) => x.type === "subcategory");
       const catPath = `${h.name} > ${c.name}`;
+      const formType = h.productFormType === "mobile" ? "mobile" : "standard";
       if (subs.length === 0) {
         paths.push(catPath);
-        index.set(norm(catPath), { headerId: h._id, categoryId: c._id, subcategoryId: null, path: catPath, catalogType: h.catalogType });
+        index.set(norm(catPath), { headerId: h._id, categoryId: c._id, subcategoryId: null, path: catPath, catalogType: h.catalogType, formType });
       } else {
         needsSub.set(norm(catPath), subs.slice(0, 3).map((s) => `${catPath} > ${s.name}`));
         for (const s of subs) {
           const p = `${catPath} > ${s.name}`;
           paths.push(p);
-          index.set(norm(p), { headerId: h._id, categoryId: c._id, subcategoryId: s._id, path: p, catalogType: h.catalogType });
+          index.set(norm(p), { headerId: h._id, categoryId: c._id, subcategoryId: s._id, path: p, catalogType: h.catalogType, formType });
         }
       }
     }
@@ -53,6 +54,9 @@ export function buildCategoryIndex(categories = []) {
     if (hit) {
       if (hit.catalogType === "refurbished") {
         return { ok: false, message: `"${hit.path}" is a refurbished category. Refurbished products need extra details, please add them with Add Product.` };
+      }
+      if (hit.formType === "mobile") {
+        return { ok: false, message: `"${hit.path}" is a mobile category. Mobiles need brand, RAM / Storage / Color and key details, please add them with Add Product.` };
       }
       return { ok: true, ref: hit };
     }

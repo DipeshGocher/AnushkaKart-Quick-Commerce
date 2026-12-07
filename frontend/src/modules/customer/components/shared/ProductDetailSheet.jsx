@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import { X, ChevronDown, ChevronUp, FileText, Share2, Heart, Search, Clock, Minus, Plus, ShoppingBag, ShoppingCart, Star, MessageSquare, ArrowLeft, ChevronRight, ChevronLeft, Store, Building2, Package, RotateCcw, Banknote, ShieldCheck, Zap, Award, Truck, Ban, CheckCircle2, AlertTriangle, AlertCircle } from 'lucide-react';
 import { useProductDetail } from '../../context/ProductDetailContext';
+import { BrandStoreLink, RefurbishedInfo } from './BrandStoreLink';
 import { TransformWrapper, TransformComponent } from "react-zoom-pan-pinch";
 import { useCart, resolveVariantStock } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
@@ -16,6 +17,7 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from '@/core/utils/imageUtils
 import { customerApi } from '../../services/customerApi';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
+import { iconForSpec } from '@shared/utils/specIcons';
 import ParticleBurst from './ParticleBurst';
 import ProductCard from './ProductCard';
 import { setStatusBarColor } from '@/core/utils/statusBar';
@@ -228,8 +230,8 @@ const ProductDetailSheet = () => {
     const [localHasReviewed, setLocalHasReviewed] = useState(false);
     const [expandedSections, setExpandedSections] = useState(['specification']); // Start with description open
     const [showHeartPopup, setShowHeartPopup] = useState(false);
-    const [isDescriptionOpen, setIsDescriptionOpen] = useState(true);
-    const [isMoreDetailsOpen, setIsMoreDetailsOpen] = useState(false); // closed by default
+    const [isDescriptionOpen, setIsDescriptionOpen] = useState(null); // null = closed, unless there are no More Details to show (then the description is the only card, so it is open)
+    const [isMoreDetailsOpen, setIsMoreDetailsOpen] = useState(true); // open by default
     const [similarProducts, setSimilarProducts] = useState([]);
     const [similarLoading, setSimilarLoading] = useState(false);
     
@@ -312,8 +314,10 @@ const ProductDetailSheet = () => {
     useEffect(() => {
         setNewReview({ rating: 5, comment: '' });
         setLocalHasReviewed(false);
-        setIsDescriptionOpen(true);
-        setIsMoreDetailsOpen(false);
+        // every product opens with More Details open and the description closed
+        // (null = closed, unless the product has no More Details at all: then the description is open)
+        setIsDescriptionOpen(null);
+        setIsMoreDetailsOpen(true);
 
         const initialVariants = selectedProduct?.variants || [];
         if (Array.isArray(initialVariants) && initialVariants.length > 0) {
@@ -1173,16 +1177,21 @@ const ProductDetailSheet = () => {
                     )}
                 </button>
                 {isMoreDetailsOpen && (
-                <ul className="space-y-2 p-4 pt-3 border-t border-slate-100">
-                    {specificationsList.map((item, idx) => (
-                        <li key={idx} className="flex items-start gap-2.5 text-[13px] text-slate-800 leading-snug">
-                            <span className="text-slate-400 font-bold select-none text-sm leading-4">•</span>
-                            <span className="font-medium text-slate-800">
-                                <span className="text-slate-500 font-normal">{item.label}: </span>
-                                <span className="text-slate-900 font-semibold">{item.value}</span>
-                            </span>
-                        </li>
-                    ))}
+                <ul className="space-y-3 p-4 pt-3 border-t border-slate-100">
+                    {specificationsList.map((item, idx) => {
+                        const SpecIcon = iconForSpec(item.label);
+                        return (
+                            <li key={idx} className="flex items-center gap-3 text-[13px] text-slate-800 leading-snug" data-testid="spec-row">
+                                <span className="h-9 w-9 shrink-0 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center" aria-hidden="true">
+                                    <SpecIcon size={18} strokeWidth={1.8} />
+                                </span>
+                                <span className="min-w-0 font-medium text-slate-800">
+                                    <span className="block text-[11px] text-slate-500 font-normal leading-tight">{item.label}</span>
+                                    <span className="block text-slate-900 font-semibold break-words">{item.value}</span>
+                                </span>
+                            </li>
+                        );
+                    })}
                 </ul>
                 )}
             </div>
@@ -1191,22 +1200,24 @@ const ProductDetailSheet = () => {
 
     const renderDescriptionCard = () => {
         if (!cleanDesc) return null;
+        const descriptionOpen = isDescriptionOpen ?? specificationsList.length === 0;
         return (
-            <div className="rounded-2xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden my-3">
+            <div className="rounded-2xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden my-3" data-testid="description-card">
                 <button
                     type="button"
-                    onClick={() => setIsDescriptionOpen(!isDescriptionOpen)}
+                    data-testid="description-toggle"
+                    onClick={() => setIsDescriptionOpen(!descriptionOpen)}
                     className="w-full flex items-center justify-between p-4 bg-white text-left transition-colors hover:bg-slate-50/50"
                 >
                     <span className="text-base font-bold text-slate-900">Product Description</span>
-                    {isDescriptionOpen ? (
+                    {descriptionOpen ? (
                         <ChevronUp size={20} className="text-slate-600 shrink-0" />
                     ) : (
                         <ChevronDown size={20} className="text-slate-600 shrink-0" />
                     )}
                 </button>
 
-                {isDescriptionOpen && (
+                {descriptionOpen && (
                     <div className="p-4 pt-1 space-y-3 border-t border-slate-100">
                         <div
                             className="text-[13px] text-slate-600 font-normal leading-relaxed whitespace-pre-line pt-2"
@@ -1584,9 +1595,11 @@ const ProductDetailSheet = () => {
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ delay: 0.15 }}
                                     >
+                                        <BrandStoreLink product={selectedProduct} onNavigate={() => closeProduct()} />
                                         <h1 className="text-[19px] lg:text-[22px] font-black text-[#111827] leading-[1.2] tracking-tight">
                                             {selectedProduct.name}
                                         </h1>
+                                        <RefurbishedInfo product={selectedProduct} />
                                         {/* Rating Badge (Flipkart style 4.2 ★ green badge) */}
                                         <div className="flex items-center gap-2 mt-2">
                                             <div className="inline-flex items-center gap-1 bg-emerald-600 text-white text-xs font-bold px-2 py-0.5 rounded-md shadow-2xs">
@@ -1799,11 +1812,11 @@ const ProductDetailSheet = () => {
                                     {renderFinanceCard()}
 {renderTrustBadges()}
 
-                                    {/* 2. Product Description (open by default) */}
-                                    {renderDescriptionCard()}
-
-                                    {/* 3. More Details (closed by default) */}
+                                    {/* 2. More Details (open by default) */}
                                     {renderMoreDetailsCard()}
+
+                                    {/* 3. Product Description (closed by default) */}
+                                    {renderDescriptionCard()}
 
                                     {/* Ratings and Reviews Card */}
                                     {renderReviewsCard()}
@@ -2036,9 +2049,11 @@ const ProductDetailSheet = () => {
                             <div className="px-5 pt-3 pb-3 space-y-3">
                                 {/* Title & Weight */}
                                 <div>
+                                    <BrandStoreLink product={selectedProduct} onNavigate={() => closeProduct()} />
                                     <h2 className="text-xl font-extrabold text-[#0F172A] leading-snug tracking-tight">
                                         {selectedProduct.name}
                                     </h2>
+                                    <RefurbishedInfo product={selectedProduct} />
                                 </div>
 
                                 {/* Visit Store Link between Product Name and Price */}
@@ -2139,11 +2154,11 @@ const ProductDetailSheet = () => {
                                 {renderFinanceCard()}
 {renderTrustBadges()}
 
-                                {/* 2. Product Description (open by default) */}
-                                {renderDescriptionCard()}
-
-                                {/* 3. More Details (closed by default) */}
+                                {/* 2. More Details (open by default) */}
                                 {renderMoreDetailsCard()}
+
+                                {/* 3. Product Description (closed by default) */}
+                                {renderDescriptionCard()}
 
                                 {/* Ratings and Reviews Card */}
                                 {renderReviewsCard()}

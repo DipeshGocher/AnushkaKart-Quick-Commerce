@@ -106,6 +106,7 @@ describe("page access by address", () => {
     expect(modulesForPath("/admin/customers/123")).toBe("customers");
     expect(modulesForPath("/admin")).toBe("dashboard");
     expect(modulesForPath("/admin/")).toBe("dashboard");
+    expect(modulesForPath("/admin/brands")).toBe("brands");
     expect(modulesForPath("/admin/profile")).toBeNull();
   });
 
@@ -190,6 +191,7 @@ describe("menu and server stay in step", () => {
       returns: "/admin/returns/active",
       products: "/admin/products",
       categories: "/admin/categories/hierarchy",
+      brands: "/admin/brands",
       customers: "/admin/customers",
       sellers: "/admin/sellers/active",
       delivery_partners: "/admin/delivery-boys/active",

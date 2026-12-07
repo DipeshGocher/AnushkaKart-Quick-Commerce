@@ -66,6 +66,11 @@ export default function VariantMatrixEditor({
   groupFiles,
   setGroupFiles,
   onSwitchToSimple,
+  locked = false, // the options are fixed (a mobile: RAM / Storage / Color), only values and prices are filled
+  priceLabel = "Price",
+  saleLabel = "Sale price",
+  title = "Product Options",
+  subtitle = "Tap what changes (Size, Color...), add the values, then fill price and stock. Combinations appear by themselves.",
 }) {
   const committed = useMemo(() => axes || [], [axes]);
   const [valueText, setValueText] = useState({});
@@ -176,9 +181,9 @@ export default function VariantMatrixEditor({
     if (fill.price !== "") patch.price = fill.price;
     if (fill.salePrice !== "") patch.salePrice = fill.salePrice;
     if (fill.stock !== "") patch.stock = fill.stock;
-    if (!Object.keys(patch).length) return toast.error("Type a price, sale price or stock first.");
+    if (!Object.keys(patch).length) return toast.error(`Type the ${priceLabel.toLowerCase()}, ${saleLabel.toLowerCase()} or stock first.`);
     if (patch.price !== undefined && patch.salePrice !== undefined && Number(patch.salePrice) > Number(patch.price)) {
-      return toast.error("Sale price cannot be more than the price.");
+      return toast.error(`${saleLabel} cannot be more than the ${priceLabel.toLowerCase()}.`);
     }
     onChange({ variantOptions: committed, variants: variants.map((v) => ({ ...v, ...patch })) });
     toast.success(`Applied to all ${variants.length} rows. Change only the ones that are different.`);
@@ -211,12 +216,10 @@ export default function VariantMatrixEditor({
     <div className="space-y-6" data-testid="variant-matrix-editor">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h4 className="text-sm font-bold text-slate-900">Product Options</h4>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Tap what changes (Size, Color...), add the values, then fill price and stock. Combinations appear by themselves.
-          </p>
+          <h4 className="text-sm font-bold text-slate-900">{title}</h4>
+          <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
         </div>
-        {onSwitchToSimple && (
+        {onSwitchToSimple && !locked && (
           <button type="button" onClick={onSwitchToSimple} className="shrink-0 text-[11px] font-bold text-slate-500 underline">
             Use simple variants instead
           </button>
@@ -233,6 +236,9 @@ export default function VariantMatrixEditor({
           return (
             <div key={i} className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2.5" data-testid={`vm-option-${i}`}>
               <div className="flex items-end gap-2">
+                {locked ? (
+                  <p className="flex-1 text-sm font-black text-slate-800" data-testid={`vm-option-title-${i}`}>{a.name}</p>
+                ) : (
                 <div className="flex-1 space-y-1">
                   <label className={labelCls}>Option name</label>
                   <input
@@ -246,9 +252,10 @@ export default function VariantMatrixEditor({
                     className={inputCls}
                   />
                 </div>
-                <button type="button" onClick={() => removeAxis(i)} data-testid={`vm-option-remove-${i}`} className="rounded-xl px-3 py-2 text-xs font-bold text-rose-500 hover:bg-rose-50">
+                )}
+                {!locked && <button type="button" onClick={() => removeAxis(i)} data-testid={`vm-option-remove-${i}`} className="rounded-xl px-3 py-2 text-xs font-bold text-rose-500 hover:bg-rose-50">
                   Remove
-                </button>
+                </button>}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2">
@@ -297,7 +304,7 @@ export default function VariantMatrixEditor({
         </datalist>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {committed.length < MAX_OPTIONS ? (
+          {locked ? <span /> : committed.length < MAX_OPTIONS ? (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 text-[11px] font-bold text-slate-500">{committed.length ? "Add another option:" : "What changes in this product?"}</span>
               {unusedButtons.map((n) => (
@@ -310,7 +317,7 @@ export default function VariantMatrixEditor({
               </button>
             </div>
           ) : <span />}
-          {namedAxes.length > 0 && (
+          {namedAxes.length > 0 && !locked && (
             <div className="flex items-center gap-2">
               <label className="text-[11px] font-bold text-slate-500">Photos change with</label>
               <select
@@ -347,7 +354,7 @@ export default function VariantMatrixEditor({
           <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3" data-testid="vm-fill">
             <p className="mb-2 text-[11px] font-bold text-slate-600">Same for all rows? Fill once, then change only the odd ones.</p>
             <div className="flex flex-wrap items-end gap-2">
-              {[["price", "Price"], ["salePrice", "Sale price"], ["stock", "Stock"]].map(([k, label]) => (
+              {[["price", priceLabel], ["salePrice", saleLabel], ["stock", "Stock"]].map(([k, label]) => (
                 <div key={k} className="w-28 space-y-1">
                   <label className={labelCls}>{label}</label>
                   <input type="number" min="0" value={fill[k]} onChange={(e) => setFill((f) => ({ ...f, [k]: e.target.value }))} data-testid={`vm-fill-${k}`} className={inputCls} />
@@ -362,13 +369,43 @@ export default function VariantMatrixEditor({
           <p className="text-[11px] text-slate-500">
             Do not sell a combination (for example L / Red)? Remove its row with ×. Customers will not see it.
           </p>
+          {locked ? (
+            <div className="space-y-3" data-testid="vm-cards">
+              {variants.map((v, i) => (
+                <div key={v.id || i} className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2.5" data-testid={"vm-row-" + v.name}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-black text-slate-900">{v.name}</p>
+                    <button type="button" onClick={() => removeRow(i)} data-testid={"vm-remove-" + i} className="rounded-xl px-3 py-1 text-xl font-bold leading-none text-rose-500 hover:bg-rose-50" aria-label={"Remove " + v.name} title="Remove this combination">
+                      ×
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[["price", priceLabel, "price"], ["salePrice", saleLabel, "sale"], ["stock", "Stock", "stock"]].map(([k, label, tid]) => (
+                      <div key={k} className="space-y-1">
+                        <label className="block text-[11px] font-bold leading-tight text-slate-600">{label}</label>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          value={v[k]}
+                          onChange={(e) => patchRow(i, { [k]: e.target.value })}
+                          data-testid={"vm-" + tid + "-" + i}
+                          className={inputCls}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
           <div className="overflow-x-auto rounded-2xl border border-slate-100">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="bg-slate-50 text-[9px] font-bold uppercase tracking-widest text-slate-400">
                 <tr>
                   <th className="px-3 py-2">Combination</th>
-                  <th className="px-3 py-2">Price</th>
-                  <th className="px-3 py-2 text-brand-500">Sale price</th>
+                  <th className="px-3 py-2">{priceLabel}</th>
+                  <th className="px-3 py-2 text-brand-500">{saleLabel}</th>
                   <th className="px-3 py-2">Stock</th>
                   {showSku && <th className="px-3 py-2">SKU</th>}
                   <th className="px-3 py-2" />
@@ -402,6 +439,7 @@ export default function VariantMatrixEditor({
               </tbody>
             </table>
           </div>
+          )}
           {variants.some((v) => Number(v.stock) === 0) && (
             <p className="text-[11px] font-semibold text-amber-700">Rows with stock 0 are shown as sold out to customers.</p>
           )}
@@ -412,7 +450,7 @@ export default function VariantMatrixEditor({
       {live && imageAxis && groups.length > 0 && (
         <div className="space-y-3">
           <h4 className="text-sm font-bold text-slate-900">Photos for each {imageAxis.name}</h4>
-          <p className="text-[11px] text-slate-500">Upload once. Every {active.filter((a) => a !== imageAxis).map((a) => a.name.toLowerCase()).join(" / ") || "row"} of that {imageAxis.name.toLowerCase()} shows these photos (up to {MAX_PHOTOS}).</p>
+          <p className="text-[11px] text-slate-500">Upload once. Every {active.filter((a) => a !== imageAxis).map((a) => (a.name === a.name.toUpperCase() ? a.name : a.name.toLowerCase())).join(" / ") || "row"} of that {imageAxis.name.toLowerCase()} shows these photos (up to {MAX_PHOTOS}).</p>
           {groups.map((g) => {
             const saved = groupUrls(g);
             const fresh = groupFiles[g.value] || [];

@@ -32,6 +32,7 @@ import {
   CreditCard,
   Undo2,
   ShieldCheck,
+  BadgeCheck,
 } from "lucide-react";
 
 import lazyWithRetry from "@/core/utils/lazyWithRetry";
@@ -61,6 +62,7 @@ const SubCategories = lazyWithRetry(
 const CategoryHierarchy = lazyWithRetry(
   () => import("../pages/categories/CategoryHierarchy"),
 );
+const BrandManagement = lazyWithRetry(() => import("../pages/BrandManagement"));
 const ProductManagement = React.lazy(
   () => import("../pages/ProductManagement"),
 );
@@ -134,6 +136,7 @@ const navItems = [
       { label: "Sub-Categories", path: "/admin/categories/sub" },
     ],
   },
+  { label: "Brands", path: "/admin/brands", icon: BadgeCheck, color: "violet", module: "brands" },
   { label: "Products", path: "/admin/products", icon: Box, color: "amber", module: "products" },
   {
     label: "Orders",
@@ -321,6 +324,7 @@ export const adminRoutes = [
   { path: "categories/level2", element: <Level2Categories /> },
   { path: "categories/sub", element: <SubCategories /> },
   { path: "categories/hierarchy", element: <CategoryHierarchy /> },
+  { path: "brands", element: <BrandManagement /> },
   { path: "products", element: <ProductManagement /> },
   { path: "sellers/active", element: <ActiveSellers /> },
   // The old per-seller page showed made-up demo data. The real seller profile is the pop-up on the Active Sellers page.

@@ -20,6 +20,7 @@ export const ADMIN_MODULES = [
 
   { key: "products", label: "Products", group: "Catalog" },
   { key: "categories", label: "Categories", group: "Catalog" },
+  { key: "brands", label: "Brands", group: "Catalog" },
 
   { key: "customers", label: "Customers", group: "People" },
   { key: "sellers", label: "Sellers", group: "People" },
@@ -118,6 +119,8 @@ const RULES = [
   [["POST", "PUT", "PATCH", "DELETE"], /^\/attributes(\/|$)/, ["products", "categories"]],
   [READ, /^\/admin\/categories(\/|$)/, ["categories", "products"]],
   ["*", /^\/admin\/categories(\/|$)/, "categories"],
+  [READ, /^\/admin\/brands(\/|$)/, ["brands", "products", "categories"]],
+  ["*", /^\/admin\/brands(\/|$)/, "brands"],
 
   // ── Marketing ──
   ["*", /^\/admin\/coupons(\/|$)/, "coupons"],
@@ -153,7 +156,7 @@ const RULES = [
 
   // ── Public data (read only) that the admin screens also load ──
   [READ, /^\/emi\/(?!admin(\/|$))/, ANY],
-  [READ, /^\/(settings|categories|products|attributes|legal|experience|offers|public|reviews|shipping\/check-serviceability)(\/|$)/, ANY],
+  [READ, /^\/(settings|categories|products|brands|attributes|legal|experience|offers|public|reviews|shipping\/check-serviceability)(\/|$)/, ANY],
 ];
 
 function methodMatches(methods, method) {

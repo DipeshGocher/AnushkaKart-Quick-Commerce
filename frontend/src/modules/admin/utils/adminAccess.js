@@ -74,6 +74,7 @@ const ROUTE_RULES = [
   [/^\/admin\/returns(\/|$)/, "returns"],
   [/^\/admin\/categories(\/|$)/, "categories"],
   [/^\/admin\/products(\/|$)/, "products"],
+  [/^\/admin\/brands(\/|$)/, "brands"],
   [/^\/admin\/(customers|users)(\/|$)/, "customers"],
   [/^\/admin\/sellers(\/|$)/, "sellers"],
   [/^\/admin\/delivery-boys(\/|$)/, "delivery_partners"],

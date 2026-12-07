@@ -57,6 +57,7 @@ const PaymentStatusPage = lazy(() => import('../../modules/customer/pages/Paymen
 const SearchPage = lazy(() => import('../../modules/customer/pages/SearchPage'));
 const ProductsPage = lazy(() => import('../../modules/customer/pages/ProductsPage'));
 const StorePage = lazy(() => import('../../modules/customer/pages/StorePage'));
+const BrandStorePage = lazy(() => import('../../modules/customer/pages/BrandStorePage'));
 const WalletPage = lazy(() => import('../../modules/customer/pages/WalletPage'));
 const NotificationsPage = lazy(() => import('../../modules/customer/pages/NotificationsPage'));
 import NotFoundPage from '../../shared/components/NotFoundPage';
@@ -319,6 +320,7 @@ const AppRouter = () => {
                         { path: 'products', element: <ProductsPage /> },
                         { path: 'product', element: <ProductsPage /> },
                         { path: 'store/:sellerId', element: <StorePage /> },
+                        { path: 'brand/:slug', element: <BrandStorePage /> },
                         { path: 'search', element: <SearchPage /> },
                         // 3 or more segments (header/category/[sub-category/]product): one splat route.
                         // It must stay a splat: route ranking puts it below the seller/*, admin/* and

@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import Product from "../models/product.js";
 import Category from "../models/category.js";
+import Brand from "../models/brand.js";
 import Order from "../models/order.js";
 import Review from "../models/review.js";
 import HeroConfig from "../models/heroConfig.js";
@@ -8,6 +9,7 @@ import { handleResponse } from "../utils/helper.js";
 import { buildVariantMatrix, normalizeOptions, mergeUploadedImages } from "../utils/variantMatrix.js";
 import { computeDraftReasons, publishBlockedMessage } from "../utils/draftCheck.js";
 import { checkParcelInput } from "../utils/parcelCheck.js";
+import { applyBrandRules, checkMobileProduct, cleanRefurbishedDetails, headerFormTypeOf } from "../services/product/brandAndFormRules.js";
 import {
   ProductRuleError,
   coercePricing,
@@ -360,6 +362,7 @@ export const getProducts = async (req, res) => {
       lng,
       conditionType,
       brand,
+      brandId,
       topDeal,
       isTopDeal,
     } = req.query;
@@ -373,6 +376,13 @@ export const getProducts = async (req, res) => {
       query.conditionType = { $ne: "refurbished" };
     }
 
+    if (brandId) {
+      // the Brand Store page: every product of one brand from the Brand master
+      if (!mongoose.Types.ObjectId.isValid(String(brandId))) {
+        return handleResponse(res, 400, "Invalid brand");
+      }
+      query.brandId = new mongoose.Types.ObjectId(String(brandId));
+    }
     if (brand && brand !== "all") {
       const brandStr = String(brand).trim();
       if (brandStr) {
@@ -786,7 +796,7 @@ export const getProducts = async (req, res) => {
       const [rawProducts, total, activeCount, lowStockCount, outOfStockCount] = await Promise.all([
         Product.find(finalQuery)
           .select(
-            "name slug description sku price salePrice stock brand weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
+            "name slug description sku price salePrice stock brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
           )
           // No .populate() — names resolved via cache-backed entityNameCache
           .sort(sortQuery)
@@ -851,6 +861,15 @@ export const getProducts = async (req, res) => {
       const catMap = Object.fromEntries(categoryEntries);
       const sellerMap = Object.fromEntries(sellerEntries);
 
+      // "Visit the <Brand> Store" link: one query for the brands of this page (only brands that are switched on)
+      const brandIdList = [...new Set(rawProducts.map((p) => (p.brandId ? String(p.brandId) : "")).filter(Boolean))];
+      const brandDocs = brandIdList.length
+        ? await Brand.find({ _id: { $in: brandIdList }, status: "active" }).select("name slug logo storeName").lean()
+        : [];
+      const brandMap = new Map(
+        brandDocs.map((b) => [String(b._id), { name: b.name, slug: b.slug, logo: b.logo || "", storeName: b.storeName || b.name + " Store" }]),
+      );
+
       // Enrich products to match the shape previously returned by .populate()
       const products = rawProducts.map((p) => {
         const hMeta = p.headerId ? catMap[String(p.headerId)] : null;
@@ -860,6 +879,7 @@ export const getProducts = async (req, res) => {
 
         return {
           ...p,
+          brandStore: p.brandId ? brandMap.get(String(p.brandId)) || null : null,
           headerId: p.headerId
             ? {
                 _id: p.headerId,
@@ -1090,12 +1110,12 @@ export const getSellerProducts = async (req, res) => {
     ] = await Promise.all([
       Product.find(query)
         .select(
-          "name slug description sku price salePrice stock lowStockAlert brand weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
+          "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
         )
         .populate("headerId", "name slug trustBadges")
         .populate("categoryId", "name slug trustBadges")
         .populate("subcategoryId", "name slug trustBadges")
-        .populate("sellerId", "shopName")
+        .populate("sellerId", "shopName")
         .sort(sortQuery)
         .skip(skip)
         .limit(limit)
@@ -1225,6 +1245,9 @@ export const createProduct = async (req, res) => {
     productData.headerId = checkedCategories.headerId;
     productData.categoryId = checkedCategories.categoryId;
     productData.subcategoryId = checkedCategories.subcategoryId;
+    // The brand must be one of the Brand master made for this header (a mobile always needs one)
+    const formType = await headerFormTypeOf(productData.headerId);
+    await applyBrandRules(productData, { headerId: productData.headerId, formType });
     if (!hasMatrixInput(productData)) {
       // Size/Color products get their price and stock from the combinations (checked again below)
       const earlyVariants = parseJsonIfString(productData.variants);
@@ -1476,6 +1499,13 @@ export const createProduct = async (req, res) => {
       throw matrixErr;
     }
 
+    // A mobile header: RAM / Storage / Colour variants with both prices, the key details, refurbished condition
+    if (formType === "mobile") {
+      if (productData.conditionType !== "refurbished") productData.conditionType = "new";
+      cleanRefurbishedDetails(productData);
+      checkMobileProduct(productData);
+    }
+
     // Final price / stock check (also covers the Size/Color combinations)
     const finalPriceError = validatePricing(productData);
     if (finalPriceError) {
@@ -1608,6 +1638,10 @@ export const updateProduct = async (req, res) => {
         productData.subcategoryId = checkedCategories.subcategoryId;
       }
     }
+    const savedProduct = product.toObject();
+    const effectiveHeaderId = productData.headerId || product.headerId;
+    const formType = await headerFormTypeOf(effectiveHeaderId);
+    await applyBrandRules(productData, { headerId: effectiveHeaderId, formType, current: savedProduct });
     if (!hasMatrixInput(productData)) {
       const earlyVariants = parseJsonIfString(productData.variants);
       const earlyPriceError = validatePricing(
@@ -1882,6 +1916,24 @@ export const updateProduct = async (req, res) => {
     } catch (matrixErr) {
       if (matrixErr.name === "VariantMatrixError") return handleResponse(res, 400, matrixErr.message);
       throw matrixErr;
+    }
+
+    // A mobile header: checked whenever the save touches what makes a mobile (variants, details, condition, brand, header)
+    if (formType === "mobile") {
+      const touchesMobile = ["variantOptions", "variants", "specifications", "conditionType", "refurbishedDetails", "brandId", "headerId"].some(
+        (k) => productData[k] !== undefined,
+      );
+      if (touchesMobile) {
+        if (productData.conditionType !== undefined && productData.conditionType !== "refurbished") productData.conditionType = "new";
+        cleanRefurbishedDetails(productData);
+        checkMobileProduct({
+          variantOptions: productData.variantOptions ?? savedProduct.variantOptions,
+          variants: productData.variants ?? savedProduct.variants,
+          specifications: productData.specifications ?? savedProduct.specifications,
+          conditionType: productData.conditionType ?? savedProduct.conditionType,
+          refurbishedDetails: productData.refurbishedDetails ?? savedProduct.refurbishedDetails,
+        });
+      }
     }
 
     // Final price / stock check (also covers the Size/Color combinations)
@@ -2170,12 +2222,13 @@ export const getProductById = async (req, res) => {
         const query = isObjectId ? { _id: id } : { slug: id };
         return Product.findOne(query)
           .select(
-            "name slug description sku price salePrice stock lowStockAlert brand weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId isMonthlyKit status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights specifications dynamicAttributes trustBadges createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
+            "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId isMonthlyKit status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights specifications dynamicAttributes trustBadges conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
           )
+          .populate("brandId", "name slug logo storeName status")
           .populate("headerId", "name slug trustBadges deliveryMode catalogType")
           .populate("categoryId", "name slug trustBadges deliveryMode catalogType")
           .populate("subcategoryId", "name slug trustBadges deliveryMode catalogType")
-          .populate("sellerId", "shopName slug pincode address city state")
+          .populate("sellerId", "shopName slug pincode address city state")
           .lean();
       },
       getTTL("product"),
@@ -2211,6 +2264,14 @@ export const getProductById = async (req, res) => {
     }
 
     const payload = normalizeProductDocumentModeration(product);
+
+    // The "Visit the <Brand> Store" link: only a brand that is switched on. brandId stays a plain id for the forms.
+    const brandDoc = product.brandId && typeof product.brandId === "object" && product.brandId.slug ? product.brandId : null;
+    payload.brandStore =
+      brandDoc && brandDoc.status === "active"
+        ? { name: brandDoc.name, slug: brandDoc.slug, logo: brandDoc.logo || "", storeName: brandDoc.storeName || `${brandDoc.name} Store` }
+        : null;
+    payload.brandId = brandDoc ? String(brandDoc._id) : product.brandId ? String(product.brandId) : null;
 
     if (req.user) {
       const userId = req.user.id;
@@ -2411,12 +2472,12 @@ export const getModerationProducts = async (req, res) => {
     ] = await Promise.all([
       Product.find(moderatedQuery)
         .select(
-          "name slug description sku price salePrice stock lowStockAlert brand weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
+          "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
         )
         .populate("headerId", "name")
         .populate("categoryId", "name")
         .populate("subcategoryId", "name")
-        .populate("sellerId", "shopName name")
+        .populate("sellerId", "shopName name")
         .populate("approvalReviewedBy", "name email")
         .sort(sortQuery)
         .skip(skip)
@@ -2489,7 +2550,7 @@ export const approveProduct = async (req, res) => {
       .populate("headerId", "name")
       .populate("categoryId", "name")
       .populate("subcategoryId", "name")
-      .populate("sellerId", "shopName name")
+      .populate("sellerId", "shopName name")
       .populate("approvalReviewedBy", "name email");
 
     if (!updated) {
@@ -2528,7 +2589,7 @@ export const rejectProduct = async (req, res) => {
       .populate("headerId", "name")
       .populate("categoryId", "name")
       .populate("subcategoryId", "name")
-      .populate("sellerId", "shopName name")
+      .populate("sellerId", "shopName name")
       .populate("approvalReviewedBy", "name email");
 
     if (!updated) {
@@ -2665,7 +2726,7 @@ export const getHeaderProducts = async (req, res) => {
               }
 
               let items = await Product.find(prodQuery)
-                .select("_id name slug price salePrice stock mainImage variants variantOptions rating ratingsCount weight unit brand isFeatured isTopDeal deliveryMode headerId categoryId subcategoryId sellerId")
+                .select("_id name slug price salePrice stock mainImage variants variantOptions rating ratingsCount weight unit brand brandId isFeatured isTopDeal deliveryMode headerId categoryId subcategoryId sellerId")
                 .sort({ isFeatured: -1, createdAt: -1 })
                 .limit(limit)
                 .lean();
@@ -2673,7 +2734,7 @@ export const getHeaderProducts = async (req, res) => {
               if ((!items || items.length === 0) && sellerFilter) {
                 delete prodQuery.$and;
                 items = await Product.find(prodQuery)
-                  .select("_id name slug price salePrice stock mainImage variants variantOptions rating ratingsCount weight unit brand isFeatured isTopDeal deliveryMode headerId categoryId subcategoryId sellerId")
+                  .select("_id name slug price salePrice stock mainImage variants variantOptions rating ratingsCount weight unit brand brandId isFeatured isTopDeal deliveryMode headerId categoryId subcategoryId sellerId")
                   .sort({ isFeatured: -1, createdAt: -1 })
                   .limit(limit)
                   .lean();

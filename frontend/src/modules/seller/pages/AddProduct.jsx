@@ -26,6 +26,30 @@ import ParcelSizeFields from "@shared/components/ParcelSizeFields";
 import { confirmParcelNumbers, validateParcel } from "@shared/utils/parcel";
 import { checkVariantNumbers } from "@shared/utils/productNumbers";
 import { matrixSubmitParts } from "@shared/utils/variantMatrix";
+import BrandPicker from "@shared/components/BrandPicker";
+import MobileDetailsForm from "@shared/components/MobileDetailsForm";
+import {
+  checkMobileBrand,
+  checkMobileDetails,
+  checkMobileVariants,
+  formTypeOfHeader,
+  lockedAxesFor,
+  templateFor,
+  titleWithBrand,
+} from "@shared/utils/productTemplates";
+
+// The steps of the form, in the order the seller fills them.
+const STEPS = [
+  { id: "category", label: "Category & Brand", short: "Category" },
+  { id: "general", label: "Product Details", short: "Details" },
+  { id: "variants", label: "Variants & Price", short: "Price" },
+  { id: "media", label: "Photos", short: "Photos" },
+  { id: "packing", label: "Packing & Publish", short: "Publish" },
+];
+
+const stepLabelCls = "text-xs sm:text-sm font-extrabold text-slate-800";
+const stepSelectCls =
+  "w-full px-4 py-3 bg-slate-100 border-none rounded-xl text-sm font-bold outline-none cursor-pointer focus:ring-2 focus:ring-primary/10 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
 
 export const PRESET_HIGHLIGHT_ICONS = [
   // Organic & Food
@@ -87,7 +111,11 @@ export const PRESET_HIGHLIGHT_ICONS = [
 
 const AddProduct = () => {
   const navigate = useNavigate();
-  const [modalTab, setModalTab] = useState("general");
+  const [modalTab, setModalTab] = useState("category");
+  const [maxStep, setMaxStep] = useState(0); // the furthest step the seller reached
+  const [stepError, setStepError] = useState("");
+  const [brands, setBrands] = useState([]);
+  const [brandsLoading, setBrandsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [variantImageFiles, setVariantImageFiles] = useState({});
   const [groupFiles, setGroupFiles] = useState({}); // new photos per colour (Size/Color options)
@@ -131,6 +159,8 @@ const AddProduct = () => {
     breadth: "",
     height: "",
     brand: "",
+    brandId: "",
+    refurbishedDetails: { grade: "", warrantyMonths: "", batteryHealth: "", imeiNumber: "" },
     shelfLife: "",
     countryOfOrigin: "",
     fssaiLicense: "",
@@ -225,32 +255,145 @@ const AddProduct = () => {
     return selectedCategory?.children || selectedCategory?.subcategories || [];
   }, [selectedCategory]);
 
+  // ------------------------------------------------------------------ form type (normal / mobile) and brands
+  const formType = formTypeOfHeader(selectedHeader);
+  const template = templateFor(formType);
+  const isMobile = formType === "mobile";
+
+  useEffect(() => {
+    const headerId = formData.header;
+    if (!headerId) {
+      setBrands([]);
+      return undefined;
+    }
+    let alive = true;
+    setBrandsLoading(true);
+    sellerApi
+      .getBrands(headerId)
+      .then((res) => {
+        if (alive) setBrands(Array.isArray(res.data?.results) ? res.data.results : []);
+      })
+      .catch(() => {
+        if (alive) setBrands([]);
+      })
+      .finally(() => {
+        if (alive) setBrandsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [formData.header]);
+
+  // a mobile always has the three options RAM / Storage / Color
+  useEffect(() => {
+    if (!template.lockedAxes) return;
+    setFormData((prev) => {
+      const axes = lockedAxesFor(template, prev.variantOptions);
+      const same =
+        prev.useOptions &&
+        prev.variantOptions.length === axes.length &&
+        axes.every((a, i) => prev.variantOptions[i]?.name === a.name);
+      if (same) return prev;
+      return { ...prev, useOptions: true, variantOptions: axes, variants: prev.variants.filter((v) => v.options) };
+    });
+  }, [template]);
+
+  const changeHeader = (headerId) => {
+    const nextHeader = categories.find((h) => String(h._id || h.id || "") === String(headerId));
+    const nextTemplate = templateFor(formTypeOfHeader(nextHeader));
+    setStepError("");
+    setFormData((prev) => ({
+      ...prev,
+      header: headerId,
+      category: "",
+      subcategory: "",
+      brandId: "",
+      brand: "",
+      conditionType: "new",
+      // leaving a mobile: its fixed options are not wanted on a normal product
+      ...(template.lockedAxes && !nextTemplate.lockedAxes
+        ? {
+            useOptions: false,
+            variantOptions: [],
+            variants: [{ id: Date.now(), name: "", price: "", salePrice: "", stock: "", sku: "" }],
+          }
+        : {}),
+    }));
+  };
+
+  const changeBrand = ({ brandId, brand }) => {
+    setStepError("");
+    setFormData((prev) => {
+      const next = { ...prev, brandId: brandId || "", brand: brand || "" };
+      // a mobile title is "Brand + model": start it with the brand so the seller types only the model
+      if (isMobile && brandId) {
+        const oldBrand = String(prev.brand || "").trim();
+        const startsWithOld = oldBrand && prev.name.trim().toLowerCase() === oldBrand.toLowerCase();
+        if (!prev.name.trim() || startsWithOld) next.name = titleWithBrand(brand, "") + " ";
+      }
+      return next;
+    });
+  };
+
+  /** The first thing the seller must fix on a step (plain words), or null. */
+  const validateStep = (stepId) => {
+    if (stepId === "category") {
+      if (!formData.header) return "Please choose the header category first.";
+      if (!formData.category) return "Please choose the main category.";
+      if (isMobile) return checkMobileBrand(formData);
+      return null;
+    }
+    if (stepId === "general") {
+      if (!formData.name.trim()) return isMobile ? "Please write the mobile name (brand and model)." : "Please write the product name.";
+      return isMobile ? checkMobileDetails(formData) : null;
+    }
+    if (stepId === "variants") {
+      if (isMobile) return checkMobileVariants(formData);
+      const matrix = matrixSubmitParts(formData, groupFiles);
+      if (matrix.error) return matrix.error;
+      if (!formData.useOptions) {
+        const numbersError = formData.variants.map((v, i) => checkVariantNumbers(v, i === 0 ? "" : v.name || `Variant ${i + 1}`)).find(Boolean);
+        if (numbersError) return numbersError;
+        const bad = formData.variants.find((v) => v.salePrice && Number(v.salePrice) > Number(v.price));
+        if (bad) return `Sale price can not be more than the price (${bad.name || "main variant"}).`;
+      }
+      return null;
+    }
+    if (stepId === "packing") return validateParcel(formData) || null;
+    return null;
+  };
+
+  const stepIndex = STEPS.findIndex((st) => st.id === modalTab);
+  const showStep = (index) => {
+    setStepError("");
+    setModalTab(STEPS[index].id);
+    setMaxStep((m) => Math.max(m, index));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const goNext = () => {
+    const message = validateStep(modalTab);
+    if (message) {
+      setStepError(message);
+      return;
+    }
+    showStep(Math.min(stepIndex + 1, STEPS.length - 1));
+  };
+  const goBack = () => showStep(Math.max(stepIndex - 1, 0));
+
   const handleSave = async () => {
-    // Validate required fields
-    if (!formData.name) {
-      toast.error("Please fill in the Product Title");
-      return;
-    }
-
-    if (!formData.header || !formData.category) {
-      toast.error("Please select Main Group and Specific Category");
-      return;
-    }
-
-    if (availableSubcategories.length > 0 && !formData.subcategory) {
-      toast.error("Please select a Sub-Category");
-      return;
-    }
-
-    const parcelError = validateParcel(formData);
-    if (parcelError) {
-      toast.error(parcelError);
-      setModalTab("general");
-      return;
+    // check every step in order; open the first one that has a problem
+    for (const st of STEPS) {
+      const message = validateStep(st.id);
+      if (message) {
+        setModalTab(st.id);
+        setStepError(message);
+        toast.error(message);
+        return;
+      }
     }
     // a number that looks like a mistake (e.g. 500 kg instead of 500 g): ask once
     if (!confirmParcelNumbers(formData)) {
-      setModalTab("general");
+      setModalTab("packing");
       return;
     }
     const vm = matrixSubmitParts(formData, groupFiles);
@@ -259,20 +402,7 @@ const AddProduct = () => {
       return;
     }
     const firstVariant = formData.variants[0] || {};
-    if (!formData.useOptions) {
-      const numbersError = formData.variants.map((v, i) => checkVariantNumbers(v, i === 0 ? "" : v.name || `Variant ${i + 1}`)).find(Boolean);
-      if (numbersError) {
-        toast.error(numbersError);
-        return;
-      }
-    }
-
-    // Validate variants price vs salePrice
-    const invalidVariant = formData.useOptions ? null : formData.variants.find((v) => v.salePrice && Number(v.salePrice) > Number(v.price));
-    if (invalidVariant) {
-      toast.error(`Sale Price cannot be greater than Price for variant: ${invalidVariant.name || 'Main Variant'}`);
-      return;
-    }
+    setStepError("");
     setIsSaving(true);
     try {
       const data = new FormData();
@@ -288,6 +418,7 @@ const AddProduct = () => {
       data.append("breadth", formData.breadth);
       data.append("height", formData.height);
       data.append("brand", formData.brand);
+      data.append("brandId", formData.brandId || "");
       data.append("shelfLife", formData.shelfLife);
       data.append("countryOfOrigin", formData.countryOfOrigin);
       data.append("fssaiLicense", formData.fssaiLicense);
@@ -368,7 +499,10 @@ const AddProduct = () => {
         }));
       data.append("specifications", JSON.stringify(cleanedSpecs));
 
-      data.append("conditionType", formData.conditionType || "new");
+      data.append("conditionType", template.hasCondition ? formData.conditionType || "new" : "new");
+      if (template.hasCondition && formData.conditionType === "refurbished") {
+        data.append("refurbishedDetails", JSON.stringify(formData.refurbishedDetails || {}));
+      }
 
       const response = await sellerApi.createProduct(data);
       toast.success(response?.data?.message || "Product published successfully!");
@@ -418,72 +552,55 @@ const AddProduct = () => {
           <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => navigate(-1)}>
             Cancel
           </Button>
-          <Button
-            onClick={handleSave}
-            disabled={isSaving}
-            className="flex-1 sm:flex-none min-w-[120px] sm:min-w-[140px]">
-            {isSaving ? (
-              <>
-                <HiOutlineArrowPath className="mr-2 h-5 w-5 animate-spin" />
-                Publishing...
-              </>
-            ) : (
-              "Save & Publish"
-            )}
-          </Button>
         </div>
       </div>
 
-      <div className="bg-white rounded-lg shadow-xl overflow-hidden flex flex-col md:flex-row min-h-[600px] border border-slate-100">
-        {/* Sidebar / Mobile Tab Strip */}
-        <div className="flex flex-row overflow-x-auto gap-1.5 p-2 sm:p-3 border-b border-slate-100 md:border-b-0 md:flex-col md:w-64 md:border-r md:space-y-1 md:p-4 md:overflow-y-auto shrink-0 bg-slate-50/70">
-          {[
-            { id: "general", label: "General Info", icon: HiOutlineTag },
-            { id: "media", label: "Images & Media", icon: HiOutlinePhoto },
-            { id: "variants", label: "Item Variants", icon: HiOutlineSwatch },
-            { id: "category", label: "Groups", icon: HiOutlineFolderOpen },
-            { id: "specifications", label: "More Details", icon: HiOutlineCube },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setModalTab(tab.id)}
-              className={cn(
-                "flex items-center space-x-2 px-3 py-2 sm:px-3.5 sm:py-2.5 md:w-full md:px-4 md:py-3 rounded-xl text-xs font-bold transition-all text-left whitespace-nowrap shrink-0",
-                modalTab === tab.id
-                  ? "bg-white text-primary shadow-sm ring-1 ring-slate-200/80"
-                  : "text-slate-600 hover:bg-slate-100",
-              )}>
-              <tab.icon className="h-4 w-4 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          ))}
-
-          {/* Status selector – hidden on mobile (inline in content header instead) */}
-          <div className="hidden md:block pt-8 px-4">
-            <div className="p-4 bg-brand-50 rounded-md border border-brand-100">
-              <p className="text-[9px] font-bold text-brand-600 uppercase tracking-widest mb-1">
-                Status
-              </p>
-              <select
-                value={formData.status}
-                onChange={(e) =>
-                  setFormData({ ...formData, status: e.target.value })
-                }
-                className="w-full bg-transparent border-none text-xs font-bold text-brand-700 outline-none p-0 cursor-pointer focus:ring-0">
-                <option value="active">PUBLISHED</option>
-                <option value="inactive">DRAFT</option>
-              </select>
-            </div>
-          </div>
+      <div className="bg-white rounded-lg shadow-xl overflow-hidden flex flex-col min-h-[600px] border border-slate-100">
+        {/* Steps */}
+        <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-3 sm:px-5" data-testid="stepper">
+          <ol className="flex items-center justify-between gap-1 sm:gap-2">
+            {STEPS.map((step, i) => {
+              const done = i < stepIndex;
+              const current = i === stepIndex;
+              const reachable = i <= maxStep;
+              return (
+                <li key={step.id} className="flex flex-1 items-center gap-1 sm:gap-2 min-w-0">
+                  <button
+                    type="button"
+                    disabled={!reachable}
+                    onClick={() => showStep(i)}
+                    data-testid={"stepbtn-" + step.id}
+                    aria-current={current ? "step" : undefined}
+                    className={cn(
+                      "flex items-center gap-1.5 sm:gap-2 min-w-0 rounded-xl px-1.5 py-1.5 text-left",
+                      reachable ? "cursor-pointer" : "cursor-not-allowed opacity-60",
+                    )}>
+                    <span
+                      className={cn(
+                        "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black",
+                        current ? "bg-primary text-white" : done ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-600",
+                      )}>
+                      {done ? "✓" : i + 1}
+                    </span>
+                    <span className={cn("hidden md:block truncate text-xs font-bold", current ? "text-slate-900" : "text-slate-500")}>{step.label}</span>
+                  </button>
+                  {i < STEPS.length - 1 && <span className="h-px flex-1 bg-slate-200" />}
+                </li>
+              );
+            })}
+          </ol>
+          <p className="mt-2 text-center text-xs font-extrabold text-slate-700 md:hidden" data-testid="step-title">
+            Step {stepIndex + 1} of {STEPS.length}: {STEPS[stepIndex].label}
+          </p>
         </div>
 
         {/* Content Area */}
         <div className="flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto pb-24 sm:pb-16">
           {modalTab === "general" && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
-              <div className="space-y-1.5 flex flex-col">
+              <div className="space-y-1.5 flex flex-col" data-testid="step-details">
                 <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                  Product Title
+                  {isMobile ? "Mobile name (brand + model)" : "Product Title"} <span className="text-rose-500">*</span>
                 </label>
                 <input
                   value={formData.name}
@@ -508,7 +625,8 @@ const AddProduct = () => {
                     }));
                   }}
                   className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-md text-sm font-semibold outline-none ring-primary/5 focus:ring-2 transition-all"
-                  placeholder="e.g. Premium Basmati Rice"
+                  placeholder={isMobile ? "e.g. Samsung Galaxy S24 5G" : "e.g. Premium Basmati Rice"}
+                  data-testid="product-title"
                 />
               </div>
               <div className="space-y-1.5 flex flex-col">
@@ -529,20 +647,7 @@ const AddProduct = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-1.5 flex flex-col">
                   <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                    Brand Name
-                  </label>
-                  <input
-                    value={formData.brand}
-                    onChange={(e) =>
-                      setFormData({ ...formData, brand: e.target.value })
-                    }
-                    className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-md text-sm font-semibold outline-none ring-primary/5 focus:ring-2 transition-all"
-                    placeholder="e.g. Amul"
-                  />
-                </div>
-                <div className="space-y-1.5 flex flex-col">
-                  <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                    Product Code
+                    Product Code (optional)
                   </label>
                   <input
                     value={formData.sku}
@@ -554,6 +659,7 @@ const AddProduct = () => {
                   />
                 </div>
               </div>
+              {!isMobile && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
                 <div className="space-y-1.5 flex flex-col">
                   <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
@@ -589,49 +695,9 @@ const AddProduct = () => {
                   />
                 </div>
               </div>
+              )}
 
-              <ParcelSizeFields formData={formData} setFormData={setFormData} />
-
-              {/* Return Policy & Non-Returnable Flag */}
-              <div className="bg-slate-50/90 p-5 rounded-2xl border border-slate-200/90 space-y-4">
-                <div>
-                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                    <HiOutlineArrowPath className="h-4 w-4 text-primary" />
-                    Return Policy Settings (रिटर्न पॉलिसी सेटिंग्स)
-                  </h4>
-                  <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                    💡 Perishable (दूध, फल, ब्रेड) या Hygiene items के लिए रिटर्न बंद करें।
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5 flex flex-col">
-                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
-                      Is Product Returnable? (रिटर्न संभव है?)
-                    </label>
-                    <select
-                      value={formData.isReturnable ? "true" : "false"}
-                      onChange={(e) => setFormData({ ...formData, isReturnable: e.target.value === "true" })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
-                    >
-                      <option value="true">✅ Yes (Returnable)</option>
-                      <option value="false">❌ No (Non-Returnable)</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1.5 flex flex-col sm:col-span-1">
-                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
-                      Policy Note (Reason if Non-returnable)
-                    </label>
-                    <input
-                      value={formData.returnPolicyNote}
-                      onChange={(e) => setFormData({ ...formData, returnPolicyNote: e.target.value })}
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
-                      placeholder="e.g. Perishable dairy product"
-                    />
-                  </div>
-                </div>
-              </div>
+{isMobile && <MobileDetailsForm formData={formData} setFormData={setFormData} />}
             </div>
           )}
 
@@ -794,8 +860,17 @@ const AddProduct = () => {
           )}
 
           {modalTab === "variants" && formData.useOptions && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
+            <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300" data-testid="step-variants">
               <VariantMatrixEditor
+                locked={Boolean(template.lockedAxes)}
+                priceLabel={isMobile ? "Actual price (MRP)" : "Price"}
+                saleLabel={isMobile ? "Selling price" : "Sale price"}
+                title={isMobile ? "RAM, Storage and Color" : "Product Options"}
+                subtitle={
+                  isMobile
+                    ? "Add every RAM, Storage and Color you sell. Then fill the selling price, the actual price (MRP) and the stock of each row."
+                    : "Tap what changes (Size, Color...), add the values, then fill price and stock. Combinations appear by themselves."
+                }
                 axes={formData.variantOptions}
                 variants={formData.variants}
                 groupFiles={groupFiles}
@@ -1087,106 +1162,131 @@ const AddProduct = () => {
           )}
 
           {modalTab === "category" && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-1.5 flex flex-col">
-                  <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                    Main Group <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formData.header}
-                    onChange={(e) =>
-                      setFormData({ ...formData, header: e.target.value, category: "", subcategory: "" })
-                    }
-                    className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-md text-sm font-bold outline-none cursor-pointer focus:ring-2 focus:ring-primary/5 transition-all">
-                    <option value="">Select Main Group</option>
-                    {categories.map((h) => (
-                      <option key={h._id || h.id} value={h._id || h.id}>
-                        {h.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5 flex flex-col">
-                  <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                    Specific Category <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) =>
-                      setFormData({ ...formData, category: e.target.value, subcategory: "" })
-                    }
-                    disabled={!formData.header}
-                    className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-md text-sm font-bold outline-none cursor-pointer focus:ring-2 focus:ring-primary/5 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-                    <option value="">Select Category</option>
-                    {availableCategories.map((c) => (
-                      <option key={c._id || c.id} value={c._id || c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-6">
-                <div className="space-y-1.5 flex flex-col">
-                  <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                    Sub-Category {availableSubcategories.length > 0 ? (
-                      <span className="text-rose-500">*</span>
-                    ) : (
-                      <span className="text-slate-400 font-normal lowercase">(Optional - None available)</span>
-                    )}
-                  </label>
-                  <select
-                    value={formData.subcategory}
-                    onChange={(e) =>
-                      setFormData({ ...formData, subcategory: e.target.value })
-                    }
-                    disabled={!formData.category}
-                    className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-md text-sm font-bold outline-none cursor-pointer focus:ring-2 focus:ring-primary/5 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-                    {!formData.category ? (
-                      <option value="">Select Category First</option>
-                    ) : availableSubcategories.length === 0 ? (
-                      <option value="">No Sub-Category for this Category</option>
-                    ) : (
-                      <>
-                        <option value="">Select Sub-Category</option>
-                        {availableSubcategories.map((sc) => (
-                          <option key={sc._id || sc.id} value={sc._id || sc.id}>
-                            {sc.name}
-                          </option>
-                        ))}
-                      </>
-                    )}
-                  </select>
-                </div>
-              </div>
-
-              {/* Delivery Mode Override */}
-              <div className="space-y-2 flex flex-col p-3 sm:p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <label className="text-[10px] sm:text-xs font-bold text-slate-700 uppercase tracking-wider flex flex-wrap items-center justify-between gap-2">
-                  <span>Delivery Mode</span>
-                  <span className="text-[9px] text-brand-600 font-semibold bg-brand-50 px-2 py-0.5 rounded border border-brand-200 uppercase whitespace-nowrap">Hybrid Rules Engine</span>
+            <div className="space-y-7 animate-in fade-in slide-in-from-right-2 duration-300" data-testid="step-category">
+              <div className="space-y-1.5 flex flex-col">
+                <label className={stepLabelCls}>
+                  1. Header category <span className="text-rose-500">*</span>
                 </label>
                 <select
-                  value={formData.deliveryMode || "inherit"}
-                  onChange={(e) => setFormData({ ...formData, deliveryMode: e.target.value })}
-                  className="w-full px-3 sm:px-4 py-2.5 bg-white border border-slate-200 rounded-md text-xs sm:text-sm font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-primary/5 transition-all"
-                >
-                  <option value="inherit">📁 Follow Category Default</option>
-                  <option value="quick_only">⚡ Quick Only (Local – 15 Mins)</option>
-                  <option value="both">🔄 Both (Local + Shiprocket)</option>
+                  value={formData.header}
+                  onChange={(e) => changeHeader(e.target.value)}
+                  data-testid="sel-header"
+                  className={stepSelectCls}>
+                  <option value="">Select header category</option>
+                  {categories.map((h) => (
+                    <option key={h._id || h.id} value={h._id || h.id}>
+                      {h.name}
+                    </option>
+                  ))}
                 </select>
-                <p className="text-[11px] text-slate-500 break-words">
-                  &apos;Follow Category&apos; uses the category&apos;s default delivery rule. Set &apos;Quick Only&apos; for perishables (milk/veggies) and &apos;Both&apos; for electronics/fashion.
-                </p>
               </div>
+
+              <div className="space-y-1.5 flex flex-col">
+                <label className={stepLabelCls}>
+                  2. Main category <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={formData.category}
+                  onChange={(e) => {
+                    setStepError("");
+                    setFormData({ ...formData, category: e.target.value, subcategory: "" });
+                  }}
+                  disabled={!formData.header}
+                  data-testid="sel-category"
+                  className={stepSelectCls}>
+                  <option value="">{formData.header ? "Select main category" : "Choose the header category first"}</option>
+                  {availableCategories.map((c) => (
+                    <option key={c._id || c.id} value={c._id || c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5 flex flex-col">
+                <label className={stepLabelCls}>
+                  3. Sub category <span className="font-semibold text-slate-400">(optional)</span>
+                </label>
+                <select
+                  value={formData.subcategory}
+                  onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
+                  disabled={!formData.category || availableSubcategories.length === 0}
+                  data-testid="sel-subcategory"
+                  className={stepSelectCls}>
+                  <option value="">
+                    {!formData.category
+                      ? "Choose the main category first"
+                      : availableSubcategories.length === 0
+                        ? "No sub category here, skip this"
+                        : "Skip, no sub category"}
+                  </option>
+                  {availableSubcategories.map((sc) => (
+                    <option key={sc._id || sc.id} value={sc._id || sc.id}>
+                      {sc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {formData.header && (
+                <div className="space-y-2" data-testid="brand-section">
+                  <label className={stepLabelCls}>
+                    4. Brand{" "}
+                    {template.needsBrandFromList ? (
+                      <span className="text-rose-500">*</span>
+                    ) : (
+                      <span className="font-semibold text-slate-400">(optional)</span>
+                    )}
+                  </label>
+                  <BrandPicker
+                    brands={brands}
+                    brandId={formData.brandId}
+                    brandText={formData.brandId ? "" : formData.brand}
+                    onChange={changeBrand}
+                    mustPickFromList={template.needsBrandFromList}
+                    loading={brandsLoading}
+                  />
+                </div>
+              )}
+
+              {template.hasCondition && formData.header && (
+                <div className="space-y-2" data-testid="condition-section">
+                  <label className={stepLabelCls}>
+                    5. Is this phone New or Refurbished? <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { id: "new", title: "New", text: "Brand new phone, sealed box" },
+                      { id: "refurbished", title: "Refurbished", text: "Used phone that is checked and repaired" },
+                    ].map((c) => {
+                      const on = (formData.conditionType || "new") === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-pressed={on}
+                          data-testid={"condition-" + c.id}
+                          onClick={() => setFormData({ ...formData, conditionType: c.id })}
+                          className={cn(
+                            "rounded-2xl border-2 px-4 py-3.5 text-left cursor-pointer",
+                            on ? "border-primary bg-primary/5" : "border-slate-200 bg-white",
+                          )}>
+                          <span className="block text-sm font-black text-slate-900">{c.title}</span>
+                          <span className="block text-xs text-slate-500 mt-0.5">{c.text}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-slate-500">A new and a refurbished phone are two separate products. Add them one by one.</p>
+                </div>
+              )}
             </div>
           )}
 
 
 
-          {modalTab === "specifications" && (
-            <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300">
+          {modalTab === "general" && !isMobile && (
+            <div className="mt-8 pt-6 border-t border-slate-100 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="text-sm font-bold text-slate-800">More Details</h3>
@@ -1349,6 +1449,155 @@ const AddProduct = () => {
               </div>
             </div>
           )}
+          {modalTab === "packing" && (
+            <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300" data-testid="step-packing">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900">Packing and delivery</h4>
+                <p className="text-xs text-slate-500 mt-0.5">The size of the parcel decides the courier charge. Pick the closest box below.</p>
+              </div>
+              <ParcelSizeFields formData={formData} setFormData={setFormData} />
+              {/* Return Policy & Non-Returnable Flag */}
+              <div className="bg-slate-50/90 p-5 rounded-2xl border border-slate-200/90 space-y-4">
+                <div>
+                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                    <HiOutlineArrowPath className="h-4 w-4 text-primary" />
+                    Return Policy Settings (रिटर्न पॉलिसी सेटिंग्स)
+                  </h4>
+                  <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                    💡 Perishable (दूध, फल, ब्रेड) या Hygiene items के लिए रिटर्न बंद करें।
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5 flex flex-col">
+                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                      Is Product Returnable? (रिटर्न संभव है?)
+                    </label>
+                    <select
+                      value={formData.isReturnable ? "true" : "false"}
+                      onChange={(e) => setFormData({ ...formData, isReturnable: e.target.value === "true" })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
+                    >
+                      <option value="true">✅ Yes (Returnable)</option>
+                      <option value="false">❌ No (Non-Returnable)</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5 flex flex-col sm:col-span-1">
+                    <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
+                      Policy Note (Reason if Non-returnable)
+                    </label>
+                    <input
+                      value={formData.returnPolicyNote}
+                      onChange={(e) => setFormData({ ...formData, returnPolicyNote: e.target.value })}
+                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
+                      placeholder="e.g. Perishable dairy product"
+                    />
+                  </div>
+                </div>
+              </div>
+              {/* Delivery Mode Override */}
+              <div className="space-y-2 flex flex-col p-3 sm:p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <label className="text-[10px] sm:text-xs font-bold text-slate-700 uppercase tracking-wider flex flex-wrap items-center justify-between gap-2">
+                  <span>Delivery Mode</span>
+                  <span className="text-[9px] text-brand-600 font-semibold bg-brand-50 px-2 py-0.5 rounded border border-brand-200 uppercase whitespace-nowrap">Hybrid Rules Engine</span>
+                </label>
+                <select
+                  value={formData.deliveryMode || "inherit"}
+                  onChange={(e) => setFormData({ ...formData, deliveryMode: e.target.value })}
+                  className="w-full px-3 sm:px-4 py-2.5 bg-white border border-slate-200 rounded-md text-xs sm:text-sm font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-primary/5 transition-all"
+                >
+                  <option value="inherit">📁 Follow Category Default</option>
+                  <option value="quick_only">⚡ Quick Only (Local – 15 Mins)</option>
+                  <option value="both">🔄 Both (Local + Shiprocket)</option>
+                </select>
+                <p className="text-[11px] text-slate-500 break-words">
+                  &apos;Follow Category&apos; uses the category&apos;s default delivery rule. Set &apos;Quick Only&apos; for perishables (milk/veggies) and &apos;Both&apos; for electronics/fashion.
+                </p>
+              </div>
+
+              {/* Summary before publishing */}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2" data-testid="publish-summary">
+                <h4 className="text-sm font-black text-slate-900">Check before you publish</h4>
+                <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5 text-sm">
+                  <dt className="font-bold text-slate-500">Product</dt>
+                  <dd className="font-extrabold text-slate-900 break-words">{formData.name || "-"}</dd>
+                  <dt className="font-bold text-slate-500">Category</dt>
+                  <dd className="font-semibold text-slate-800">
+                    {[selectedHeader?.name, selectedCategory?.name, availableSubcategories.find((x) => String(x._id || x.id) === String(formData.subcategory))?.name]
+                      .filter(Boolean)
+                      .join(" › ") || "-"}
+                  </dd>
+                  <dt className="font-bold text-slate-500">Brand</dt>
+                  <dd className="font-semibold text-slate-800">{formData.brand || "-"}</dd>
+                  {template.hasCondition && (
+                    <>
+                      <dt className="font-bold text-slate-500">Condition</dt>
+                      <dd className="font-semibold text-slate-800">
+                        {formData.conditionType === "refurbished" ? "Refurbished" + (formData.refurbishedDetails?.grade ? " · " + formData.refurbishedDetails.grade : "") : "New"}
+                      </dd>
+                    </>
+                  )}
+                  <dt className="font-bold text-slate-500">Variants</dt>
+                  <dd className="font-semibold text-slate-800">{formData.variants.length}</dd>
+                  <dt className="font-bold text-slate-500">Photos</dt>
+                  <dd className="font-semibold text-slate-800">
+                    {mainImageFile || formData.mainImage || (formData.galleryImages || []).length || Object.keys(groupFiles).some((k) => (groupFiles[k] || []).length)
+                      ? "Added"
+                      : "None yet"}
+                  </dd>
+                </dl>
+                {!(mainImageFile || formData.mainImage || (formData.galleryImages || []).length || Object.keys(groupFiles).some((k) => (groupFiles[k] || []).length)) && (
+                  <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">
+                    No photo yet. The product will be saved as a draft and customers will not see it until you add a photo.
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                <label className={stepLabelCls}>Show this product to customers?</label>
+                <select
+                  value={formData.status}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                  data-testid="sel-status"
+                  className={stepSelectCls + " mt-2"}>
+                  <option value="active">Yes, publish it</option>
+                  <option value="inactive">No, keep it as a draft</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {stepError && (
+            <p role="alert" data-testid="step-error" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
+              {stepError}
+            </p>
+          )}
+
+          {/* Back / Next */}
+          <div className="mt-8 flex gap-3" data-testid="step-nav">
+            {stepIndex > 0 && (
+              <Button variant="outline" className="flex-1 sm:flex-none sm:min-w-[130px]" onClick={goBack} data-testid="step-back">
+                Back
+              </Button>
+            )}
+            {stepIndex < STEPS.length - 1 ? (
+              <Button className="flex-1 sm:flex-none sm:min-w-[160px]" onClick={goNext} data-testid="step-next">
+                Next: {STEPS[stepIndex + 1].short}
+              </Button>
+            ) : (
+              <Button onClick={handleSave} disabled={isSaving} className="flex-1 sm:flex-none sm:min-w-[180px]" data-testid="step-publish">
+                {isSaving ? (
+                  <>
+                    <HiOutlineArrowPath className="mr-2 h-5 w-5 animate-spin" />
+                    Publishing...
+                  </>
+                ) : (
+                  "Save & Publish"
+                )}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

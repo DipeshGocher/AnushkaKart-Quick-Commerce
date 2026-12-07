@@ -26,6 +26,8 @@ export const sellerApi = {
     // Categories (Public)
     getCategories: (params) => axiosInstance.get('/admin/categories', { params }),
     getCategoryTree: (params) => axiosInstance.get('/admin/categories?tree=true', { params }),
+    // Brands the admin made for one header category (the seller picks one while adding a product)
+    getBrands: (headerId) => axiosInstance.get('/brands', { params: { headerId, _t: Date.now() } }),
 
     // Others
     getStats: (params) => axiosInstance.get('/seller/stats', { params: typeof params === 'object' ? params : { range: params } }),

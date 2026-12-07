@@ -109,12 +109,21 @@ export async function commitPlan(plan, deps) {
       }
 
       const parcel = d.parcel || {};
+      let linkedBrand = null;
+      if (d.brand && typeof deps.brandFor === "function") {
+        try {
+          linkedBrand = await deps.brandFor(d.categoryRef.headerId, d.brand);
+        } catch {
+          linkedBrand = null; // the text brand is still saved
+        }
+      }
       const doc = {
         name: d.name,
         slug,
         sku,
         description: d.description,
-        brand: d.brand || undefined,
+        brand: (linkedBrand && linkedBrand.name) || d.brand || undefined,
+        brandId: linkedBrand ? linkedBrand._id : null,
         specifications: d.specifications,
         isReturnable: d.isReturnable,
         shelfLife: d.shelfLife || undefined,

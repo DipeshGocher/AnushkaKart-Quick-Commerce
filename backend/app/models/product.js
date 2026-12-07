@@ -46,6 +46,12 @@ const productSchema = new mongoose.Schema(
             type: String,
             trim: true,
         },
+        // The Brand master (admin creates it). "brand" above keeps a copy of its name for search and old screens.
+        brandId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Brand",
+            default: null,
+        },
         weight: {
             type: String,
             trim: true,
@@ -322,6 +328,7 @@ productSchema.index({ approvalStatus: 1, lastSubmittedByRole: 1, approvalRequest
 
 // Full-text search (fallback for slower regex queries on name/tags)
 productSchema.index({ name: "text", tags: "text", brand: "text" });
+productSchema.index({ brandId: 1, status: 1, approvalStatus: 1, createdAt: -1 }, { sparse: true }); // Brand Store page
 
 // Sparse indexes to only index products where the field exists
 productSchema.index({ subcategoryId: 1, status: 1 }, { sparse: true });

@@ -2,6 +2,8 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Card from '@shared/components/ui/Card';
 import Badge from '@shared/components/ui/Badge';
 import { adminApi } from '../services/adminApi';
+import BrandPicker from '@shared/components/BrandPicker';
+import { formTypeOfHeader } from '@shared/utils/productTemplates';
 import { toast } from 'sonner';
 import {
     HiOutlinePlus,
@@ -226,6 +228,7 @@ const ProductManagement = () => {
         breadth: '',
         height: '',
         brand: '',
+        brandId: '',
         shelfLife: '',
         countryOfOrigin: '',
         fssaiLicense: '',
@@ -245,6 +248,25 @@ const ProductManagement = () => {
     const [isVariantsViewModalOpen, setIsVariantsViewModalOpen] = useState(false);
     const [variantImageFiles, setVariantImageFiles] = useState({});
     const [groupFiles, setGroupFiles] = useState({}); // new photos per colour (Size/Color options)
+    const [brandList, setBrandList] = useState([]);
+    useEffect(() => {
+        if (!isProductModalOpen || !formData.header) {
+            setBrandList([]);
+            return undefined;
+        }
+        let alive = true;
+        adminApi
+            .getPublicBrands(formData.header)
+            .then((res) => {
+                if (alive) setBrandList(Array.isArray(res.data?.results) ? res.data.results : []);
+            })
+            .catch(() => {
+                if (alive) setBrandList([]);
+            });
+        return () => {
+            alive = false;
+        };
+    }, [isProductModalOpen, formData.header]);
     const [categoryAttributes, setCategoryAttributes] = useState([]);
     const [isLoadingAttributes, setIsLoadingAttributes] = useState(false);
 
@@ -368,8 +390,8 @@ const ProductManagement = () => {
         if (!formData.name || !formData.header || !formData.categoryId) {
             return toast.error('Please fill all required fields, including categories');
         }
-        if (availableSubcategories.length > 0 && !formData.subcategoryId) {
-            return toast.error('Please select a Sub-Category');
+        if (formTypeOfHeader(selectedHeader) === 'mobile' && !formData.brandId) {
+            return toast.error('Please choose the brand of this mobile from the list.');
         }
 
         // Parcel weight + box size are mandatory for a public product (the courier needs them).
@@ -430,6 +452,7 @@ const ProductManagement = () => {
             data.append('isTopDeal', String(formData.isTopDeal));
             data.append('deliveryMode', formData.deliveryMode || 'inherit');
             data.append('brand', formData.brand);
+            data.append('brandId', formData.brandId || '');
             data.append('weight', formData.weight);
             for (const k of ['length', 'breadth', 'height']) {
                 if (String(formData[k] ?? '').trim() !== '') data.append(k, formData[k]);
@@ -605,6 +628,7 @@ const ProductManagement = () => {
                 breadth: item.breadth || '',
                 height: item.height || '',
                 brand: item.brand || '',
+                brandId: item.brandId ? String(item.brandId._id || item.brandId) : '',
                 shelfLife: item.shelfLife || '',
                 countryOfOrigin: item.countryOfOrigin || '',
                 fssaiLicense: item.fssaiLicense || '',
@@ -633,7 +657,7 @@ const ProductManagement = () => {
                 name: '', slug: '', sku: '', description: '', price: '',
                 salePrice: '', stock: '', lowStockAlert: 5, unit: 'packet',
                 header: '', categoryId: '', subcategoryId: '', status: 'active',
-                isFeatured: false, isTopDeal: false, deliveryMode: 'inherit', tags: '', weight: '', length: '', breadth: '', height: '', brand: '',
+                isFeatured: false, isTopDeal: false, deliveryMode: 'inherit', tags: '', weight: '', length: '', breadth: '', height: '', brand: '', brandId: '',
                 shelfLife: '', countryOfOrigin: '', fssaiLicense: '',
                 isReturnable: true, returnPolicyNote: '',
                 mainImage: null, galleryImages: [],
@@ -1020,12 +1044,13 @@ const ProductManagement = () => {
                                             </div>
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                                 <div className="space-y-1.5 flex flex-col">
-                                                    <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest ml-1">Brand Name</label>
-                                                    <input
-                                                        value={formData.brand}
-                                                        onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
-                                                        className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-xl text-sm font-semibold outline-none ring-primary/5 focus:ring-2"
-                                                        placeholder="e.g. Amul"
+                                                    <label className="text-[9px] font-bold text-slate-400 uppercase tracking-widest ml-1">Brand</label>
+                                                    <BrandPicker
+                                                        brands={brandList}
+                                                        brandId={formData.brandId}
+                                                        brandText={formData.brandId ? '' : formData.brand}
+                                                        onChange={({ brandId, brand }) => setFormData((prev) => ({ ...prev, brandId: brandId || '', brand: brand || '' }))}
+                                                        mustPickFromList={formTypeOfHeader(categories.find((h) => String(h._id || h.id) === String(formData.header))) === 'mobile'}
                                                     />
                                                 </div>
                                                 <div className="space-y-1.5 flex flex-col">
