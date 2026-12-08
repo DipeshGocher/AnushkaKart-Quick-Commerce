@@ -110,6 +110,10 @@ export function checkMobileVariants(form) {
   if (variants.length === 0) return "Please add the RAM, Storage and Color of the mobile, then fill its price.";
   for (let i = 0; i < variants.length; i += 1) {
     const v = variants[i];
+    for (const name of ["RAM", "Storage", "Color"]) {
+      const at = Object.keys(v.options || {}).find((k) => keyOf(k) === keyOf(name));
+      if (!clean(v.options?.[at])) return `Variant ${i + 1}: please choose the ${name}.`;
+    }
     const label = clean(v.name) || `Variant ${i + 1}`;
     const mrp = Number(v.price);
     const selling = Number(v.salePrice);

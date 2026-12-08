@@ -10,6 +10,31 @@ export const MAX_OPTIONS = 3;
 const clean = (v) => String(v == null ? "" : v).trim().replace(/\s+/g, " ");
 const keyOf = (v) => clean(v).toLowerCase();
 
+/** Ready-made values of the dropdowns (mobile RAM / Storage / Color, Size ...). */
+export const OPTION_PRESETS = {
+  size: {
+    sets: [
+      { label: "S – XXL", values: ["S", "M", "L", "XL", "XXL"] },
+      { label: "Shoes 6 – 10", values: ["6", "7", "8", "9", "10"] },
+      { label: "Waist 28 – 36", values: ["28", "30", "32", "34", "36"] },
+    ],
+    singles: ["XS", "S", "M", "L", "XL", "XXL", "3XL", "Free Size"],
+  },
+  color: {
+    singles: ["Black", "White", "Red", "Blue", "Green", "Yellow", "Pink", "Grey", "Brown", "Purple", "Orange", "Navy"],
+  },
+  storage: { singles: ["32 GB", "64 GB", "128 GB", "256 GB", "512 GB", "1 TB"] },
+  ram: { singles: ["2 GB", "3 GB", "4 GB", "6 GB", "8 GB", "12 GB", "16 GB"] },
+  material: { singles: ["Cotton", "Polyester", "Leather", "Plastic", "Steel", "Wood"] },
+};
+
+/** CSS colour for a colour name (null when it is not a plain colour word). */
+export const swatchOf = (value) => {
+  const v = keyOf(value);
+  if (!/^[a-z]+$/.test(v)) return null;
+  return v === "grey" ? "gray" : v;
+};
+
 /** Suggested option names for the seller form. */
 export const SUGGESTED_OPTIONS = ["Size", "Color", "Storage", "RAM", "Material"];
 
@@ -138,6 +163,12 @@ export function applyAxesChange(oldAxes, newAxes, rows) {
 /** Returns an error message for the seller form, or null when everything is fine. */
 export function validateMatrix(axes, variants) {
   if (!axes.length) return null;
+  // a card / row that is not filled completely yet
+  for (let i = 0; i < (variants || []).length; i += 1) {
+    for (const a of axes) {
+      if (clean(a.name) && !clean(variants[i]?.options?.[a.name])) return `Variant ${i + 1}: please choose the ${a.name}.`;
+    }
+  }
   if (axes.length > MAX_OPTIONS) return `At most ${MAX_OPTIONS} options are allowed.`;
   const names = new Set();
   for (const a of axes) {
@@ -237,6 +268,19 @@ export function optionValueStates(product, axisName, selection = {}) {
       selected: sameValue(selection[axisName], value),
     };
   });
+}
+
+/**
+ * States of the chips of one row, as the customer picker shows them. The photo option (colour) is not
+ * counted when judging the OTHER rows: with 6 GB chosen, 256 GB stays normal when 6 GB / 256 GB is sold
+ * in any colour (tapping it moves to that colour). Only a really impossible pair, like 6 GB with 64 GB,
+ * is "not available". The colour row itself is judged against all the other chosen options.
+ */
+export function pickerStates(product, axisName, selection = {}) {
+  const photoAxis = (product?.variantOptions || []).find((a) => a.hasImages);
+  const judged = { ...selection };
+  if (photoAxis && photoAxis.name !== axisName) delete judged[photoAxis.name];
+  return optionValueStates(product, axisName, judged);
 }
 
 export const variantInStock = (v) => Number(v?.stock) > 0;

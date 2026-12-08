@@ -980,10 +980,10 @@ const AddProduct = () => {
                 locked={Boolean(template.lockedAxes)}
                 priceLabel={isMobile ? "Actual price (MRP)" : "Price"}
                 saleLabel={isMobile ? "Selling price" : "Sale price"}
-                title={isMobile ? "RAM, Storage and Color" : "Product Options"}
+                title={isMobile ? "Phone variants" : "Product Options"}
                 subtitle={
                   isMobile
-                    ? "Add every RAM, Storage and Color you sell. Then fill the selling price, the actual price (MRP) and the stock of each row."
+                    ? "Fill one card for each version of the phone you sell. For another RAM, Storage or Color, press Add another variant."
                     : "Tap what changes (Size, Color...), add the values, then fill price and stock. Combinations appear by themselves."
                 }
                 axes={formData.variantOptions}

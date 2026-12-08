@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import ThemedSelect from "./ThemedSelect";
+import MobileVariantRows from "./MobileVariantRows";
 import { toast } from "sonner";
 import {
   MAX_OPTIONS,
@@ -8,6 +9,8 @@ import {
   imageGroups,
   imageAxisOf,
   syncVariants,
+  OPTION_PRESETS,
+  swatchOf,
 } from "@/shared/utils/variantMatrix";
 
 const MAX_COMBINATIONS = 150;
@@ -24,32 +27,13 @@ const isColorName = (n) => /^colou?rs?$/i.test(clean(n));
 
 /** One-tap option names and ready-made values, so the seller types as little as possible. */
 const OPTION_BUTTONS = ["Size", "Color", "Storage", "RAM"];
-const PRESETS = {
-  size: {
-    sets: [
-      { label: "S – XXL", values: ["S", "M", "L", "XL", "XXL"] },
-      { label: "Shoes 6 – 10", values: ["6", "7", "8", "9", "10"] },
-      { label: "Waist 28 – 36", values: ["28", "30", "32", "34", "36"] },
-    ],
-    singles: ["XS", "S", "M", "L", "XL", "XXL", "3XL", "Free Size"],
-  },
-  color: {
-    singles: ["Black", "White", "Red", "Blue", "Green", "Yellow", "Pink", "Grey", "Brown", "Purple", "Orange", "Navy"],
-  },
-  storage: { singles: ["32 GB", "64 GB", "128 GB", "256 GB", "512 GB", "1 TB"] },
-  ram: { singles: ["2 GB", "3 GB", "4 GB", "6 GB", "8 GB", "12 GB", "16 GB"] },
-  material: { singles: ["Cotton", "Polyester", "Leather", "Plastic", "Steel", "Wood"] },
-};
+const PRESETS = OPTION_PRESETS;
 const presetFor = (name) => PRESETS[keyOf(name)] || null;
 
 /** Axes that really make combinations (named and with at least one value). */
 const activeOf = (axes) => (axes || []).filter((a) => clean(a.name) && (a.values || []).length);
 
-const swatch = (value) => {
-  const v = keyOf(value);
-  if (!/^[a-z]+$/.test(v)) return null;
-  return v === "grey" ? "gray" : v;
-};
+const swatch = swatchOf;
 
 /**
  * Size / Color style variants for the seller and admin product forms - one simple screen:
@@ -192,7 +176,10 @@ export default function VariantMatrixEditor({
   };
 
   // ---------------------------------------------------------------- photos (per colour)
-  const groupUrls = (g) => (variants[g.indexes[0]]?.images || []).filter((u) => typeof u === "string");
+  const groupUrls = (g) => {
+    const at = g.indexes.find((i) => (variants[i]?.images || []).length > 0) ?? g.indexes[0];
+    return (variants[at]?.images || []).filter((u) => typeof u === "string");
+  };
   const removeSavedPhoto = (g, url) => {
     const idxs = new Set(g.indexes);
     onChange({
@@ -228,6 +215,12 @@ export default function VariantMatrixEditor({
         )}
       </div>
 
+      {locked && (
+        <MobileVariantRows axes={committed} variants={variants} onChange={onChange} groupFiles={groupFiles} setGroupFiles={setGroupFiles} priceLabel={priceLabel} saleLabel={saleLabel} />
+      )}
+
+      {!locked && (
+      <>
       {/* ------------------------------------------------ 1. options and values */}
       <div className="space-y-3" data-testid="vm-setup">
         {committed.map((a, i) => {
@@ -471,12 +464,15 @@ export default function VariantMatrixEditor({
         </div>
       )}
 
+      </>
+      )}
+
       {/* ------------------------------------------------ 3. photos per colour */}
-      {live && imageAxis && groups.length > 0 && (
+      {!locked && live && imageAxis && groups.filter((g) => clean(g.value)).length > 0 && (
         <div className="space-y-3">
           <h4 className="text-sm font-bold text-slate-900">Photos for each {imageAxis.name}</h4>
-          <p className="text-[11px] text-slate-500">Upload once. Every {active.filter((a) => a !== imageAxis).map((a) => (a.name === a.name.toUpperCase() ? a.name : a.name.toLowerCase())).join(" / ") || "row"} of that {imageAxis.name.toLowerCase()} shows these photos (up to {MAX_PHOTOS}).</p>
-          {groups.map((g) => {
+          <p className="text-[11px] text-slate-500">{locked ? `Upload the photos once for each ${imageAxis.name.toLowerCase()}. Every variant of that ${imageAxis.name.toLowerCase()} uses them (up to ${MAX_PHOTOS}).` : <>Upload once. Every {active.filter((a) => a !== imageAxis).map((a) => (a.name === a.name.toUpperCase() ? a.name : a.name.toLowerCase())).join(" / ") || "row"} of that {imageAxis.name.toLowerCase()} shows these photos (up to {MAX_PHOTOS}).</>}</p>
+          {groups.filter((g) => clean(g.value)).map((g) => {
             const saved = groupUrls(g);
             const fresh = groupFiles[g.value] || [];
             return (

@@ -1,7 +1,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import {
-  optionValueStates,
+  pickerStates,
   pickVariantAfterTap,
   resolveVariant,
 } from '@shared/utils/variantMatrix';
@@ -9,8 +9,11 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from '@/core/utils/imageUtils
 
 /**
  * Size / Color style picker (Flipkart style). One row per option, titled "Select <Option>".
- *  - the chosen value is filled black (a colour with photos shows its photo with a thick black frame)
- *  - a chip is dashed grey when that value is not sold together with the other choices
+ *  - the chosen value is filled dark (a colour with photos shows its photo with a thick dark-grey frame)
+ *  - the other values have a plain light-grey frame (you can tap them)
+ *  - a chip is dashed and faded when that value is not sold together with the other choices.
+ *    The colour is not counted when judging RAM / Storage / Size (tapping them just moves to a colour
+ *    that exists), so only a really impossible pair - like 6 GB with 64 GB - looks unavailable.
  *  - a chip is struck through when that combination exists but is sold out
  *  - tapping any chip keeps the other choices when possible, otherwise jumps to the closest
  *    combination that is sold (in stock first), so the customer never lands on "unavailable".
@@ -38,7 +41,7 @@ export default function VariantOptionPicker({ product, selectedVariant, onSelect
   return (
     <div className={cn('space-y-4', compact ? 'pt-1 mb-1' : 'rounded-xl p-3')} data-testid="variant-option-picker">
       {axes.map((axis) => {
-        const states = optionValueStates(product, axis.name, selection);
+        const states = pickerStates(product, axis.name, selection);
         return (
           <div key={axis.name} data-testid={`option-row-${axis.name}`}>
             <h4 className="text-[15px] font-bold text-gray-900 mb-2.5">Select {axis.name}</h4>
@@ -58,8 +61,8 @@ export default function VariantOptionPicker({ product, selectedVariant, onSelect
                       onClick={() => tap(axis.name, s.value)}
                       className={cn(
                         'h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-white p-1 transition-all',
-                        s.selected ? 'border-[3px] border-[#374151]' : 'border-2 border-[#4b5563]',
-                        !s.exists && 'border-dashed border-gray-300 opacity-40',
+                        s.selected ? 'border-[3px] border-gray-600' : 'border-2 border-gray-300 hover:border-gray-400',
+                        !s.exists && 'border-2 border-dashed border-gray-200 opacity-40',
                         s.exists && !s.inStock && !s.selected && 'opacity-50',
                       )}
                     >
@@ -81,8 +84,8 @@ export default function VariantOptionPicker({ product, selectedVariant, onSelect
                         : !s.exists
                           ? 'border-dashed border-gray-300 bg-gray-50 text-gray-300'
                           : !s.inStock
-                            ? 'border-[#4b5563] bg-white text-gray-400 line-through'
-                            : 'border-[#4b5563] bg-white text-gray-800 hover:border-[#374151]',
+                            ? 'border-gray-300 bg-white text-gray-400 line-through'
+                            : 'border-gray-300 bg-white text-gray-800 hover:border-gray-500',
                     )}
                   >
                     {s.value}
