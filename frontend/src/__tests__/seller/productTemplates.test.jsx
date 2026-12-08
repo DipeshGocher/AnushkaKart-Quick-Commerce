@@ -121,16 +121,32 @@ describe("BrandPicker", () => {
   ];
   const html = (props) => renderToStaticMarkup(<BrandPicker onChange={() => {}} {...props} />);
 
-  it("shows a tile for every brand of the header, and marks the chosen one", () => {
+  it("is a dropdown with every brand of the header, and the chosen one selected", () => {
     const out = html({ brands, brandId: "b2" });
-    expect(out).toContain("Samsung");
-    expect(out).toContain("Motorola");
-    expect(out).toMatch(/aria-pressed="true"[^>]*data-testid="brand-tile-Motorola"|data-testid="brand-tile-Motorola"[^>]*aria-pressed="true"/);
+    expect(out).toContain('data-testid="brand-select"');
+    expect(out).toContain('role="combobox"'); // the themed dropdown, not the blue browser list
+    expect(out).toContain('data-value="b2"');
+    expect(out).toContain(">Motorola</span>"); // the chosen brand is the text shown on the closed dropdown
+    expect(out).not.toContain("brand-tile-"); // no big tiles any more
   });
 
-  it("a normal header offers 'Other brand', a mobile does not", () => {
-    expect(html({ brands })).toContain("Other brand");
-    expect(html({ brands, mustPickFromList: true })).not.toContain("Other brand");
+  it("shows the logo of the chosen brand next to the dropdown", () => {
+    expect(html({ brands, brandId: "b1" })).toContain('data-testid="brand-logo-preview"');
+    expect(html({ brands, brandId: "b2" })).not.toContain("brand-logo-preview"); // Motorola has no logo
+    expect(html({ brands })).not.toContain("brand-logo-preview");
+  });
+
+  it("a mobile asks to select the brand, a normal header says it is optional", () => {
+    expect(html({ brands, mustPickFromList: true })).toContain(">Select the brand</span>");
+    expect(html({ brands })).toContain(">Select brand (optional)</span>");
+  });
+
+  it("'Other brand' chosen: the dropdown shows it and a name box appears", () => {
+    const out = html({ brands, brandText: "Amul" });
+    expect(out).toContain('data-value="__other__"');
+    expect(out).toContain(">Other brand (type the name)</span>");
+    expect(out).toContain('data-testid="brand-text"');
+    expect(out).toContain('value="Amul"');
   });
 
   it("no brand made yet: a normal header gets a plain optional text box", () => {
@@ -160,7 +176,9 @@ describe("MobileDetailsForm", () => {
   it("a refurbished phone also shows condition, warranty, battery health and IMEI", () => {
     const out = render({ specifications: [], conditionType: "refurbished", refurbishedDetails: { grade: "Good (Grade B)", warrantyMonths: 3 } });
     expect(out).toContain("refurbished-details");
-    expect(out).toContain("Like New (Superb)");
+    expect(out).toContain('data-testid="grade-select"');
+    expect(out).toContain('data-value="Good (Grade B)"');
+    expect(out).toContain("Good (Grade B) - Some scratches or small dents");
     expect(out).toContain("Warranty (months)");
     expect(out).toContain("IMEI");
   });

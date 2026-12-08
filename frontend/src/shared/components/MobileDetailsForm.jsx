@@ -1,4 +1,5 @@
 import React from "react";
+import ThemedSelect from "./ThemedSelect";
 import { cn } from "@/lib/utils";
 import { Plus, Trash2 } from "lucide-react";
 import { REFURBISHED_GRADES, TEMPLATES, getSpec, orderMobileSpecs, setSpec } from "@/shared/utils/productTemplates";
@@ -130,27 +131,19 @@ export default function MobileDetailsForm({ formData, setFormData }) {
             <label className={label}>
               Condition <span className="text-rose-500">*</span>
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {REFURBISHED_GRADES.map((g) => {
-                const on = details.grade === g.value;
-                return (
-                  <button
-                    key={g.value}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setDetail({ grade: g.value })}
-                    data-testid={`grade-${g.value}`}
-                    className={cn(
-                      "text-left rounded-xl border-2 bg-white px-3.5 py-3 cursor-pointer",
-                      on ? "border-primary bg-primary/5" : "border-slate-200",
-                    )}
-                  >
-                    <span className="block text-sm font-extrabold text-slate-900">{g.label}</span>
-                    <span className="block text-xs text-slate-500 mt-0.5">{g.hint}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <ThemedSelect
+              value={details.grade || ""}
+              onChange={(e) => setDetail({ grade: e.target.value })}
+              data-testid="grade-select"
+              className={field}
+            >
+              <option value="">Select the condition</option>
+              {REFURBISHED_GRADES.map((g) => (
+                <option key={g.value} value={g.value}>
+                  {g.label} - {g.hint}
+                </option>
+              ))}
+            </ThemedSelect>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

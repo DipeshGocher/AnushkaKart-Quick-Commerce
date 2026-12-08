@@ -225,6 +225,16 @@ const ProductCard = ({ product, className, priority = false }) => {
         </div>
       </div>
 
+      {/* Refurbished tag: the only difference from a new product on the card */}
+      {product?.conditionType === "refurbished" && (
+        <span
+          data-testid="refurbished-tag"
+          className="mt-2 ml-0.5 inline-block rounded-md bg-amber-100 px-2 py-1 text-[10px] font-black uppercase leading-none tracking-wide text-amber-800 select-none"
+        >
+          Refurbished
+        </span>
+      )}
+
       {/* ── 2. PRODUCT TITLE (Directly below image, mt: 10-12px, font-size: 14-15px, color: #707070) ── */}
       <h3 className="mt-2.5 px-0.5 text-[14px] sm:text-[15px] font-normal sm:font-medium text-[#707070] line-clamp-2 leading-snug tracking-tight">
         {brandName && (

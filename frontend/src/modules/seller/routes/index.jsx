@@ -55,6 +55,7 @@ export const sellerRoutes = [
   { index: true, element: <Dashboard /> },
   { path: "products", element: <ProductManagement /> },
   { path: "products/add", element: <AddProduct /> },
+  { path: "products/:id/edit", element: <AddProduct /> },
   { path: "inventory", element: <StockManagement /> },
   { path: "orders", element: <Orders /> },
   { path: "returns", element: <Returns /> },

@@ -550,16 +550,16 @@ const DashboardLayout = ({ children, navItems, title }) => {
     };
 
     return (
-        <div className="min-h-screen relative bg-[#FFFDD0]">
+        <div className="min-h-screen relative bg-[#F2F0EF]">
             <Sidebar
                 items={navItems}
                 title={title}
                 isOpen={isSidebarOpen}
                 onClose={() => setIsSidebarOpen(false)}
             />
-            <div className="pl-0 md:pl-72 bg-[#FFFDD0] min-h-screen">
+            <div className="pl-0 md:pl-72 bg-[#F2F0EF] min-h-screen">
                 <Topbar onMenuClick={() => setIsSidebarOpen(true)} />
-                <main className="p-4 md:p-6 min-h-screen pt-20 md:pt-24 pb-24 md:pb-6 bg-[#FFFDD0]">
+                <main className="p-4 md:p-6 min-h-screen pt-20 md:pt-24 pb-24 md:pb-6 bg-[#F2F0EF]">
                     <div className="w-full pb-12">
                         <SellerOrdersContext.Provider
                             value={{

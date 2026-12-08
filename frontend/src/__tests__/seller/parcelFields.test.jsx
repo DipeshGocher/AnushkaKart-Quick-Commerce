@@ -7,19 +7,20 @@ const html = (formData) => renderToStaticMarkup(<ParcelSizeFields formData={form
 const empty = { weight: "", length: "", breadth: "", height: "" };
 
 describe("parcel form (what the seller sees)", () => {
-  it("empty form: ready sizes, the four boxes, the penalty reminder, the how-to; no preview yet", () => {
+  it("empty form: ready sizes, the four boxes, the how-to; no preview yet, and no long text", () => {
     const out = html(empty);
     for (const p of PACKING_PRESETS) expect(out).toContain(`data-testid="parcel-preset-${p.id}"`);
     for (const t of ["parcel-weight", "parcel-unit", "parcel-length", "parcel-breadth", "parcel-height"]) {
       expect(out).toContain(`data-testid="${t}"`);
     }
-    expect(out).toContain('data-testid="parcel-penalty-note"');
+    expect(out).not.toContain('data-testid="parcel-penalty-note"'); // the long warning lines are gone
+    expect(out).toContain("Parcel weight and size");
     expect(out).toContain('data-testid="parcel-preview-empty"');
     expect(out).not.toContain('data-testid="parcel-preview"');
     expect(out).not.toContain('data-testid="parcel-advice"');
     expect(out).toContain('data-testid="parcel-howto"');
     expect(out).toContain('data-testid="parcel-diagram"');
-    expect(out).toContain("Size kaise naapein?");
+    expect(out).toContain("How to measure?");
   });
 
   it("sides are asked in cm at first, with the cm / inch switch (cm pressed)", () => {
@@ -34,16 +35,16 @@ describe("parcel form (what the seller sees)", () => {
   it("a filled box: the preview tells how many kg the courier will count", () => {
     const out = html({ weight: "1.5 kg", length: 20, breadth: 15, height: 10 });
     expect(out).toContain('data-testid="parcel-preview"');
-    expect(out).toContain("Asli weight: <b>1.5 kg</b>");
-    expect(out).toMatch(/Box ke hisaab se weight: <b>0\.6 kg<\/b>/);
-    expect(out).toMatch(/data-testid="parcel-billable"[^>]*>Courier ginega: <b>1\.5 kg<\/b>/);
-    expect(out).not.toContain("box bada hai");
+    expect(out).toContain("Real weight 1.5 kg");
+    expect(out).toContain("Box weight 0.6 kg");
+    expect(out).toMatch(/data-testid="parcel-billable"[^>]*>Courier will count: <b>1\.5 kg<\/b>/);
+    expect(out).not.toContain("the box is big");
   });
 
   it("a big light box: counted by size, and the tip says it", () => {
     const out = html({ weight: "200 g", length: 50, breadth: 40, height: 30 });
-    expect(out).toMatch(/Courier ginega: <b>12 kg<\/b>/);
-    expect(out).toContain("box bada hai, isliye box ka weight lagega");
+    expect(out).toMatch(/Courier will count: <b>12 kg<\/b>/);
+    expect(out).toContain("the box is big, so the box weight is used");
     expect(out).toContain('data-level="tip"');
     expect(out).toContain("Chhote box me pack karoge to delivery sasti padegi");
   });
@@ -71,7 +72,7 @@ describe("parcel form (what the seller sees)", () => {
   it("a saved product opens with its own values (kg stays kg, cm stays cm)", () => {
     const out = html({ weight: "1.5 kg", length: 30.5, breadth: 20, height: 2.5 });
     expect(out).toMatch(/data-testid="parcel-weight"[^>]*value="1.5"|value="1.5"[^>]*data-testid="parcel-weight"/);
-    expect(out).toMatch(/<option value="kg" selected="">kg<\/option>|<option selected="" value="kg">kg<\/option>/);
+    expect(out).toMatch(/data-testid="parcel-unit"[^>]*data-value="kg"|data-value="kg"[^>]*data-testid="parcel-unit"/);
     expect(out).toMatch(/value="30.5"/);
   });
 });

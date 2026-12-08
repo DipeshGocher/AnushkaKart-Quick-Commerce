@@ -369,11 +369,10 @@ export const getProducts = async (req, res) => {
     const enforceRadius = isCustomerVisibilityRequest(req);
 
     const query = { isDeleted: { $ne: true } };
-    if (conditionType && conditionType !== "all") {
+    // A refurbished product is a normal product with a "Refurbished" tag: it shows in every list together with
+    // the new ones. Only an explicit conditionType=new|refurbished narrows the list ("all" or nothing = everything).
+    if (conditionType === "new" || conditionType === "refurbished") {
       query.conditionType = conditionType;
-    } else if (!conditionType) {
-      // Exclude refurbished products from default home page/shop catalog feeds
-      query.conditionType = { $ne: "refurbished" };
     }
 
     if (brandId) {
@@ -2717,7 +2716,6 @@ export const getHeaderProducts = async (req, res) => {
               const prodQuery = {
                 status: "active",
                 approvalStatus: { $ne: "rejected" },
-                conditionType: { $ne: "refurbished" },
                 $or: categoryOrClauses,
               };
 

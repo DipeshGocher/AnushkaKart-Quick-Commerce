@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import ThemedSelect from "./ThemedSelect";
 import { toast } from "sonner";
 import {
   MAX_OPTIONS,
@@ -74,6 +75,7 @@ export default function VariantMatrixEditor({
 }) {
   const committed = useMemo(() => axes || [], [axes]);
   const [valueText, setValueText] = useState({});
+  const [otherOpen, setOtherOpen] = useState({}); // locked (mobile) mode: "Other" chosen in the dropdown, so a text box shows
   const [nameText, setNameText] = useState({});
   const [fill, setFill] = useState({ price: "", salePrice: "", stock: "" });
   const [showSku, setShowSku] = useState(false);
@@ -258,6 +260,7 @@ export default function VariantMatrixEditor({
                 </button>}
               </div>
 
+              {(!locked || a.values.length > 0 || otherOpen[i]) && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2">
                 {a.values.map((value) => (
                   <span key={value} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
@@ -266,20 +269,42 @@ export default function VariantMatrixEditor({
                     <button type="button" onClick={() => removeValue(i, value)} className="text-slate-400 hover:text-rose-500" aria-label={`Remove ${value}`}>×</button>
                   </span>
                 ))}
+                {(!locked || otherOpen[i]) && (
                 <input
                   value={valueText[i] || ""}
                   onChange={(e) => setValueText((t) => ({ ...t, [i]: e.target.value }))}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addValues(i, valueText[i]); }
                   }}
-                  onBlur={() => addValues(i, valueText[i])}
-                  placeholder={a.values.length ? "Add another" : clean(a.name) ? "Type a value and press Enter" : "Give the option a name first"}
+                  onBlur={() => { addValues(i, valueText[i]); if (locked) setOtherOpen((o) => ({ ...o, [i]: false })); }}
+                  autoFocus={locked}
+                  placeholder={locked ? `Type your ${a.name} and press Enter` : a.values.length ? "Add another" : clean(a.name) ? "Type a value and press Enter" : "Give the option a name first"}
                   data-testid={`vm-value-input-${i}`}
                   className="min-w-[8rem] flex-1 bg-transparent px-1 py-1 text-sm outline-none"
                 />
+                )}
               </div>
+              )}
 
-              {(sets.length > 0 || singles.length > 0) && (
+              {locked && (
+                <ThemedSelect
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value === "__other__") setOtherOpen((o) => ({ ...o, [i]: true }));
+                    else addValues(i, [e.target.value]);
+                  }}
+                  data-testid={`vm-select-${i}`}
+                  className={inputCls + " cursor-pointer"}
+                >
+                  <option value="">{a.values.length ? `Add another ${a.name}` : `Select ${a.name}`}</option>
+                  {singles.map((s) => (
+                    <option key={s} value={s} data-swatch={isColorName(a.name) ? swatch(s) || "" : ""}>{s}</option>
+                  ))}
+                  <option value="__other__">Other (type your own)</option>
+                </ThemedSelect>
+              )}
+
+              {!locked && (sets.length > 0 || singles.length > 0) && (
                 <div className="flex flex-wrap items-center gap-1.5" data-testid={`vm-quick-${i}`}>
                   <span className="mr-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">Quick add</span>
                   {sets.map((s) => (
@@ -320,7 +345,7 @@ export default function VariantMatrixEditor({
           {namedAxes.length > 0 && !locked && (
             <div className="flex items-center gap-2">
               <label className="text-[11px] font-bold text-slate-500">Photos change with</label>
-              <select
+              <ThemedSelect
                 value={namedAxes.find((a) => a.hasImages)?.name || ""}
                 onChange={(e) => setPhotoAxis(e.target.value)}
                 data-testid="vm-photo-axis"
@@ -328,7 +353,7 @@ export default function VariantMatrixEditor({
               >
                 <option value="">Nothing (same photos)</option>
                 {namedAxes.map((a) => (<option key={a.name} value={a.name}>{a.name}</option>))}
-              </select>
+              </ThemedSelect>
             </div>
           )}
         </div>

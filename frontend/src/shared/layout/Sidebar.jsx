@@ -100,7 +100,7 @@ const SidebarItem = ({
             </span>
           </div>
           {badgeCount > 0 && !isOpen && (
-            <span className="pointer-events-none absolute top-2 right-3 min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-rose-500/30 ring-2 ring-[#FFFDD0]">
+            <span className="pointer-events-none absolute top-2 right-3 min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-rose-500/30 ring-2 ring-[#F2F0EF]">
               {badgeLabel}
             </span>
           )}
@@ -141,7 +141,7 @@ const SidebarItem = ({
                     )}
                     {child.label}
                     {showChildBadge && (
-                      <span className="pointer-events-none absolute top-1 right-2 min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-rose-500/30 ring-2 ring-[#FFFDD0]">
+                      <span className="pointer-events-none absolute top-1 right-2 min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-rose-500/30 ring-2 ring-[#F2F0EF]">
                         {badgeLabel}
                       </span>
                     )}
@@ -206,7 +206,7 @@ const SidebarItem = ({
             {item.label}
           </span>
           {badgeCount > 0 && (
-            <span className="pointer-events-none absolute top-2 right-3 min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-rose-500/30 ring-2 ring-[#FFFDD0] z-10">
+            <span className="pointer-events-none absolute top-2 right-3 min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-lg shadow-rose-500/30 ring-2 ring-[#F2F0EF] z-10">
               {badgeLabel}
             </span>
           )}
@@ -299,7 +299,7 @@ const SidebarContent = ({ items, title, onClose, openMenu, handleToggle, hovered
               <div className="h-8 w-8 rounded-lg overflow-hidden border border-[#060606]/10 shadow-sm group-hover:scale-110 transition-all duration-500">
                 <img src={settings?.logoUrl || '/logo.png'} alt={appName} className="h-full w-full object-contain" />
               </div>
-              <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 bg-brand-500 rounded-full border-2 border-[#FFFDD0] shadow-sm animate-pulse"></div>
+              <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 bg-brand-500 rounded-full border-2 border-[#F2F0EF] shadow-sm animate-pulse"></div>
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-xs font-bold text-[#060606] truncate group-hover:text-primary transition-colors">
@@ -349,7 +349,7 @@ const Sidebar = ({ items, title, isOpen, onClose }) => {
     <>
       {/* Desktop Sidebar */}
       <aside className={cn(
-        "fixed left-0 inset-y-0 w-72 bg-[#FFFDD0] text-[#060606] border-r border-[#060606]/10 shadow-[8px_0_24px_rgba(0,0,0,0.04)] md:flex flex-col z-50 transition-all duration-300",
+        "fixed left-0 inset-y-0 w-72 bg-[#F2F0EF] text-[#060606] border-r border-[#060606]/10 shadow-[8px_0_24px_rgba(0,0,0,0.04)] md:flex flex-col z-50 transition-all duration-300",
         (role === "admin" || role === "seller") ? "hidden md:flex" : "flex",
       )}>
         <SidebarContent {...commonProps} />
@@ -376,7 +376,7 @@ const Sidebar = ({ items, title, isOpen, onClose }) => {
                 animate={{ x: 0 }}
                 exit={{ x: "-100%" }}
                 transition={{ type: "spring", damping: 30, stiffness: 300, mass: 0.8 }}
-                className="flex-1 bg-[#FFFDD0] shadow-2xl flex flex-col pointer-events-auto min-h-0"
+                className="flex-1 bg-[#F2F0EF] shadow-2xl flex flex-col pointer-events-auto min-h-0"
               >
                 <SidebarContent {...commonProps} />
               </motion.div>

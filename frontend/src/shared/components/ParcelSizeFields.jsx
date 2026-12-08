@@ -1,9 +1,8 @@
 import React, { useState } from "react";
 import { HiOutlineScale } from "react-icons/hi2";
+import ThemedSelect from "./ThemedSelect";
 import {
   PACKING_PRESETS,
-  PARCEL_HINT,
-  PARCEL_PENALTY_NOTE,
   cmToInch,
   composeWeight,
   fmtKg,
@@ -18,10 +17,13 @@ const inputCls =
   "w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20";
 const labelCls = "text-[10px] font-bold text-slate-600 uppercase tracking-wider";
 
+const unitCls =
+  "w-[4.75rem] shrink-0 px-2.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20";
+
 const SIDES = [
-  ["length", "Length (लंबाई)"],
-  ["breadth", "Width (चौड़ाई)"],
-  ["height", "Height (ऊंचाई)"],
+  ["length", "Length"],
+  ["breadth", "Width"],
+  ["height", "Height"],
 ];
 
 /** A simple box with its three sides named, so nobody has to guess which side is which. */
@@ -90,17 +92,15 @@ export default function ParcelSizeFields({ formData, setFormData }) {
   return (
     <div className="bg-slate-50/90 p-5 rounded-2xl border border-slate-200/90 space-y-4" data-testid="parcel-fields">
       <div>
-        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+        <h4 className="text-sm font-extrabold text-slate-800 flex items-center gap-2">
           <HiOutlineScale className="h-4 w-4 text-primary" />
-          Parcel Weight & Box Dimensions (पार्सल का वजन और साइज़) <span className="text-rose-500">*</span>
+          Parcel weight and size <span className="text-rose-500">*</span>
         </h4>
-        <p className="text-[11px] text-slate-500 font-medium mt-0.5">💡 {PARCEL_HINT}</p>
-        <p className="text-[11px] text-amber-700 font-semibold mt-0.5" data-testid="parcel-penalty-note">⚠ {PARCEL_PENALTY_NOTE}</p>
       </div>
 
       {/* 1. ready packing sizes */}
       <div className="space-y-1.5" data-testid="parcel-presets">
-        <p className={labelCls}>Jaisa packing hai wo chuno (size apne aap bhar jayega)</p>
+        <p className={labelCls}>Pick your packing</p>
         <div className="flex flex-wrap gap-2">
           {PACKING_PRESETS.map((p) => {
             const on = chosen?.id === p.id;
@@ -117,7 +117,6 @@ export default function ParcelSizeFields({ formData, setFormData }) {
                 }`}
               >
                 {p.label}
-                <span className="block text-[10px] font-medium text-slate-500">{p.example}</span>
               </button>
             );
           })}
@@ -125,9 +124,9 @@ export default function ParcelSizeFields({ formData, setFormData }) {
       </div>
 
       {/* 2. the numbers */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-[1.5fr_1fr_1fr_1fr] gap-4 items-end">
         <div className="space-y-1.5 flex flex-col">
-          <label className={labelCls}>Weight with packing (वजन) *</label>
+          <label className={labelCls}>Weight with packing *</label>
           <div className="flex gap-2">
             <input
               type="number"
@@ -136,21 +135,21 @@ export default function ParcelSizeFields({ formData, setFormData }) {
               value={shown}
               onChange={(e) => setWeight(e.target.value, unit)}
               data-testid="parcel-weight"
-              className={inputCls}
+              className={inputCls + " min-w-0"}
               placeholder={unit === "kg" ? "e.g. 1.5" : "e.g. 500"}
             />
-            <select
+            <ThemedSelect
               value={unit}
               onChange={(e) => {
                 setUnit(e.target.value);
                 setWeight(typed || value, e.target.value);
               }}
               data-testid="parcel-unit"
-              className="rounded-xl border border-slate-200 bg-white px-2 text-xs font-bold outline-none"
+              className={unitCls}
             >
               <option value="g">g</option>
               <option value="kg">kg</option>
-            </select>
+            </ThemedSelect>
           </div>
         </div>
 
@@ -184,7 +183,7 @@ export default function ParcelSizeFields({ formData, setFormData }) {
             )}
             {inInch && formData[key] !== "" && formData[key] != null && (
               <span className="text-[10px] font-semibold text-slate-500" data-testid={`parcel-${key}-saved-cm`}>
-                = {formData[key]} cm (yahi save hoga)
+                = {formData[key]} cm
               </span>
             )}
           </div>
@@ -193,7 +192,7 @@ export default function ParcelSizeFields({ formData, setFormData }) {
 
       {/* cm / inch */}
       <div className="flex items-center gap-2" data-testid="parcel-side-unit">
-        <span className={labelCls}>Size kis me likhna hai?</span>
+        <span className={labelCls}>Write size in</span>
         {["cm", "inch"].map((u) => (
           <button
             key={u}
@@ -213,18 +212,17 @@ export default function ParcelSizeFields({ formData, setFormData }) {
       {/* 3. what the courier will count */}
       {summary ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-[11px] font-semibold text-emerald-900 space-y-0.5" data-testid="parcel-preview">
-          <p>
-            Asli weight: <b>{fmtKg(summary.actualKg)} kg</b> · Box ke hisaab se weight: <b>{fmtKg(summary.volumetricKg)} kg</b>
-            <span className="font-medium text-emerald-700"> (lambai x chaudai x oonchai ÷ 5000)</span>
-          </p>
           <p className="text-xs" data-testid="parcel-billable">
-            Courier ginega: <b>{fmtKg(summary.billableKg)} kg</b>
-            {summary.volumetricHeavier ? <span className="font-medium"> (box bada hai, isliye box ka weight lagega)</span> : null}
+            Courier will count: <b>{fmtKg(summary.billableKg)} kg</b>
+            {summary.volumetricHeavier ? <span className="font-medium"> (the box is big, so the box weight is used)</span> : null}
+          </p>
+          <p className="font-medium text-emerald-700">
+            Real weight {fmtKg(summary.actualKg)} kg · Box weight {fmtKg(summary.volumetricKg)} kg
           </p>
         </div>
       ) : (
         <p className="rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-[11px] font-medium text-slate-500" data-testid="parcel-preview-empty">
-          Weight aur teeno size bharo, yahan dikhega ki courier kitna weight ginega.
+          Fill the weight and size. The courier weight will show here.
         </p>
       )}
 
@@ -247,15 +245,13 @@ export default function ParcelSizeFields({ formData, setFormData }) {
 
       {/* 4. how to measure */}
       <details className="rounded-xl border border-slate-200 bg-white px-4 py-2.5" data-testid="parcel-howto">
-        <summary className="cursor-pointer text-[11px] font-bold text-slate-700">Size kaise naapein?</summary>
+        <summary className="cursor-pointer text-[11px] font-bold text-slate-700">How to measure?</summary>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
           <BoxDiagram />
           <ol className="list-decimal space-y-1 pl-5 text-[11px] font-medium text-slate-600">
-            <li>Product ko usi packing me rakho jisme courier ko doge (dabba / bag), phir tolo. Wahi weight likho.</li>
-            <li><b>Length</b> = packing ki sabse lambi side. <b>Width</b> = uske saamne wali chhoti side.</li>
-            <li><b>Height</b> = packing ki oonchai (zameen se upar tak).</li>
-            <li>Tape se naapo. Inch me naapa hai to upar &quot;inch&quot; dabao, hum apne aap cm bana denge.</li>
-            <li>Kam likhoge to courier baad me naap kar extra charge lagayega, wo aapke payout se katega.</li>
+            <li>Weigh the product inside the packing you will give to the courier.</li>
+            <li>Measure the packing with a tape: the longest side is the length, the other flat side is the width, and how tall it stands is the height.</li>
+            <li>If the size is less than the real one, the courier will charge extra from your payout.</li>
           </ol>
         </div>
       </details>

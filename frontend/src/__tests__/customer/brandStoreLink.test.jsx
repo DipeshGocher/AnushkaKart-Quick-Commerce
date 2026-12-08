@@ -66,6 +66,27 @@ describe("variant editor in 'locked' (mobile) mode", () => {
     expect(out).not.toContain("vm-photo-axis");
   });
 
+  it("locked: RAM, Storage and Color are picked from a dropdown (no typing box, no quick-add buttons)", () => {
+    const out = render({ locked: true });
+    for (const i of [0, 1, 2]) {
+      expect(out).toContain(`data-testid="vm-select-${i}"`);
+      expect(out).not.toContain(`vm-value-input-${i}`);
+      expect(out).not.toContain(`vm-quick-${i}`);
+    }
+    expect(out).toContain(">Add another RAM</span>"); // already one value chosen: the chip stays, the dropdown adds more
+    expect(out).toContain(">Black"); // the chosen value stays as a chip
+    // nothing chosen yet: the dropdown asks to select
+    const empty = render({ locked: true, axes: axes.map((a) => ({ ...a, values: [] })), variants: [] });
+    expect(empty).toContain(">Select RAM</span>");
+    expect(empty).toContain(">Select Color</span>");
+  });
+
+  it("normal mode still has the typing box and quick-add buttons", () => {
+    const out = render({});
+    expect(out).toContain("vm-value-input-0");
+    expect(out).not.toContain("vm-select-0");
+  });
+
   it("locked: every combination is a card with MRP / selling price / stock (no sideways table)", () => {
     const out = render({ locked: true, priceLabel: "Actual price (MRP)", saleLabel: "Selling price" });
     expect(out).toContain("vm-cards");

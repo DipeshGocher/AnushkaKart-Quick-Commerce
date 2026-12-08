@@ -29,7 +29,7 @@ const AccessDenied = ({ landingPath }) => (
 export const AccessLoadError = ({ error, onLogout }) => {
   const blocked = error?.status === 401 || error?.status === 403;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#FFFDD0] p-6">
+    <div className="flex min-h-screen items-center justify-center bg-[#F2F0EF] p-6">
       <div className="w-full max-w-md rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
           <ShieldAlert size={28} />

@@ -133,7 +133,7 @@ const PageSkeleton = ({ variant, className = '' }) => {
     : pathname.startsWith('/category') || pathname.startsWith('/search') || pathname.startsWith('/offers') ? 'listing'
     : 'rows');
 
-  const bgClass = isPanel ? 'bg-[#FFFDD0]' : 'bg-[#f1f4f8]';
+  const bgClass = isPanel ? 'bg-[#F2F0EF]' : 'bg-[#f1f4f8]';
 
   return (
     <div role="status" aria-label="Loading page" className={`${kind === 'home-content' ? 'min-h-0' : 'min-h-screen'} ${bgClass} ${className}`}>

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import ThemedSelect from "@shared/components/ThemedSelect";
 import Button from "@shared/components/ui/Button";
 import Badge from "@shared/components/ui/Badge";
 import {
@@ -17,7 +18,7 @@ import {
   HiOutlineXMark,
 } from "react-icons/hi2";
 import { HiOutlinePhotograph } from "react-icons/hi";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { sellerApi } from "../services/sellerApi";
@@ -25,7 +26,7 @@ import VariantMatrixEditor from "@shared/components/VariantMatrixEditor";
 import ParcelSizeFields from "@shared/components/ParcelSizeFields";
 import { confirmParcelNumbers, validateParcel } from "@shared/utils/parcel";
 import { checkVariantNumbers } from "@shared/utils/productNumbers";
-import { matrixSubmitParts } from "@shared/utils/variantMatrix";
+import { matrixSubmitParts, optionsStateFromProduct } from "@shared/utils/variantMatrix";
 import BrandPicker from "@shared/components/BrandPicker";
 import MobileDetailsForm from "@shared/components/MobileDetailsForm";
 import {
@@ -111,8 +112,13 @@ export const PRESET_HIGHLIGHT_ICONS = [
 
 const AddProduct = () => {
   const navigate = useNavigate();
+  // /seller/products/:id/edit opens this same form with the product filled in
+  const { id: editId } = useParams();
+  const isEdit = Boolean(editId);
+  const [loadingProduct, setLoadingProduct] = useState(isEdit);
+  const [loadError, setLoadError] = useState("");
   const [modalTab, setModalTab] = useState("category");
-  const [maxStep, setMaxStep] = useState(0); // the furthest step the seller reached
+  const [maxStep, setMaxStep] = useState(isEdit ? STEPS.length - 1 : 0); // the furthest step the seller reached (editing: every step is open)
   const [stepError, setStepError] = useState("");
   const [brands, setBrands] = useState([]);
   const [brandsLoading, setBrandsLoading] = useState(false);
@@ -238,6 +244,98 @@ const AddProduct = () => {
   }, []);
 
   const categories = dbCategories;
+
+  // ------------------------------------------------------------------ editing: fill the form with the saved product
+  useEffect(() => {
+    if (!editId) return undefined;
+    let alive = true;
+    setLoadingProduct(true);
+    setLoadError("");
+    sellerApi
+      .getProductById(editId)
+      .then((res) => {
+        const item = res?.data?.result;
+        if (!alive) return;
+        if (!item) {
+          setLoadError("This product could not be found.");
+          return;
+        }
+        const asList = (raw) => {
+          let list = raw;
+          if (typeof list === "string") {
+            try {
+              list = JSON.parse(list);
+            } catch (e) {
+              list = [];
+            }
+          }
+          return Array.isArray(list) ? list : [];
+        };
+        const rawHighlights = asList(item.highlights);
+        const highlights = [0, 1, 2, 3].map((i) => {
+          const h = rawHighlights[i];
+          if (!h) return { icon: "", label: "" };
+          if (typeof h === "string") return { icon: "", label: h };
+          return { icon: h.icon || h.id || "", label: h.label || h.name || h.title || "" };
+        });
+        const idOf = (v) => (v ? String(v._id || v) : "");
+        setFormData((prev) => ({
+          ...prev,
+          name: item.name || "",
+          slug: item.slug || "",
+          sku: item.sku || "",
+          description: item.description || "",
+          price: item.price || "",
+          salePrice: item.salePrice || "",
+          stock: item.stock || "",
+          lowStockAlert: item.lowStockAlert || 5,
+          header: idOf(item.headerId),
+          category: idOf(item.categoryId),
+          subcategory: idOf(item.subcategoryId),
+          status: item.status === "inactive" ? "inactive" : "active",
+          isFeatured: Boolean(item.isFeatured),
+          isTopDeal: Boolean(item.isTopDeal),
+          deliveryMode: item.deliveryMode || "inherit",
+          tags: Array.isArray(item.tags) ? item.tags.join(", ") : item.tags || "",
+          weight: item.weight || "",
+          length: item.length || "",
+          breadth: item.breadth || "",
+          height: item.height || "",
+          brand: item.brand || "",
+          brandId: idOf(item.brandId),
+          conditionType: item.conditionType === "refurbished" ? "refurbished" : "new",
+          refurbishedDetails: {
+            grade: item.refurbishedDetails?.grade || "",
+            warrantyMonths: item.refurbishedDetails?.warrantyMonths ?? "",
+            batteryHealth: item.refurbishedDetails?.batteryHealth ?? "",
+            imeiNumber: item.refurbishedDetails?.imeiNumber || "",
+          },
+          shelfLife: item.shelfLife || "",
+          countryOfOrigin: item.countryOfOrigin || "",
+          fssaiLicense: item.fssaiLicense || "",
+          isReturnable: item.isReturnable !== false,
+          returnPolicyNote: item.returnPolicyNote || "",
+          mainImage: item.mainImage || null,
+          galleryImages: Array.isArray(item.galleryImages) ? item.galleryImages : [],
+          highlights,
+          specifications: asList(item.specifications).map((sp) => ({ key: sp?.key || "", value: sp?.value || "" })),
+          ...optionsStateFromProduct(item),
+          variants:
+            Array.isArray(item.variants) && item.variants.length > 0
+              ? item.variants.map((v, vi) => ({ ...v, id: v._id || `${Date.now()}-${vi}` }))
+              : [{ id: Date.now(), name: "", price: item.price || "", salePrice: item.salePrice || "", stock: item.stock || "", sku: item.sku || "" }],
+        }));
+      })
+      .catch((error) => {
+        if (alive) setLoadError(error.response?.data?.message || "Could not open this product. Please try again.");
+      })
+      .finally(() => {
+        if (alive) setLoadingProduct(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [editId]);
 
   const selectedHeader = useMemo(() => {
     return categories.find((h) => String(h._id || h.id || "") === String(formData.header || ""));
@@ -504,8 +602,17 @@ const AddProduct = () => {
         data.append("refurbishedDetails", JSON.stringify(formData.refurbishedDetails || {}));
       }
 
-      const response = await sellerApi.createProduct(data);
-      toast.success(response?.data?.message || "Product published successfully!");
+      if (isEdit) {
+        const response = await sellerApi.updateProduct(editId, data);
+        toast.success(
+          response?.data?.result?.approvalStatus === "pending"
+            ? "Product changes submitted for admin approval"
+            : response?.data?.message || "Product updated successfully",
+        );
+      } else {
+        const response = await sellerApi.createProduct(data);
+        toast.success(response?.data?.message || "Product published successfully!");
+      }
       navigate("/seller/products");
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to save product");
@@ -537,6 +644,23 @@ const AddProduct = () => {
     }
   };
 
+  if (isEdit && (loadingProduct || loadError)) {
+    return (
+      <div className="max-w-6xl mx-auto py-16 text-center space-y-4" data-testid="edit-loading">
+        {loadError ? (
+          <>
+            <p className="text-sm font-bold text-red-700">{loadError}</p>
+            <Button variant="outline" onClick={() => navigate("/seller/products")}>
+              Back to Products
+            </Button>
+          </>
+        ) : (
+          <p className="text-sm font-semibold text-slate-500">Opening the product…</p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-12 px-1 sm:px-0 overflow-x-hidden">
       {/* Header */}
@@ -556,6 +680,12 @@ const AddProduct = () => {
       </div>
 
       <div className="bg-white rounded-lg shadow-xl overflow-hidden flex flex-col min-h-[600px] border border-slate-100">
+        {isEdit && (
+          <div className="px-4 pt-4 sm:px-6" data-testid="edit-title">
+            <h1 className="text-lg font-black text-slate-900">Edit product</h1>
+            <p className="text-xs font-semibold text-slate-500 break-words">{formData.name}</p>
+          </div>
+        )}
         {/* Steps */}
         <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-3 sm:px-5" data-testid="stepper">
           <ol className="flex items-center justify-between gap-1 sm:gap-2">
@@ -627,21 +757,6 @@ const AddProduct = () => {
                   className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-md text-sm font-semibold outline-none ring-primary/5 focus:ring-2 transition-all"
                   placeholder={isMobile ? "e.g. Samsung Galaxy S24 5G" : "e.g. Premium Basmati Rice"}
                   data-testid="product-title"
-                />
-              </div>
-              <div className="space-y-1.5 flex flex-col">
-                <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
-                  About this item
-                </label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) =>
-                    setFormData({ ...formData, description: e.target.value })
-                  }
-                  onWheel={(e) => e.stopPropagation()}
-                  onTouchMove={(e) => e.stopPropagation()}
-                  className="w-full px-4 py-3 bg-slate-100 border-none rounded-2xl text-sm font-semibold min-h-[160px] max-h-[260px] outline-none transition-all focus:ring-2 focus:ring-primary/5 resize-none overflow-y-auto custom-scrollbar"
-                  placeholder="Describe the item here..."
                 />
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1167,7 +1282,7 @@ const AddProduct = () => {
                 <label className={stepLabelCls}>
                   1. Header category <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <ThemedSelect
                   value={formData.header}
                   onChange={(e) => changeHeader(e.target.value)}
                   data-testid="sel-header"
@@ -1178,14 +1293,14 @@ const AddProduct = () => {
                       {h.name}
                     </option>
                   ))}
-                </select>
+                </ThemedSelect>
               </div>
 
               <div className="space-y-1.5 flex flex-col">
                 <label className={stepLabelCls}>
                   2. Main category <span className="text-rose-500">*</span>
                 </label>
-                <select
+                <ThemedSelect
                   value={formData.category}
                   onChange={(e) => {
                     setStepError("");
@@ -1200,14 +1315,14 @@ const AddProduct = () => {
                       {c.name}
                     </option>
                   ))}
-                </select>
+                </ThemedSelect>
               </div>
 
               <div className="space-y-1.5 flex flex-col">
                 <label className={stepLabelCls}>
                   3. Sub category <span className="font-semibold text-slate-400">(optional)</span>
                 </label>
-                <select
+                <ThemedSelect
                   value={formData.subcategory}
                   onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
                   disabled={!formData.category || availableSubcategories.length === 0}
@@ -1225,7 +1340,7 @@ const AddProduct = () => {
                       {sc.name}
                     </option>
                   ))}
-                </select>
+                </ThemedSelect>
               </div>
 
               {formData.header && (
@@ -1254,29 +1369,14 @@ const AddProduct = () => {
                   <label className={stepLabelCls}>
                     5. Is this phone New or Refurbished? <span className="text-rose-500">*</span>
                   </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {[
-                      { id: "new", title: "New", text: "Brand new phone, sealed box" },
-                      { id: "refurbished", title: "Refurbished", text: "Used phone that is checked and repaired" },
-                    ].map((c) => {
-                      const on = (formData.conditionType || "new") === c.id;
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          aria-pressed={on}
-                          data-testid={"condition-" + c.id}
-                          onClick={() => setFormData({ ...formData, conditionType: c.id })}
-                          className={cn(
-                            "rounded-2xl border-2 px-4 py-3.5 text-left cursor-pointer",
-                            on ? "border-primary bg-primary/5" : "border-slate-200 bg-white",
-                          )}>
-                          <span className="block text-sm font-black text-slate-900">{c.title}</span>
-                          <span className="block text-xs text-slate-500 mt-0.5">{c.text}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <ThemedSelect
+                    value={formData.conditionType || "new"}
+                    onChange={(e) => setFormData({ ...formData, conditionType: e.target.value })}
+                    data-testid="condition-select"
+                    className={stepSelectCls}>
+                    <option value="new">New (sealed box)</option>
+                    <option value="refurbished">Refurbished (used, checked)</option>
+                  </ThemedSelect>
                   <p className="text-[11px] text-slate-500">A new and a refurbished phone are two separate products. Add them one by one.</p>
                 </div>
               )}
@@ -1473,14 +1573,14 @@ const AddProduct = () => {
                     <label className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
                       Is Product Returnable? (रिटर्न संभव है?)
                     </label>
-                    <select
+                    <ThemedSelect
                       value={formData.isReturnable ? "true" : "false"}
                       onChange={(e) => setFormData({ ...formData, isReturnable: e.target.value === "true" })}
                       className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
                     >
                       <option value="true">✅ Yes (Returnable)</option>
                       <option value="false">❌ No (Non-Returnable)</option>
-                    </select>
+                    </ThemedSelect>
                   </div>
 
                   <div className="space-y-1.5 flex flex-col sm:col-span-1">
@@ -1502,7 +1602,7 @@ const AddProduct = () => {
                   <span>Delivery Mode</span>
                   <span className="text-[9px] text-brand-600 font-semibold bg-brand-50 px-2 py-0.5 rounded border border-brand-200 uppercase whitespace-nowrap">Hybrid Rules Engine</span>
                 </label>
-                <select
+                <ThemedSelect
                   value={formData.deliveryMode || "inherit"}
                   onChange={(e) => setFormData({ ...formData, deliveryMode: e.target.value })}
                   className="w-full px-3 sm:px-4 py-2.5 bg-white border border-slate-200 rounded-md text-xs sm:text-sm font-semibold outline-none cursor-pointer focus:ring-2 focus:ring-primary/5 transition-all"
@@ -1510,60 +1610,35 @@ const AddProduct = () => {
                   <option value="inherit">📁 Follow Category Default</option>
                   <option value="quick_only">⚡ Quick Only (Local – 15 Mins)</option>
                   <option value="both">🔄 Both (Local + Shiprocket)</option>
-                </select>
+                </ThemedSelect>
                 <p className="text-[11px] text-slate-500 break-words">
                   &apos;Follow Category&apos; uses the category&apos;s default delivery rule. Set &apos;Quick Only&apos; for perishables (milk/veggies) and &apos;Both&apos; for electronics/fashion.
                 </p>
               </div>
 
-              {/* Summary before publishing */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-2" data-testid="publish-summary">
-                <h4 className="text-sm font-black text-slate-900">Check before you publish</h4>
-                <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5 text-sm">
-                  <dt className="font-bold text-slate-500">Product</dt>
-                  <dd className="font-extrabold text-slate-900 break-words">{formData.name || "-"}</dd>
-                  <dt className="font-bold text-slate-500">Category</dt>
-                  <dd className="font-semibold text-slate-800">
-                    {[selectedHeader?.name, selectedCategory?.name, availableSubcategories.find((x) => String(x._id || x.id) === String(formData.subcategory))?.name]
-                      .filter(Boolean)
-                      .join(" › ") || "-"}
-                  </dd>
-                  <dt className="font-bold text-slate-500">Brand</dt>
-                  <dd className="font-semibold text-slate-800">{formData.brand || "-"}</dd>
-                  {template.hasCondition && (
-                    <>
-                      <dt className="font-bold text-slate-500">Condition</dt>
-                      <dd className="font-semibold text-slate-800">
-                        {formData.conditionType === "refurbished" ? "Refurbished" + (formData.refurbishedDetails?.grade ? " · " + formData.refurbishedDetails.grade : "") : "New"}
-                      </dd>
-                    </>
-                  )}
-                  <dt className="font-bold text-slate-500">Variants</dt>
-                  <dd className="font-semibold text-slate-800">{formData.variants.length}</dd>
-                  <dt className="font-bold text-slate-500">Photos</dt>
-                  <dd className="font-semibold text-slate-800">
-                    {mainImageFile || formData.mainImage || (formData.galleryImages || []).length || Object.keys(groupFiles).some((k) => (groupFiles[k] || []).length)
-                      ? "Added"
-                      : "None yet"}
-                  </dd>
-                </dl>
-                {!(mainImageFile || formData.mainImage || (formData.galleryImages || []).length || Object.keys(groupFiles).some((k) => (groupFiles[k] || []).length)) && (
-                  <p className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">
-                    No photo yet. The product will be saved as a draft and customers will not see it until you add a photo.
-                  </p>
-                )}
+              <div className="space-y-1.5 flex flex-col" data-testid="about-item">
+                <label className={stepLabelCls}>About this item</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  onWheel={(e) => e.stopPropagation()}
+                  onTouchMove={(e) => e.stopPropagation()}
+                  data-testid="about-textarea"
+                  className="w-full px-4 py-3 bg-slate-100 border-none rounded-2xl text-sm font-semibold min-h-[160px] max-h-[260px] outline-none transition-all focus:ring-2 focus:ring-primary/5 resize-none overflow-y-auto custom-scrollbar"
+                  placeholder="Describe the item here..."
+                />
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
                 <label className={stepLabelCls}>Show this product to customers?</label>
-                <select
+                <ThemedSelect
                   value={formData.status}
                   onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                   data-testid="sel-status"
                   className={stepSelectCls + " mt-2"}>
                   <option value="active">Yes, publish it</option>
                   <option value="inactive">No, keep it as a draft</option>
-                </select>
+                </ThemedSelect>
               </div>
             </div>
           )}
@@ -1590,8 +1665,10 @@ const AddProduct = () => {
                 {isSaving ? (
                   <>
                     <HiOutlineArrowPath className="mr-2 h-5 w-5 animate-spin" />
-                    Publishing...
+                    {isEdit ? "Saving..." : "Publishing..."}
                   </>
+                ) : isEdit ? (
+                  "Save Changes"
                 ) : (
                   "Save & Publish"
                 )}

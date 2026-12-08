@@ -679,6 +679,31 @@ const PNG = { filename: "logo.png", contentType: "image/png" };
       expect((await request(app).get("/api/products?brandId=abc")).status).toBe(400);
     });
 
+    it("a refurbished phone is only a tag: it shows in the category and header lists together with the new ones", async () => {
+      const brand = await mkBrand({ name: "TagBrand" });
+      await createMobile(brand, { name: "Tag Phone New" });
+      await createMobile(brand, { name: "Tag Phone Refurb", conditionType: "refurbished", refurbishedDetails: JSON.stringify({ grade: "Good (Grade B)", warrantyMonths: 3 }) });
+      const namesOf = (res) => (res.body.result.products || res.body.result.items || res.body.result).filter((x) => /^Tag Phone/.test(x.name)).map((x) => x.name + ":" + x.conditionType).sort();
+      const both = ["Tag Phone New:new", "Tag Phone Refurb:refurbished"];
+      // the main category page, the header page and a plain list: no conditionType asked = everything
+      expect(namesOf(await request(app).get(`/api/products?categoryId=${phones._id}&limit=100`))).toEqual(both);
+      expect(namesOf(await request(app).get(`/api/products?headerId=${mobileHdr._id}&limit=100`))).toEqual(both);
+      expect(namesOf(await request(app).get("/api/products?limit=100"))).toEqual(both);
+      expect(namesOf(await request(app).get("/api/products?search=Tag%20Phone&limit=100"))).toEqual(both);
+      expect(namesOf(await request(app).get(`/api/products?categoryId=${phones._id}&conditionType=all&limit=100`))).toEqual(both);
+      // asking for one kind still works (Brand Store tabs)
+      expect(namesOf(await request(app).get(`/api/products?categoryId=${phones._id}&conditionType=new&limit=100`))).toEqual(["Tag Phone New:new"]);
+      expect(namesOf(await request(app).get(`/api/products?categoryId=${phones._id}&conditionType=refurbished&limit=100`))).toEqual(["Tag Phone Refurb:refurbished"]);
+    });
+
+    it("the home header sections also include a refurbished phone", async () => {
+      const brand = await mkBrand({ name: "TagBrand Two" });
+      await createMobile(brand, { name: "Header Refurb Phone", conditionType: "refurbished", refurbishedDetails: JSON.stringify({ grade: "Excellent (Grade A)", warrantyMonths: 6 }) });
+      const res = await request(app).get("/api/products/header-products");
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(res.body)).toContain("Header Refurb Phone");
+    });
+
     it("a draft or switched-off product is not on the Brand Store page", async () => {
       const moto = await mkBrand();
       await createMobile(moto, { name: "Live one" });
