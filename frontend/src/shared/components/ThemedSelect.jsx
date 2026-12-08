@@ -15,6 +15,7 @@ import { Check, ChevronDown } from "lucide-react";
 const MAX_LIST_HEIGHT = 288;
 const GAP = 6;
 const EDGE = 8;
+const MIN_LIST_WIDTH = 200; // px
 
 const textOf = (node) =>
   React.Children.toArray(node)
@@ -68,7 +69,8 @@ export default function ThemedSelect({
     const r = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const width = Math.min(r.width, vw - EDGE * 2);
+    // a narrow field (like RAM in a 3-column row) still opens a list wide enough to read the names
+    const width = Math.min(Math.max(r.width, MIN_LIST_WIDTH), vw - EDGE * 2);
     const left = Math.max(EDGE, Math.min(r.left, vw - width - EDGE));
     const below = vh - r.bottom - GAP - EDGE;
     const above = r.top - GAP - EDGE;
