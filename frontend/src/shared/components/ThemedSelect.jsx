@@ -47,6 +47,7 @@ export default function ThemedSelect({
           label: textOf(c.props.children),
           disabled: Boolean(c.props.disabled),
           swatch: c.props["data-swatch"] || "", // optional colour dot shown before the label
+          hint: c.props["data-hint"] || "", // optional small grey line under the label (shown in the list only)
         })),
     [children]
   );
@@ -221,7 +222,10 @@ export default function ThemedSelect({
                 >
                   <span className="flex min-w-0 items-center gap-2 break-words">
                     {o.swatch && <span className="h-3 w-3 shrink-0 rounded-full border border-slate-300" style={{ background: o.swatch }} />}
-                    {o.label}
+                    <span className="min-w-0">
+                      {o.label}
+                      {o.hint && <span className="block text-[11px] font-medium leading-snug text-slate-500">{o.hint}</span>}
+                    </span>
                   </span>
                   {selected && <Check size={16} className="shrink-0 text-primary" />}
                 </li>

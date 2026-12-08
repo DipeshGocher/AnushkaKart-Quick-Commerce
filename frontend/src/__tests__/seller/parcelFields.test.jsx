@@ -9,7 +9,10 @@ const empty = { weight: "", length: "", breadth: "", height: "" };
 describe("parcel form (what the seller sees)", () => {
   it("empty form: ready sizes, the four boxes, the how-to; no preview yet, and no long text", () => {
     const out = html(empty);
-    for (const p of PACKING_PRESETS) expect(out).toContain(`data-testid="parcel-preset-${p.id}"`);
+    // the ready sizes are ONE themed dropdown now (not a row of buttons); nothing chosen yet
+    expect(out).toContain('data-testid="parcel-preset-select"');
+    expect(out).toContain(">Select your packing</span>");
+    expect(PACKING_PRESETS.length).toBeGreaterThan(0);
     for (const t of ["parcel-weight", "parcel-unit", "parcel-length", "parcel-breadth", "parcel-height"]) {
       expect(out).toContain(`data-testid="${t}"`);
     }
@@ -52,8 +55,14 @@ describe("parcel form (what the seller sees)", () => {
   it("the ready size that matches the numbers is shown as chosen; no other one is", () => {
     const small = PACKING_PRESETS.find((p) => p.id === "small");
     const out = html({ weight: "300 g", length: small.length, breadth: small.breadth, height: small.height });
-    expect(out).toMatch(/aria-pressed="true"[^>]*data-testid="parcel-preset-small"|data-testid="parcel-preset-small"[^>]*aria-pressed="true"/);
-    expect(out.match(/data-testid="parcel-preset-[a-z]+"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-testid="parcel-preset-[a-z]+"/g)).toHaveLength(1);
+    expect(out).toMatch(/data-testid="parcel-preset-select"[^>]*data-value="small"|data-value="small"[^>]*data-testid="parcel-preset-select"/);
+    expect(out).toContain(`>${small.label}</span>`);
+  });
+
+  it("own numbers that match no ready size: the dropdown says 'Your own size'", () => {
+    const out = html({ weight: "300 g", length: 21, breadth: 11, height: 7 });
+    expect(out).toContain(">Your own size</span>");
+    expect(out).toMatch(/data-value=""/);
   });
 
   it("a weight that looks like a mistake (45 kg) shows a warning with the question", () => {

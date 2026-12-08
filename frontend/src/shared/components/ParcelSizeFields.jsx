@@ -17,6 +17,8 @@ const inputCls =
   "w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20";
 const labelCls = "text-[10px] font-bold text-slate-600 uppercase tracking-wider";
 
+const presetCls =
+  "w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm font-bold outline-none cursor-pointer focus:ring-2 focus:ring-primary/20 transition-all";
 const unitCls =
   "w-[4.75rem] shrink-0 px-2.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20";
 
@@ -85,6 +87,7 @@ export default function ParcelSizeFields({ formData, setFormData }) {
   };
 
   const chosen = matchPreset(formData);
+  const filled = ["length", "breadth", "height"].some((k) => formData[k] !== "" && formData[k] != null);
   const summary = parcelSummary(formData);
   const advice = parcelAdvice(formData);
   const inInch = sideUnit === "inch";
@@ -98,29 +101,25 @@ export default function ParcelSizeFields({ formData, setFormData }) {
         </h4>
       </div>
 
-      {/* 1. ready packing sizes */}
+      {/* 1. ready packing sizes (one dropdown; the size boxes below are filled by it) */}
       <div className="space-y-1.5" data-testid="parcel-presets">
         <p className={labelCls}>Pick your packing</p>
-        <div className="flex flex-wrap gap-2">
-          {PACKING_PRESETS.map((p) => {
-            const on = chosen?.id === p.id;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => pickPreset(p)}
-                data-testid={`parcel-preset-${p.id}`}
-                aria-pressed={on}
-                title={`${p.example} — ${p.length} x ${p.breadth} x ${p.height} cm`}
-                className={`rounded-xl border px-3 py-1.5 text-left text-[11px] font-bold transition ${
-                  on ? "border-primary bg-primary/10 text-primary" : "border-slate-200 bg-white text-slate-700 hover:border-primary/60"
-                }`}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
+        <ThemedSelect
+          value={chosen?.id || ""}
+          onChange={(e) => {
+            const p = PACKING_PRESETS.find((x) => x.id === e.target.value);
+            if (p) pickPreset(p);
+          }}
+          data-testid="parcel-preset-select"
+          className={presetCls}
+        >
+          <option value="">{filled ? "Your own size" : "Select your packing"}</option>
+          {PACKING_PRESETS.map((p) => (
+            <option key={p.id} value={p.id} data-hint={p.example}>
+              {p.label}
+            </option>
+          ))}
+        </ThemedSelect>
       </div>
 
       {/* 2. the numbers */}
