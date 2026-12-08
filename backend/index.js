@@ -160,6 +160,8 @@ function createApp() {
       "X-Admin-Request",
       "X-Skip-Cache",
     ],
+    // The browser may read the renewed login token (sliding session, see authMiddleware maybeRefreshToken).
+    exposedHeaders: ["X-Refreshed-Token"],
     // Let the browser remember the preflight answer. Without this every cross-origin API call
     // (the mobile app always is one) sends an extra OPTIONS request first. Chrome caps it at 2h.
     maxAge: 86400,

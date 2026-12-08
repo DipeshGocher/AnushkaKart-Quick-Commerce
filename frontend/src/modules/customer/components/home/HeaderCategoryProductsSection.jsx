@@ -374,7 +374,10 @@ const HeaderCategoryProductsSection = ({ latitude, longitude, heroConfig = null 
           (b) => b && b.imageUrl && b.status !== "inactive"
         );
         let sectionBanners = [];
-        if (customCmsBanner && customCmsBanner.imageUrl) {
+        if (customCmsBanner && customCmsBanner.status === "inactive") {
+          // the admin set this section's banner to "Hide": show no banner here (not even the default one)
+          sectionBanners = [];
+        } else if (customCmsBanner && customCmsBanner.imageUrl) {
           sectionBanners = [
             {
               imageUrl: customCmsBanner.imageUrl,

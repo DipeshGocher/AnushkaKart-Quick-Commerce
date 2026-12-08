@@ -29,6 +29,34 @@ function extractJwtFromHeaders(req) {
 }
 
 /* ===============================
+   Sliding session: an active person must not be logged out
+================================ */
+// Login tokens carry only these claims. Anything else (a one-time or special token) is never renewed.
+const LOGIN_TOKEN_CLAIMS = new Set(["id", "role", "rid"]);
+const LOGIN_TOKEN_ROLES = new Set(["admin", "seller", "customer", "user", "delivery"]);
+
+/**
+ * When a valid login token is past half of its life, send a fresh one in the X-Refreshed-Token header.
+ * The app stores it, so somebody who keeps using the panel is never logged out; only a person who stays
+ * away for the whole token life (JWT_EXPIRES_IN) has to log in again.
+ */
+export const maybeRefreshToken = (res, decoded, now = Math.floor(Date.now() / 1000)) => {
+  try {
+    if (!decoded?.exp || !decoded?.iat || !decoded?.id) return null;
+    if (!LOGIN_TOKEN_ROLES.has(decoded.role)) return null;
+    const { iat, exp, ...claims } = decoded;
+    if (Object.keys(claims).some((k) => !LOGIN_TOKEN_CLAIMS.has(k))) return null;
+    const lifetime = exp - iat;
+    if (lifetime <= 0 || exp - now > lifetime / 2) return null;
+    const fresh = jwt.sign(claims, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || "30d" });
+    res.setHeader("X-Refreshed-Token", fresh);
+    return fresh;
+  } catch {
+    return null; // a failed renewal must never break the request itself
+  }
+};
+
+/* ===============================
    Verify Token
 ================================ */
 export const verifyToken = async (req, res, next) => {
@@ -74,6 +102,7 @@ export const verifyToken = async (req, res, next) => {
     }
   }
 
+  maybeRefreshToken(res, decoded);
   return next();
 };
 

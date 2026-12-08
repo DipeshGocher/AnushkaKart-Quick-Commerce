@@ -21,6 +21,12 @@ const textOf = (node) =>
     .map((n) => (typeof n === "string" || typeof n === "number" ? String(n) : ""))
     .join("");
 
+/** Children as a flat list: a <>...</> fragment (a shared set of options) is opened up. */
+const flattenOptions = (children) =>
+  React.Children.toArray(children).flatMap((c) =>
+    React.isValidElement(c) && c.type === React.Fragment ? flattenOptions(c.props.children) : [c]
+  );
+
 export default function ThemedSelect({
   value = "",
   onChange,
@@ -40,7 +46,7 @@ export default function ThemedSelect({
 
   const options = useMemo(
     () =>
-      React.Children.toArray(children)
+      flattenOptions(children)
         .filter((c) => React.isValidElement(c) && c.type === "option")
         .map((c) => ({
           value: String(c.props.value ?? textOf(c.props.children)),

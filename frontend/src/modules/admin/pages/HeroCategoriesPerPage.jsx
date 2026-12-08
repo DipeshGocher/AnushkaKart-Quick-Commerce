@@ -1,10 +1,8 @@
 import React, { useEffect, useState, useMemo } from "react";
 import {
-  HiOutlinePencilSquare,
   HiOutlinePhoto,
   HiOutlinePlus,
   HiOutlineXMark,
-  HiOutlineMagnifyingGlass,
   HiOutlineCheck,
   HiOutlineArrowUp,
   HiOutlineArrowDown,
@@ -12,9 +10,9 @@ import {
   HiOutlineTrash,
   HiOutlineTag,
   HiOutlineBolt,
-  HiOutlineTableCells,
   HiOutlineArrowPath,
   HiOutlineSun,
+  HiOutlineStar,
 } from "react-icons/hi2";
 import { adminApi } from "../services/adminApi";
 import Card from "@shared/components/ui/Card";
@@ -22,6 +20,8 @@ import { useToast } from "@shared/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import { getDefaultHomeHeroBanners } from "@shared/constants/homeHeroDefaults";
 import { clearAllCache } from "@/core/api/dedupe";
+import ThemedSelect from "@shared/components/ThemedSelect";
+import MultiSelectDropdown from "@shared/components/MultiSelectDropdown";
 
 // Default banners for "All" page header category sections
 import freshGroceryAllBanner from "@/assets/banners/fresh_grocery_all_banner.jpg";
@@ -80,6 +80,58 @@ const ensureValidHex = (val, fallback = "#ffffff") => {
   return fallback;
 };
 
+const showHideCls =
+  "w-full px-3.5 py-2 bg-white rounded-xl text-xs font-bold text-slate-900 border border-slate-200 outline-none cursor-pointer focus:border-indigo-500";
+
+/** One colour box: picker + typed value + ready colours. Same look as the other colour boxes of this page. */
+function ColorField({ label, tag, value, onChange, presets, placeholder, fallback = "#ffffff", testId }) {
+  return (
+    <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2" data-testid={testId}>
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-xs font-bold text-slate-800">{label}</label>
+        {tag ? <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{tag}</span> : null}
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          value={ensureValidHex(value, fallback)}
+          onChange={(e) => onChange(e.target.value.toLowerCase())}
+          className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
+        />
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          data-testid={testId ? testId + "-text" : undefined}
+          className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
+          placeholder={placeholder}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+        {presets.map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => onChange(c)}
+            className={cn(
+              "w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110",
+              value === c && "ring-2 ring-indigo-500 ring-offset-1"
+            )}
+            style={{ background: c }}
+            title={c}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const SECTION_VISIBILITY_OPTIONS = (
+  <>
+    <option value="active">Show on the app</option>
+    <option value="hidden">Hide from the app</option>
+  </>
+);
+
 export default function HeroCategoriesPerPage() {
   const { showToast } = useToast();
   const [headers, setHeaders] = useState([]);
@@ -113,7 +165,6 @@ export default function HeroCategoriesPerPage() {
   // Products available for category top deals selection
   const [categoryProducts, setCategoryProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(false);
-  const [productSearchQuery, setProductSearchQuery] = useState("");
   const [subcatSearchQuery, setSubcatSearchQuery] = useState("");
 
   // Curated Category Deals states
@@ -123,7 +174,6 @@ export default function HeroCategoriesPerPage() {
   const [formCuratedBottomBgColor, setFormCuratedBottomBgColor] = useState("");
   const [formCuratedTextColor, setFormCuratedTextColor] = useState("#FFFFFF");
   const [formCuratedItems, setFormCuratedItems] = useState([]);
-  const [curatedSearchQuery, setCuratedSearchQuery] = useState("");
 
   // Greeting Section states ("Good afternoon..." on "All" page)
   const [formGreetingEnabled, setFormGreetingEnabled] = useState(true);
@@ -136,7 +186,6 @@ export default function HeroCategoriesPerPage() {
   const [formGreetingCardNameBgColor, setFormGreetingCardNameBgColor] = useState("#2563eb");
   const [formGreetingCardNameTextColor, setFormGreetingCardNameTextColor] = useState("#FFFFFF");
   const [formGreetingCategoryIds, setFormGreetingCategoryIds] = useState([]);
-  const [greetingCatSearchQuery, setGreetingCatSearchQuery] = useState("");
   const [extraCategoryInfo, setExtraCategoryInfo] = useState({});
 
   const [saving, setSaving] = useState(false);
@@ -268,7 +317,6 @@ export default function HeroCategoriesPerPage() {
     setFormBestSellingTitle("Best Selling Categories");
     setFormBestSellingCategoryIds([]);
     setCategoryProducts([]);
-    setProductSearchQuery("");
     setSubcatSearchQuery("");
     setFormCuratedDealsEnabled(true);
     setFormCuratedDealsTitle("");
@@ -276,7 +324,6 @@ export default function HeroCategoriesPerPage() {
     setFormCuratedBottomBgColor("");
     setFormCuratedTextColor("#FFFFFF");
     setFormCuratedItems([]);
-    setCuratedSearchQuery("");
     setFormGreetingEnabled(true);
     setFormGreetingTitle("Good Afternoon, {name}! ☀️");
     setFormGreetingTitleColor("#242424");
@@ -287,7 +334,6 @@ export default function HeroCategoriesPerPage() {
     setFormGreetingCardNameBgColor("#2563eb");
     setFormGreetingCardNameTextColor("#FFFFFF");
     setFormGreetingCategoryIds([]);
-    setGreetingCatSearchQuery("");
 
     try {
       const res = await adminApi.getHeroConfig({
@@ -478,7 +524,7 @@ export default function HeroCategoriesPerPage() {
       setEditingRow(row);
       loadConfigIntoState(row);
       // Reset active tab if current tab is not applicable to target page
-      if (row.pageType !== "home" && (activeTab === "greetingCategories" || activeTab === "sectionBanners")) {
+      if (row.pageType !== "home" && (activeTab === "greetingCategories" || activeTab === "sectionBanners" || activeTab === "bestSelling")) {
         setActiveTab("heroBanners");
       }
     }
@@ -547,13 +593,6 @@ export default function HeroCategoriesPerPage() {
     }
   };
 
-  const toggleTopDealProduct = (prodId) => {
-    const idStr = String(prodId);
-    setFormTopDealsProductIds((prev) =>
-      prev.includes(idStr) ? prev.filter((id) => id !== idStr) : [...prev, idStr]
-    );
-  };
-
   const toggleGreetingCategory = (catId) => {
     const idStr = String(catId);
     setFormGreetingCategoryIds((prev) =>
@@ -573,19 +612,28 @@ export default function HeroCategoriesPerPage() {
     });
   };
 
-  const addCuratedItem = (sub) => {
-    const subId = String(sub._id || sub.id);
-    if (formCuratedItems.some((it) => String(it.categoryId) === subId)) return;
-    setFormCuratedItems((prev) => [
-      ...prev,
-      {
-        categoryId: subId,
-        title: sub.name,
-        offerText: "Min. 50% Off",
-        imageUrl: sub.image || sub.icon || "",
-        slug: sub.slug || "",
-      },
-    ]);
+  /** The dropdown gives the whole new list of chosen sub categories: new ones become cards, removed ones are dropped. */
+  const setCuratedSelection = (nextIds) => {
+    const wanted = nextIds.map(String);
+    const wantedSet = new Set(wanted);
+    setFormCuratedItems((prev) => {
+      const kept = prev.filter((it) => !it.categoryId || wantedSet.has(String(it.categoryId)));
+      const have = new Set(kept.map((it) => String(it.categoryId)));
+      const added = [];
+      for (const id of wanted) {
+        if (have.has(id)) continue;
+        const sub = scopedAvailableSubcategories.find((x) => String(x._id || x.id) === id);
+        if (!sub) continue;
+        added.push({
+          categoryId: id,
+          title: sub.name,
+          offerText: "Min. 50% Off",
+          imageUrl: sub.image || sub.icon || "",
+          slug: sub.slug || "",
+        });
+      }
+      return [...kept, ...added];
+    });
   };
 
   const removeCuratedItem = (idx) => {
@@ -787,16 +835,6 @@ export default function HeroCategoriesPerPage() {
     }
   };
 
-  const filteredProducts = categoryProducts.filter((p) => {
-    if (!productSearchQuery.trim()) return true;
-    const q = productSearchQuery.toLowerCase();
-    return (
-      (p.name || "").toLowerCase().includes(q) ||
-      (p.sku || "").toLowerCase().includes(q) ||
-      (p.brand || "").toLowerCase().includes(q)
-    );
-  });
-
   const categoryNameMap = useMemo(() => {
     const map = new Map();
     (headers || []).forEach((h) => {
@@ -846,16 +884,6 @@ export default function HeroCategoriesPerPage() {
     return list;
   }, [allCategories, allSubcategories]);
 
-  const filteredGreetingCategories = useMemo(() => {
-    if (!greetingCatSearchQuery.trim()) return allSelectableGreetingItems;
-    const q = greetingCatSearchQuery.toLowerCase();
-    return allSelectableGreetingItems.filter(
-      (c) =>
-        (c.name || "").toLowerCase().includes(q) ||
-        (c.group || "").toLowerCase().includes(q)
-    );
-  }, [allSelectableGreetingItems, greetingCatSearchQuery]);
-
   const scopedAvailableSubcategories = (allSubcategories || []).filter((s) => {
     if (!editingRow) return false;
     if (editingRow.pageType === "home") return true;
@@ -867,15 +895,32 @@ export default function HeroCategoriesPerPage() {
     return matchesHeaderId || matchesHeaderName;
   });
 
-  const filteredScopedSubcategories = scopedAvailableSubcategories.filter((s) => {
-    if (!curatedSearchQuery.trim()) return true;
-    const q = curatedSearchQuery.toLowerCase();
-    return (
-      (s.name || "").toLowerCase().includes(q) ||
-      (s.parentName || "").toLowerCase().includes(q) ||
-      (s.headerName || "").toLowerCase().includes(q)
-    );
-  });
+  // What each dropdown offers (value = id; the small grey line tells where the item lives)
+  const greetingOptions = allSelectableGreetingItems.map((c) => ({
+    value: c._id,
+    label: c.name,
+    sub: c.group,
+    image: c.image || "",
+  }));
+  const topDealOptions = categoryProducts.map((p) => ({
+    value: String(p._id || p.id),
+    label: p.name,
+    sub: "Rs. " + (p.salePrice || p.price || 0),
+    image: p.mainImage || p.image || p.variants?.[0]?.images?.[0] || "",
+  }));
+  const curatedOptions = scopedAvailableSubcategories.map((x) => ({
+    value: String(x._id || x.id),
+    label: x.name,
+    sub: [x.headerName, x.parentName].filter(Boolean).join(" > "),
+    image: x.image || x.icon || "",
+  }));
+  const bestSellingOptions = (allSubcategories || []).map((x) => ({
+    value: String(x._id || x.id),
+    label: x.name,
+    sub: [x.headerName, x.parentName].filter(Boolean).join(" > "),
+    image: x.image || x.icon || "",
+  }));
+  const curatedValues = formCuratedItems.map((it) => String(it.categoryId || "")).filter(Boolean);
 
   // Dynamic tabs definition based on active page
   const tabs = useMemo(() => {
@@ -883,60 +928,54 @@ export default function HeroCategoriesPerPage() {
       return [
         {
           id: "heroBanners",
-          label: "Hero Carousel Banners",
+          label: "Top Banners",
           icon: HiOutlinePhoto,
           count: formBanners.filter((b) => b && b.imageUrl).length,
         },
         {
           id: "greetingCategories",
-          label: "Greeting Categories",
+          label: "Welcome & Categories",
           icon: HiOutlineSun,
           count: formGreetingCategoryIds.length,
         },
         {
           id: "curatedDeals",
-          label: "Curated Deals (Cards)",
+          label: "Deal Cards",
           icon: HiOutlineSparkles,
           count: formCuratedItems.length,
         },
         {
-          id: "sectionBanners",
-          label: "Category Section Banners",
-          icon: HiOutlineTag,
-          count: formSectionBanners.filter((s) => s.banners?.[0]?.imageUrl).length,
+          id: "bestSelling",
+          label: "Best Selling",
+          icon: HiOutlineStar,
+          count: formBestSellingCategoryIds.length,
         },
         {
-          id: "overviewTable",
-          label: "Pages Overview",
-          icon: HiOutlineTableCells,
-          count: null,
+          id: "sectionBanners",
+          label: "Section Banners",
+          icon: HiOutlineTag,
+          count: formSectionBanners.filter((s) => s.banners?.[0]?.imageUrl).length,
         },
       ];
     } else {
       return [
         {
           id: "heroBanners",
-          label: "Category Hero Banner",
+          label: "Top Banner",
           icon: HiOutlinePhoto,
           count: formBanners[0]?.imageUrl ? 1 : 0,
         },
         {
-          id: "topDeals",
-          label: "Top Deals on Products",
-          icon: HiOutlineBolt,
-          count: formTopDealsProductIds.length,
-        },
-        {
           id: "curatedDeals",
-          label: "Curated Category Deals",
+          label: "Deal Cards",
           icon: HiOutlineSparkles,
           count: formCuratedItems.length,
         },
         {
-          id: "overviewTable",
-          label: "Pages Overview",
-          icon: HiOutlineTableCells,
-          count: null,
+          id: "topDeals",
+          label: "Top Deals",
+          icon: HiOutlineBolt,
+          count: formTopDealsProductIds.length,
         },
       ];
     }
@@ -947,6 +986,7 @@ export default function HeroCategoriesPerPage() {
     formCuratedItems,
     formSectionBanners,
     formTopDealsProductIds,
+    formBestSellingCategoryIds,
   ]);
 
   if (loading) {
@@ -955,7 +995,7 @@ export default function HeroCategoriesPerPage() {
         <div className="flex flex-col items-center gap-3">
           <HiOutlineArrowPath className="h-8 w-8 text-indigo-600 animate-spin" />
           <p className="text-sm font-semibold text-slate-500">
-            Loading Hero & Page Banners Studio...
+            Loading...
           </p>
         </div>
       </div>
@@ -973,59 +1013,58 @@ export default function HeroCategoriesPerPage() {
             </div>
             <div>
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                Hero & Page Banners Studio
+                Hero & Page Banners
               </h1>
               <p className="text-xs text-slate-500 font-medium">
-                Customize banners, top deals products, greeting categories, and curated deal cards for Home and individual category pages.
+                Choose a page, then decide what customers see on it: banners, welcome box, deal cards and products. Only what you select is shown.
               </p>
             </div>
           </div>
         </div>
 
         {/* Global Save Button */}
-        {activeTab !== "overviewTable" && (
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={saving}
-            className="flex items-center justify-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
-          >
-            {saving ? (
-              <>
-                <HiOutlineArrowPath className="h-4 w-4 animate-spin" />
-                <span>Saving Changes...</span>
-              </>
-            ) : (
-              <>
-                <HiOutlineCheck className="h-4 w-4 stroke-[2.5]" />
-                <span>Save Configuration</span>
-              </>
-            )}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={saving}
+          className="flex items-center justify-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
+        >
+          {saving ? (
+            <>
+              <HiOutlineArrowPath className="h-4 w-4 animate-spin" />
+              <span>Saving Changes...</span>
+            </>
+          ) : (
+            <>
+              <HiOutlineCheck className="h-4 w-4 stroke-[2.5]" />
+              <span>Save Configuration</span>
+            </>
+          )}
+        </button>
       </div>
 
       {/* ── 2. HEADER CATEGORY (PAGE) SELECTOR CARD (MATCHING BESTSELLERS IMAGE) ── */}
       <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1.5 flex-1 max-w-md">
+          <div className="space-y-1.5 flex-1 max-w-xs">
             <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-              <span>Header Category (Page)</span>
+              <span>Page to change</span>
             </label>
-            <select
+            <ThemedSelect
               value={selectedPageId}
               onChange={(e) => handlePageSelect(e.target.value)}
+              data-testid="hero-page-select"
               className="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100/70 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none cursor-pointer transition-colors shadow-2xs"
             >
-              <option value="home">Home Page (All)</option>
+              <option value="home">Home page</option>
               {headers.map((h) => (
                 <option key={h._id} value={h._id}>
-                  {h.name} Category Page
+                  {h.name} page
                 </option>
               ))}
-            </select>
+            </ThemedSelect>
             <p className="text-[11px] text-slate-400 font-medium">
-              Select which tab/page this config applies to.
+              Pick the page you want to change. Then use the tabs below.
             </p>
           </div>
 
@@ -1035,7 +1074,7 @@ export default function HeroCategoriesPerPage() {
               <span className="text-indigo-400">•</span>
               <span>
                 {editingRow.pageType === "home"
-                  ? `${formBanners.length} carousel banners`
+                  ? `${formBanners.length} top banner${formBanners.length === 1 ? "" : "s"}`
                   : formBanners[0]?.imageUrl
                   ? "Custom banner active"
                   : "Default banner"}
@@ -1091,14 +1130,12 @@ export default function HeroCategoriesPerPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-black text-slate-900">
-                {editingRow.pageType === "home"
-                  ? "Hero Banners (Carousel)"
-                  : `Hero Banner (${editingRow.label})`}
+                {editingRow.pageType === "home" ? "Top Banners (slider)" : `Top Banner (${editingRow.label} page)`}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 {editingRow.pageType === "home"
-                  ? "Main top carousel banners for 'All' (Home) page (multiple banners supported, auto-sliding)."
-                  : `Top banner image displayed when visiting the ${editingRow.label} category page (single banner only).`}
+                  ? "These banners slide at the top of the Home page. Add as many as you want. A banner set to Hide is not shown."
+                  : `One banner at the top of the ${editingRow.label} page.`}
               </p>
             </div>
             {editingRow.pageType === "home" && (
@@ -1182,7 +1219,7 @@ export default function HeroCategoriesPerPage() {
                       <span className="text-[11px] font-medium text-slate-400">
                         {editingRow.pageType !== "home" && item.isDefault
                           ? "(Default Category Banner)"
-                          : "Recommended 1920 × 500 px or high-res"}
+                          : "Best size 1920 × 500 px"}
                       </span>
                     </div>
 
@@ -1196,7 +1233,7 @@ export default function HeroCategoriesPerPage() {
                           })
                         }
                         className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                        placeholder="Image URL (or click Upload Banner above)"
+                        placeholder="Picture link (or press Upload Banner)"
                       />
                       <input
                         value={item.linkValue || ""}
@@ -1204,9 +1241,24 @@ export default function HeroCategoriesPerPage() {
                           updateBannerItem(idx, { linkValue: e.target.value })
                         }
                         className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                        placeholder="Banner link (e.g. /category/electronics)"
+                        placeholder="Where it opens, e.g. /category/electronics"
                       />
                     </div>
+
+                    {item.imageUrl && !item.isDefault ? (
+                      <div className="flex items-center gap-2.5 max-w-xs">
+                        <span className="text-[11px] font-bold text-slate-600 shrink-0">On the app</span>
+                        <ThemedSelect
+                          value={item.status === "inactive" ? "inactive" : "active"}
+                          onChange={(e) => updateBannerItem(idx, { status: e.target.value })}
+                          data-testid={"hero-banner-status-" + idx}
+                          className={showHideCls}
+                        >
+                          <option value="active">Show</option>
+                          <option value="inactive">Hide</option>
+                        </ThemedSelect>
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Remove Button for Carousel items */}
@@ -1228,7 +1280,7 @@ export default function HeroCategoriesPerPage() {
           {/* Bottom Save Action Bar */}
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="text-xs text-slate-500 font-medium">
-              Save changes to update banners on {editingRow.label}.
+              Press Save to show these banners on the {editingRow.label} page.
             </span>
             <button
               type="button"
@@ -1259,34 +1311,33 @@ export default function HeroCategoriesPerPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-black text-slate-900">
-                  Greeting & Featured Categories
+                  Welcome Box & Categories
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700">
-                  Home Section
+                  Home page
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Manage customer greeting title, card colors, and featured categories displayed below the hero carousel.
+                The welcome box under the top banners: a greeting, then a row of category cards. Only the categories you select are shown.
               </p>
             </div>
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <span className="text-xs font-bold text-slate-700">
-                {formGreetingEnabled ? "Section Active" : "Section Hidden"}
-              </span>
-              <input
-                type="checkbox"
-                checked={formGreetingEnabled}
-                onChange={(e) => setFormGreetingEnabled(e.target.checked)}
-                className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
-              />
-            </label>
+            <div className="w-full sm:w-52">
+              <ThemedSelect
+                value={formGreetingEnabled ? "active" : "hidden"}
+                onChange={(e) => setFormGreetingEnabled(e.target.value === "active")}
+                data-testid="greeting-visibility"
+                className={showHideCls}
+              >
+                {SECTION_VISIBILITY_OPTIONS}
+              </ThemedSelect>
+            </div>
           </div>
 
           {/* Greeting Config Inputs */}
           <div className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                Greeting Title <span className="text-slate-400 font-normal">(Use {"{name}"} for customer name)</span>
+                Welcome text <span className="text-slate-400 font-normal">(write {"{name}"} to show the customer name)</span>
               </label>
               <input
                 value={formGreetingTitle}
@@ -1296,15 +1347,47 @@ export default function HeroCategoriesPerPage() {
               />
             </div>
 
+            {/* The welcome box itself: its background and the colour of the welcome text */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5" data-testid="welcome-box-colors">
+              <ColorField
+                testId="greeting-bg"
+                label="Welcome box background"
+                tag="Whole box"
+                value={formGreetingBgColor}
+                onChange={setFormGreetingBgColor}
+                fallback="#ffeb9c"
+                placeholder="#ffeb9c or linear-gradient(...)"
+                presets={[
+                  "linear-gradient(135deg, #ffe078 0%, #ffeb9c 50%, #fff2bc 100%)",
+                  "#ffffff",
+                  "#f1f5f9",
+                  "#dcfce7",
+                  "#dbeafe",
+                  "#fce7f3",
+                  "#0f172a",
+                ]}
+              />
+              <ColorField
+                testId="greeting-title-color"
+                label="Welcome text color"
+                tag="Text"
+                value={formGreetingTitleColor}
+                onChange={setFormGreetingTitleColor}
+                fallback="#242424"
+                placeholder="#242424"
+                presets={["#242424", "#ffffff", "#0f172a", "#7c2d12", "#14532d", "#1e3a8a"]}
+              />
+            </div>
+
             {/* 3 Color Pickers: Top BG, Bottom Name Bar BG, Name Bar Text Color */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               {/* 1. Card Top Image BG */}
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Card Top Image BG
+                    Card picture background
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Upper Card</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Top part</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1341,9 +1424,9 @@ export default function HeroCategoriesPerPage() {
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Card Bottom Strip Color
+                    Card name strip color
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Bottom Bar</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Bottom part</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1380,9 +1463,9 @@ export default function HeroCategoriesPerPage() {
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Card Text Color
+                    Card name text color
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Font Color</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Text</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1416,39 +1499,42 @@ export default function HeroCategoriesPerPage() {
               </div>
             </div>
 
-            {/* Mini Live Preview (Exact customer look) */}
-            <div className="p-3.5 sm:p-4 bg-emerald-50/70 rounded-2xl border border-emerald-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-xs font-extrabold text-emerald-950 flex items-center gap-1.5">
-                  Welcome to Anushka Connect, Rahul! ☀️
-                </span>
-                <span className="text-[11px] text-emerald-700/90 font-medium block mt-0.5">
-                  Mini Live Preview (Exact customer look with your selected colors)
-                </span>
-              </div>
-              <div className="flex-shrink-0 flex items-center gap-3 self-center sm:self-auto">
-                <div
-                  className="w-24 rounded-xl overflow-hidden shadow-sm border border-black/5 flex flex-col"
-                  style={{ backgroundColor: formGreetingCardBgColor || "#ffffff" }}
-                >
+            {/* Live preview: the welcome box as the customer sees it */}
+            <div
+              className="rounded-2xl border border-black/10 p-3.5 sm:p-4 space-y-3 overflow-hidden"
+              style={{ background: formGreetingBgColor || "#ffeb9c" }}
+              data-testid="welcome-preview"
+            >
+              <span
+                className="text-sm font-extrabold block"
+                style={{ color: formGreetingTitleColor || "#242424" }}
+                data-testid="welcome-preview-title"
+              >
+                {(formGreetingTitle || "Welcome, {name}!").replace(/\{name\}/gi, "Rahul")}
+              </span>
+              <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
+                {(formGreetingCategoryIds.length > 0
+                  ? formGreetingCategoryIds.slice(0, 4).map((id) => {
+                      const c = categoryNameMap.get(String(id)) || extraCategoryInfo[String(id)];
+                      return { name: c?.name || "Category", image: c?.image || c?.icon || "" };
+                    })
+                  : [{ name: "Sample category", image: "" }]
+                ).map((c, i) => (
                   <div
-                    className="w-full h-12 flex items-center justify-center p-1"
+                    key={i}
+                    className="w-24 shrink-0 rounded-xl overflow-hidden shadow-sm border border-black/5 flex flex-col"
                     style={{ backgroundColor: formGreetingCardBgColor || "#ffffff" }}
                   >
-                    <span className="text-xl">🧸</span>
+                    <div className="w-full h-14 flex items-center justify-center p-1" style={{ backgroundColor: formGreetingCardBgColor || "#ffffff" }}>
+                      {c.image ? <img src={c.image} alt="" className="h-full w-full object-contain" /> : <span className="text-xl">🧸</span>}
+                    </div>
+                    <div className="w-full py-1.5 px-1.5 text-center" style={{ backgroundColor: formGreetingCardNameBgColor || "#2563eb" }}>
+                      <span className="text-[10px] font-bold tracking-tight truncate block" style={{ color: formGreetingCardNameTextColor || "#ffffff" }}>
+                        {c.name}
+                      </span>
+                    </div>
                   </div>
-                  <div
-                    className="w-full py-1.5 px-1.5 flex items-center justify-center text-center transition-colors"
-                    style={{ backgroundColor: formGreetingCardNameBgColor || "#2563eb" }}
-                  >
-                    <span
-                      className="text-[10px] font-bold tracking-tight truncate w-full"
-                      style={{ color: formGreetingCardNameTextColor || "#ffffff" }}
-                    >
-                      Sample Category
-                    </span>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
           </div>
@@ -1457,7 +1543,7 @@ export default function HeroCategoriesPerPage() {
           {formGreetingCategoryIds.length > 0 && (
             <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2">
               <span className="text-xs font-bold text-slate-700 block">
-                Selected Categories Display Order ({formGreetingCategoryIds.length} categories active):
+                Order on the app ({formGreetingCategoryIds.length} selected). Use the arrows to move:
               </span>
               <div className="flex flex-wrap gap-2">
                 {formGreetingCategoryIds.map((catId, idx) => {
@@ -1525,74 +1611,31 @@ export default function HeroCategoriesPerPage() {
             </div>
           )}
 
-          {/* ── 3-COLUMN SELECTABLE CATEGORY CARDS GRID (MATCHING IMAGE 1 BESTSELLERS) ── */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
-                Select Categories to Display
-              </label>
-              <div className="relative w-full sm:w-64">
-                <HiOutlineMagnifyingGlass className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={greetingCatSearchQuery}
-                  onChange={(e) => setGreetingCatSearchQuery(e.target.value)}
-                  placeholder="Search categories..."
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[400px] overflow-y-auto pr-1">
-              {filteredGreetingCategories.map((cat) => {
-                const idStr = String(cat._id);
-                const isSelected = formGreetingCategoryIds.includes(idStr);
-                return (
-                  <label
-                    key={cat._id}
-                    className={cn(
-                      "flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer select-none",
-                      isSelected
-                        ? "bg-indigo-50/50 border-indigo-400 shadow-2xs ring-1 ring-indigo-400/20"
-                        : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50"
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleGreetingCategory(idStr)}
-                      className="w-4 h-4 text-indigo-600 rounded cursor-pointer shrink-0"
-                    />
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                      <img
-                        src={cat.image || "https://cdn-icons-png.flaticon.com/128/2321/2321831.png"}
-                        alt={cat.name}
-                        className="w-full h-full object-contain p-1"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = "https://cdn-icons-png.flaticon.com/128/2321/2321831.png";
-                        }}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs font-bold text-slate-900 block truncate">
-                        {cat.name}
-                      </span>
-                      {cat.group && (
-                        <span className="text-[10px] text-slate-400 font-medium truncate block">
-                          {cat.group}
-                        </span>
-                      )}
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
+          {/* Which categories the welcome box shows */}
+          <div className="space-y-2 pt-2">
+            <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
+              Categories to show
+            </label>
+            <p className="text-[11px] text-slate-400">
+              Open the list and tick the categories. Only the ticked ones are shown on the app. If you tick none, all main categories are shown.
+            </p>
+            <MultiSelectDropdown
+              triggerClassName="max-w-xs"
+              data-testid="greeting-categories"
+              options={greetingOptions}
+              values={formGreetingCategoryIds}
+              onChange={setFormGreetingCategoryIds}
+              placeholder="Select categories"
+              searchPlaceholder="Search categories..."
+              showChips={false}
+              noun="categories selected"
+            />
           </div>
 
           {/* Bottom Save Action Bar */}
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="text-xs text-slate-500 font-medium">
-              Save your changes to update greeting and categories immediately.
+              Press Save to show these changes on the app.
             </span>
             <button
               type="button"
@@ -1621,17 +1664,17 @@ export default function HeroCategoriesPerPage() {
         <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
           <div className="pb-4 border-b border-slate-100">
             <h2 className="text-base font-black text-slate-900">
-              Top Deals Section ({editingRow.label})
+              Top Deals ({editingRow.label} page)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Customize the Top Deals title, background banner colors, and pick the featured products for this category page.
+              A coloured strip with the products you select. Only the products you select are shown.
             </p>
           </div>
 
           <div className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                Section Heading
+                Heading
               </label>
               <input
                 value={formTopDealsTitle}
@@ -1646,9 +1689,9 @@ export default function HeroCategoriesPerPage() {
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Banner Background Color
+                    Strip background
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Banner BG</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Background</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1685,9 +1728,9 @@ export default function HeroCategoriesPerPage() {
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Banner Text Color
+                    Strip text color
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Text Color</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Text</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1739,7 +1782,7 @@ export default function HeroCategoriesPerPage() {
                   className="text-[11px] font-medium opacity-90 block mt-0.5"
                   style={{ color: formTopDealsTextColor || "#ffffff" }}
                 >
-                  Customer view with your selected background & text color
+                  How the strip looks on the app
                 </span>
               </div>
               <div className="flex-shrink-0 flex items-center gap-2 self-center sm:self-auto bg-white/10 p-2 rounded-xl backdrop-blur-xs border border-white/20">
@@ -1748,99 +1791,32 @@ export default function HeroCategoriesPerPage() {
             </div>
           </div>
 
-          {/* ── 3-COLUMN SELECTABLE PRODUCTS CARDS GRID (MATCHING IMAGE 1) ── */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
-                  Select Featured Products ({formTopDealsProductIds.length} selected)
-                </label>
-                <p className="text-[11px] text-slate-400">
-                  Click on any product to toggle its inclusion in the Top Deals slider.
-                </p>
-              </div>
-              <div className="relative w-full sm:w-64">
-                <HiOutlineMagnifyingGlass className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={productSearchQuery}
-                  onChange={(e) => setProductSearchQuery(e.target.value)}
-                  placeholder="Search products..."
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
-
-            {productsLoading ? (
-              <div className="py-8 text-center text-slate-400 font-bold text-xs">
-                Loading products for {editingRow.label}...
-              </div>
-            ) : filteredProducts.length === 0 ? (
-              <div className="py-8 text-center text-slate-400 text-xs">
-                No products found matching your search.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[440px] overflow-y-auto pr-1">
-                {filteredProducts.map((p) => {
-                  const idStr = String(p._id || p.id);
-                  const isSelected = formTopDealsProductIds.includes(idStr);
-                  const img =
-                    p.mainImage ||
-                    p.image ||
-                    p.variants?.[0]?.images?.[0] ||
-                    "";
-                  return (
-                    <label
-                      key={idStr}
-                      className={cn(
-                        "flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer select-none",
-                        isSelected
-                          ? "bg-indigo-50/50 border-indigo-400 shadow-2xs ring-1 ring-indigo-400/20"
-                          : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50"
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleTopDealProduct(idStr)}
-                        className="w-4 h-4 text-indigo-600 rounded cursor-pointer shrink-0"
-                      />
-                      <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                        {img ? (
-                          <img
-                            src={img}
-                            alt={p.name}
-                            className="w-full h-full object-contain p-1"
-                          />
-                        ) : (
-                          <HiOutlinePhoto className="w-5 h-5 text-slate-300" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <span className="text-xs font-bold text-slate-900 block truncate">
-                          {p.name}
-                        </span>
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 mt-0.5">
-                          <span className="text-emerald-600 font-bold">
-                            ₹{p.salePrice || p.price}
-                          </span>
-                          {p.originalPrice > (p.salePrice || p.price) && (
-                            <span className="line-through text-slate-400 text-[10px]">
-                              ₹{p.originalPrice}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
+          {/* Which products the strip shows */}
+          <div className="space-y-2 pt-2">
+            <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
+              Products to show
+            </label>
+            <p className="text-[11px] text-slate-400">
+              Open the list and tick the products. Only the ticked ones are shown on the app.
+            </p>
+            <MultiSelectDropdown
+              triggerClassName="max-w-xs"
+              data-testid="topdeals-products"
+              options={topDealOptions}
+              values={formTopDealsProductIds}
+              onChange={setFormTopDealsProductIds}
+              loading={productsLoading}
+              placeholder="Select products"
+              searchPlaceholder="Search products..."
+              emptyText={"No products found in " + editingRow.label}
+              noun="products selected"
+            />
           </div>
 
           {/* Bottom Save Action Bar */}
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="text-xs text-slate-500 font-medium">
-              Save your changes to update top deals on {editingRow.label}.
+              Press Save to show these deals on the {editingRow.label} page.
             </span>
             <button
               type="button"
@@ -1870,29 +1846,28 @@ export default function HeroCategoriesPerPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-black text-slate-900">
-                Curated Deals Cards
+                Deal Cards
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Displays promotional deal cards with custom offer badges (e.g. &quot;Min. 50% Off&quot;).
+                Small cards with an offer line (for example &quot;Min. 50% Off&quot;). One card for each sub category you select.
               </p>
             </div>
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <span className="text-xs font-bold text-slate-700">
-                {formCuratedDealsEnabled ? "Section Active" : "Section Hidden"}
-              </span>
-              <input
-                type="checkbox"
-                checked={formCuratedDealsEnabled}
-                onChange={(e) => setFormCuratedDealsEnabled(e.target.checked)}
-                className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
-              />
-            </label>
+            <div className="w-full sm:w-52">
+              <ThemedSelect
+                value={formCuratedDealsEnabled ? "active" : "hidden"}
+                onChange={(e) => setFormCuratedDealsEnabled(e.target.value === "active")}
+                data-testid="curated-visibility"
+                className={showHideCls}
+              >
+                {SECTION_VISIBILITY_OPTIONS}
+              </ThemedSelect>
+            </div>
           </div>
 
           <div className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700">
-                Section Heading
+                Heading
               </label>
               <input
                 value={formCuratedDealsTitle}
@@ -1908,9 +1883,9 @@ export default function HeroCategoriesPerPage() {
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Card Upper Color
+                    Card top color
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Top Box</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Top part</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1947,9 +1922,9 @@ export default function HeroCategoriesPerPage() {
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Card Lower Wave Color
+                    Card bottom color
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Bottom Wave</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Bottom part</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -1986,9 +1961,9 @@ export default function HeroCategoriesPerPage() {
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-800">
-                    Text Color
+                    Text color
                   </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Font Color</span>
+                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Text</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -2026,10 +2001,10 @@ export default function HeroCategoriesPerPage() {
             <div className="p-3.5 sm:p-4 bg-slate-100/70 rounded-2xl border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <span className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
-                  ✨ Curated Deal Wave Card Preview
+                  Card preview
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
-                  Live preview with your custom upper container, bottom wave color, and text styling
+                  How one deal card looks on the app
                 </span>
               </div>
               <div className="flex-shrink-0 flex items-center gap-3 self-center sm:self-auto">
@@ -2078,15 +2053,15 @@ export default function HeroCategoriesPerPage() {
           {formCuratedItems.length > 0 && (
             <div className="space-y-3">
               <span className="text-xs font-bold text-slate-700 block">
-                Configured Deal Cards ({formCuratedItems.length} cards):
+                Your deal cards ({formCuratedItems.length}). Change the text or order here:
               </span>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="flex flex-wrap gap-2.5">
                 {formCuratedItems.map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-3 relative group"
+                    className="p-2 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2 relative group"
                   >
-                    <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
                       {item.imageUrl ? (
                         <img
                           src={item.imageUrl}
@@ -2097,7 +2072,7 @@ export default function HeroCategoriesPerPage() {
                         <HiOutlinePhoto className="w-5 h-5 text-slate-300" />
                       )}
                     </div>
-                    <div className="flex-1 min-w-0 space-y-1">
+                    <div className="w-44 min-w-0 space-y-1">
                       <input
                         value={item.title}
                         onChange={(e) =>
@@ -2115,12 +2090,12 @@ export default function HeroCategoriesPerPage() {
                         placeholder="Offer text (e.g. Min. 50% Off)"
                       />
                     </div>
-                    <div className="flex flex-col items-center gap-1">
+                    <div className="flex flex-col items-center">
                       <button
                         type="button"
                         onClick={() => moveCuratedItem(idx, -1)}
                         disabled={idx === 0}
-                        className="p-1 text-slate-400 hover:text-indigo-600 disabled:opacity-30 cursor-pointer"
+                        className="p-0.5 text-slate-400 hover:text-indigo-600 disabled:opacity-30 cursor-pointer"
                       >
                         <HiOutlineArrowUp className="w-3.5 h-3.5" />
                       </button>
@@ -2128,14 +2103,14 @@ export default function HeroCategoriesPerPage() {
                         type="button"
                         onClick={() => moveCuratedItem(idx, 1)}
                         disabled={idx === formCuratedItems.length - 1}
-                        className="p-1 text-slate-400 hover:text-indigo-600 disabled:opacity-30 cursor-pointer"
+                        className="p-0.5 text-slate-400 hover:text-indigo-600 disabled:opacity-30 cursor-pointer"
                       >
                         <HiOutlineArrowDown className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => removeCuratedItem(idx)}
-                        className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                        className="p-0.5 text-slate-400 hover:text-rose-500 cursor-pointer"
                         title="Remove deal card"
                       >
                         <HiOutlineTrash className="w-3.5 h-3.5" />
@@ -2147,81 +2122,96 @@ export default function HeroCategoriesPerPage() {
             </div>
           )}
 
-          {/* ── 3-COLUMN SELECTABLE SUBCATEGORIES GRID (MATCHING IMAGE 1) ── */}
-          <div className="space-y-3 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <label className="text-xs font-black text-slate-700 uppercase tracking-wider">
-                Add Subcategory Cards to Curated Deals
-              </label>
-              <div className="relative w-full sm:w-64">
-                <HiOutlineMagnifyingGlass className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={curatedSearchQuery}
-                  onChange={(e) => setCuratedSearchQuery(e.target.value)}
-                  placeholder="Search subcategories..."
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
-              {filteredScopedSubcategories.map((sub) => {
-                const subId = String(sub._id || sub.id);
-                const isAdded = formCuratedItems.some(
-                  (it) => String(it.categoryId) === subId
-                );
-                return (
-                  <div
-                    key={subId}
-                    onClick={() => !isAdded && addCuratedItem(sub)}
-                    className={cn(
-                      "flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer select-none",
-                      isAdded
-                        ? "bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed"
-                        : "bg-white border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/20 shadow-2xs"
-                    )}
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                      <img
-                        src={sub.image || sub.icon || "https://cdn-icons-png.flaticon.com/128/2321/2321831.png"}
-                        alt={sub.name}
-                        className="w-full h-full object-contain p-1"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = "https://cdn-icons-png.flaticon.com/128/2321/2321831.png";
-                        }}
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs font-bold text-slate-900 block truncate">
-                        {sub.name}
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-medium truncate block">
-                        {sub.parentName}
-                      </span>
-                    </div>
-                    <div className="shrink-0">
-                      {isAdded ? (
-                        <span className="text-[10px] font-black text-slate-400 bg-slate-200 px-2 py-0.5 rounded-md">
-                          Added
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-black text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md flex items-center gap-0.5">
-                          <HiOutlinePlus className="w-3 h-3" /> Add
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          {/* Which sub categories get a card */}
+          <div className="space-y-2 pt-2">
+            <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
+              Sub categories to show
+            </label>
+            <p className="text-[11px] text-slate-400">
+              Open the list and tick the sub categories. Each ticked one becomes a card. Un-tick to remove its card.
+            </p>
+            <MultiSelectDropdown
+              triggerClassName="max-w-xs"
+              data-testid="curated-subcategories"
+              options={curatedOptions}
+              values={curatedValues}
+              onChange={setCuratedSelection}
+              placeholder="Select sub categories"
+              searchPlaceholder="Search sub categories..."
+              showChips={false}
+              noun="sub categories selected"
+            />
           </div>
 
           {/* Bottom Save Action Bar */}
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="text-xs text-slate-500 font-medium">
-              Save changes to update curated deals on {editingRow.label}.
+              Press Save to show these cards on the {editingRow.label} page.
             </span>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
+            >
+              {saving ? (
+                <>
+                  <HiOutlineArrowPath className="h-4 w-4 animate-spin" />
+                  <span>Saving Changes...</span>
+                </>
+              ) : (
+                <>
+                  <HiOutlineCheck className="h-4 w-4 stroke-[2.5]" />
+                  <span>Save Configuration</span>
+                </>
+              )}
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {/* ── TAB (HOME ONLY): BEST SELLING CATEGORIES (shown right after the Weekly Deals cards) ── */}
+      {activeTab === "bestSelling" && editingRow?.pageType === "home" && (
+        <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
+          <div className="pb-4 border-b border-slate-100">
+            <h2 className="text-base font-black text-slate-900">Best Selling Categories</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              The two-row picture slider on the Home page, right after the deal cards. Only the sub categories you select are shown.
+            </p>
+          </div>
+
+          <div className="space-y-1.5 max-w-md">
+            <label className="text-xs font-bold text-slate-700">Section heading</label>
+            <input
+              value={formBestSellingTitle}
+              onChange={(e) => setFormBestSellingTitle(e.target.value)}
+              data-testid="bestselling-title"
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
+              placeholder="Best Selling Categories"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
+              Sub categories to show
+            </label>
+            <p className="text-[11px] text-slate-400">
+              Open the list and tick the sub categories. They show in the order you tick them. If you tick none, the app picks popular ones by itself.
+            </p>
+            <MultiSelectDropdown
+              triggerClassName="max-w-xs"
+              data-testid="bestselling-categories"
+              options={bestSellingOptions}
+              values={formBestSellingCategoryIds}
+              onChange={setFormBestSellingCategoryIds}
+              placeholder="Select sub categories"
+              searchPlaceholder="Search sub categories..."
+              noun="sub categories selected"
+            />
+          </div>
+
+          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span className="text-xs text-slate-500 font-medium">Press Save to show these on the Home page.</span>
             <button
               type="button"
               onClick={handleSave}
@@ -2249,10 +2239,10 @@ export default function HeroCategoriesPerPage() {
         <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
           <div className="pb-4 border-b border-slate-100">
             <h2 className="text-base font-black text-slate-900">
-              Category Section Banners (Home Page)
+              Section Banners (Home page)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Configure promotional banners for each category section displayed on the main home page (Fresh Groceries, Electronics Fest, etc.).
+              One banner above each category section on the Home page (Groceries, Electronics...). Set a banner to Hide to remove it from the app.
             </p>
           </div>
 
@@ -2267,13 +2257,26 @@ export default function HeroCategoriesPerPage() {
                   <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/60">
                     <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
                       <HiOutlineTag className="h-4 w-4 text-indigo-600" />
-                      {sec.headerName} Section Banner
+                      {sec.headerName} banner
                     </span>
-                    {banner.imageUrl && (
+                    {banner.imageUrl && banner.isDefault ? (
                       <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        {banner.isDefault ? "Default Banner" : "Custom Banner"}
+                        Default banner
                       </span>
-                    )}
+                    ) : null}
+                    {banner.imageUrl && !banner.isDefault ? (
+                      <div className="w-36">
+                        <ThemedSelect
+                          value={banner.status === "inactive" ? "inactive" : "active"}
+                          onChange={(e) => updateSectionBannerItem(secIdx, { status: e.target.value })}
+                          data-testid={"section-banner-status-" + secIdx}
+                          className={showHideCls}
+                        >
+                          <option value="active">Show</option>
+                          <option value="inactive">Hide</option>
+                        </ThemedSelect>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="flex flex-col md:flex-row items-start md:items-center gap-5">
@@ -2333,7 +2336,7 @@ export default function HeroCategoriesPerPage() {
                           </button>
                         )}
                         <span className="text-[11px] font-medium text-slate-400">
-                          Recommended 1200 × 300 px
+                          Best size 1200 × 300 px
                         </span>
                       </div>
 
@@ -2347,7 +2350,7 @@ export default function HeroCategoriesPerPage() {
                             })
                           }
                           className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                          placeholder="Image URL (or click Upload Banner above)"
+                          placeholder="Picture link (or press Upload Banner)"
                         />
                         <input
                           value={banner.linkValue || ""}
@@ -2357,7 +2360,7 @@ export default function HeroCategoriesPerPage() {
                             })
                           }
                           className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                          placeholder={`Banner link (e.g. /category/${sec.headerId})`}
+                          placeholder="Where it opens, e.g. /category/electronics"
                         />
                       </div>
                     </div>
@@ -2370,7 +2373,7 @@ export default function HeroCategoriesPerPage() {
           {/* Bottom Save Action Bar */}
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="text-xs text-slate-500 font-medium">
-              Save your changes to update category section banners on Home.
+              Press Save to show these banners on the Home page.
             </span>
             <button
               type="button"
@@ -2390,119 +2393,6 @@ export default function HeroCategoriesPerPage() {
                 </>
               )}
             </button>
-          </div>
-        </Card>
-      )}
-
-      {/* ── 9. TAB 5: PAGES OVERVIEW TABLE ── */}
-      {activeTab === "overviewTable" && (
-        <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-4">
-          <div className="pb-3 border-b border-slate-100">
-            <h2 className="text-base font-black text-slate-900">
-              Pages Summary & Configuration Status
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Click &quot;Configure Page&quot; on any page row to quickly switch to its settings.
-            </p>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-slate-100">
-                  <th className="pb-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    Page
-                  </th>
-                  <th className="pb-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    Banners
-                  </th>
-                  <th className="pb-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    Curated Deals
-                  </th>
-                  <th className="pb-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    Top Deals / Greeting
-                  </th>
-                  <th className="pb-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right">
-                    Action
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageData.map((row) => (
-                  <tr
-                    key={row.id}
-                    className={cn(
-                      "border-b border-slate-50 hover:bg-slate-50/60 transition-colors",
-                      String(selectedPageId) === String(row.id) && "bg-indigo-50/30"
-                    )}
-                  >
-                    <td className="py-4 text-sm font-bold text-slate-900">
-                      {row.label}
-                    </td>
-                    <td className="py-4 text-xs font-semibold text-slate-600">
-                      {row.pageType === "home" ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-blue-50 text-blue-700">
-                          {row.bannerCount} banner{row.bannerCount !== 1 ? "s" : ""} (Carousel)
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-emerald-50 text-emerald-700">
-                          {row.bannerCount > 0 ? "1 banner (Custom)" : "Default banner"}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-4 text-xs text-slate-600">
-                      <div>
-                        <span className="font-bold text-slate-900 block">
-                          {row.curatedTitle || "Deals Showcase"}
-                        </span>
-                        <span className="text-[11px] text-slate-500">
-                          {row.curatedCount > 0
-                            ? `${row.curatedCount} cards active`
-                            : "Default category deals"}
-                          {!row.curatedEnabled && " (Disabled)"}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-4 text-xs text-slate-600">
-                      {row.pageType === "home" ? (
-                        <div>
-                          <span className="font-bold text-slate-900 block">
-                            Greeting: {row.greetingCount > 0 ? `${row.greetingCount} categories` : "All"}
-                          </span>
-                          {!row.greetingEnabled && (
-                            <span className="text-[10px] text-rose-500 font-bold">
-                              Greeting Hidden
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <div>
-                          <span className="font-bold text-slate-900">
-                            {row.customTitle || "Default"}
-                          </span>
-                          <span className="ml-2 text-[11px] text-slate-500">
-                            ({row.dealProductCount || 0} products)
-                          </span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handlePageSelect(row.id);
-                          setActiveTab("heroBanners");
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer shadow-2xs"
-                      >
-                        <HiOutlinePencilSquare className="w-3.5 h-3.5" />
-                        Configure Page
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
         </Card>
       )}

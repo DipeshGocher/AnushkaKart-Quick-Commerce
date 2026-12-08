@@ -2,7 +2,8 @@ import axios from 'axios';
 import { resolveApiBaseUrl } from './resolveApiBaseUrl';
 import { getStoredAuthToken } from '@core/utils/authStorage';
 import { getActiveRole, ROLES } from '@core/auth/activeRoleStore';
-import { rawGet, STORAGE_KEYS } from '@core/utils/storage';
+import { rawGet, rawSet, STORAGE_KEYS } from '@core/utils/storage';
+import { decodeToken } from '@core/utils/token';
 
 const ROLE_STORAGE_KEYS = [
     STORAGE_KEYS.AUTH_SELLER,
@@ -93,8 +94,30 @@ axiosInstance.interceptors.request.use(
 );
 
 // Response interceptor for API calls
+// Sliding session: the server sends a fresh login token (X-Refreshed-Token) once the current one is past half
+// of its life. Keep it, so a person who keeps using the app is never logged out. Only the token of the SAME
+// account (same id and role) replaces the stored one.
+export function storeRefreshedToken(response) {
+    try {
+        const fresh = response?.headers?.['x-refreshed-token'];
+        if (!fresh || typeof fresh !== 'string') return false;
+        const next = decodeToken(fresh);
+        const storageKey = next?.role ? ROLE_TO_STORAGE_KEY[next.role] : null;
+        if (!storageKey) return false;
+        const current = decodeToken(getStoredAuthToken(storageKey) || '');
+        if (!current || String(current.id) !== String(next.id) || current.role !== next.role) return false;
+        if (!(next.exp > current.exp)) return false;
+        return rawSet(storageKey, fresh);
+    } catch {
+        return false;
+    }
+}
+
 axiosInstance.interceptors.response.use(
-    (response) => response,
+    (response) => {
+        storeRefreshedToken(response);
+        return response;
+    },
     async (error) => {
         const originalRequest = error.config;
         if (error.response?.status === 401 && !originalRequest._retry) {
