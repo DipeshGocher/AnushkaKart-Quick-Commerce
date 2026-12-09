@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isAwaitingUpiApproval } from "../utils/upiPending";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import InvoiceModal from "../components/order/InvoiceModal";
@@ -392,6 +393,13 @@ const OrderDetailPage = () => {
   } = useOrderIdentifiers(orderId, order);
 
   const navigate = useNavigate();
+
+  // A UPI QR order whose payment admin has not approved yet is not a placed order: show the waiting page.
+  useEffect(() => {
+    if (isAwaitingUpiApproval(order)) {
+      navigate(`/payment-pending/${order.orderId || orderId}`, { replace: true });
+    }
+  }, [order, orderId, navigate]);
   // Pure helper for resolving the lookup id from a freshly-fetched order
   // before React state has settled (e.g. inside the initial fetch effect).
   const resolveOrderLookupId = (ord) =>

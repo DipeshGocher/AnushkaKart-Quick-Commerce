@@ -448,3 +448,27 @@ export function variantPriceInfo(variant) {
   const percent = mrp > selling && mrp > 0 ? Math.round(((mrp - selling) / mrp) * 100) : 0;
   return { selling, mrp, percent, hasDiscount: percent > 0 };
 }
+
+// ----------------------------------------------------------------- product card (home / lists)
+
+/**
+ * The variant a product card stands for. It is the same one the product page opens on
+ * (Size/Color products: the first one in stock; other products: the first variant), so the price
+ * on the card and the price after the tap are always the same.
+ */
+export function cardVariant(product) {
+  const list = product?.variants || [];
+  if (!list.length) return null;
+  return isMatrixProduct(product) ? defaultVariant(product) : list[0];
+}
+
+/** Short variant text under the title on a card: "128 GB + 6 GB" for phones, "L / Red" for the rest. "" = none. */
+export function cardVariantLabel(product) {
+  const v = cardVariant(product);
+  if (!v) return "";
+  if (isMatrixProduct(product)) {
+    if (phoneAxes(product).isPhone) return phoneBoxLabel(product, v);
+    return clean(v.name) || variantLabel(v.options, product.variantOptions);
+  }
+  return clean(v.name);
+}

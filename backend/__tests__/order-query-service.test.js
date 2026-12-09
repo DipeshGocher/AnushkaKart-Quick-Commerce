@@ -32,6 +32,7 @@ jest.unstable_mockModule("../app/utils/geoUtils.js", () => ({
 const {
   buildSellerOrdersQuery,
   fetchAvailableOrdersForDelivery,
+  UNAPPROVED_UPI_ORDER,
 } = await import("../app/services/orderQueryService.js");
 
 function makeOrderQueryChain(result) {
@@ -96,10 +97,12 @@ describe("orderQueryService", () => {
     expect(alt.$nor).toBeUndefined();
   });
 
-  test("seller lists are unchanged by the admin-only UPI filter", () => {
-    const q = buildSellerOrdersQuery({ role: "seller", userId: "seller-1", statusParam: "pending" });
-    expect(q.$nor).toBeUndefined();
-    expect(q.seller).toBe("seller-1");
+  test("a seller never sees an order whose UPI payment admin has not approved (even with the upi-pending filter)", () => {
+    for (const statusParam of ["pending", "all", "upi-pending"]) {
+      const q = buildSellerOrdersQuery({ role: "seller", userId: "seller-1", statusParam });
+      expect(q.$nor).toEqual([{ ...UNAPPROVED_UPI_ORDER }]);
+      expect(q.seller).toBe("seller-1");
+    }
   });
 
   test("fetchAvailableOrdersForDelivery returns requiresLocation when rider has no coordinates", async () => {

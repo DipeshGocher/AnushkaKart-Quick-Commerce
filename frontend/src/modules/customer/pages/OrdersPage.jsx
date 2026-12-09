@@ -384,6 +384,10 @@ const OrdersPage = () => {
               order.workflowStatus === 'CANCELLED';
 
             const isAwaitingOnlinePayment = isOnline && !isPaid && !isCancelled;
+            // UPI QR: not a placed order until admin approves the payment
+            const isUpiQr = order.paymentMode === 'UPI_QR' || order.payment?.method === 'upi_qr';
+            const isAwaitingUpiApproval = isUpiQr && !isPaid && !isCancelled && order.paymentStatus !== 'REJECTED';
+            const isUpiRejected = isUpiQr && !isCancelled && order.paymentStatus === 'REJECTED';
             // Rate & Review: delivered orders only
             const rateItems = ratableItems(order);
 
@@ -400,6 +404,12 @@ const OrdersPage = () => {
             } else if (isCancelled) {
               statusTitle = `Cancelled on ${formattedDate}`;
               statusDesc = order.cancelReason || 'Your order was cancelled as per your request';
+            } else if (isAwaitingUpiApproval) {
+              statusTitle = 'Waiting for payment approval';
+              statusDesc = 'Your order will be placed once the payment is approved';
+            } else if (isUpiRejected) {
+              statusTitle = 'Payment not verified';
+              statusDesc = 'Tap to enter the correct UTR';
             } else if (isAwaitingOnlinePayment) {
               statusTitle = 'Payment Pending';
               statusDesc = `Complete payment of ₹${order.pricing?.total || order.total || 0} to confirm order`;
@@ -443,11 +453,11 @@ const OrdersPage = () => {
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <h3 className={cn(
                         "text-[14.5px] sm:text-[15px] font-semibold leading-tight",
-                        isAwaitingOnlinePayment ? "text-amber-700" : "text-slate-900"
+                        isAwaitingOnlinePayment || isAwaitingUpiApproval || isUpiRejected ? "text-amber-700" : "text-slate-900"
                       )}>
                         {statusTitle}
                       </h3>
-                      {isAwaitingOnlinePayment && (
+                      {(isAwaitingOnlinePayment || isAwaitingUpiApproval) && (
                         <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
                           Pending
                         </span>

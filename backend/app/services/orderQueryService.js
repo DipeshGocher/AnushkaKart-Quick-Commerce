@@ -154,8 +154,9 @@ export function buildSellerOrdersQuery({
     ...base,
     ...normalizeSellerStatusFilter(statusParam),
   };
-  // Admin: unapproved UPI orders only show on the Pending UPI Approvals page.
-  if (role === "admin" && !isUpiPendingFilter(statusParam)) {
+  // Unapproved UPI orders are not real orders yet: a seller never sees them, and the admin sees them only
+  // on the Pending UPI Approvals page.
+  if (role !== "admin" || !isUpiPendingFilter(statusParam)) {
     withStatus.$nor = [{ ...UNAPPROVED_UPI_ORDER }];
   }
   return appendDateRange(withStatus, { startDate, endDate });
@@ -183,7 +184,7 @@ export async function fetchSellerOrdersPage({
   const baseScope = role === "admin" ? {} : { seller: targetId };
   // Admin totals count approved orders only; unapproved UPI orders are reported as `upiPending`.
   const summaryQuery = appendDateRange(
-    role === "admin" ? { ...baseScope, $nor: [{ ...UNAPPROVED_UPI_ORDER }] } : { ...baseScope },
+    { ...baseScope, $nor: [{ ...UNAPPROVED_UPI_ORDER }] },
     { startDate, endDate },
   );
 
@@ -730,6 +731,16 @@ export async function getOrderWithAccess(orderId, userId, role) {
         )));
 
   const isAdmin = role === "admin";
+
+  // A seller must not see (or fetch) an order whose UPI payment admin has not approved yet.
+  if (
+    isOwnerSeller &&
+    order.paymentMode === "UPI_QR" &&
+    ["AWAITING_VERIFICATION", "CREATED", "REJECTED"].includes(order.paymentStatus) &&
+    order.status !== "cancelled"
+  ) {
+    throw svcErr("Order not found", 404);
+  }
 
   if (
     !isOwnerCustomer &&

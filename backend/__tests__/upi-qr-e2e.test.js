@@ -320,20 +320,56 @@ const UTR = "402938491029";
       expect(await UtrClaim.countDocuments({ utr: UTR })).toBe(1);
     });
 
-    it("admin approves: order is paid and confirmed, deadline cleared, expiry sweep ignores it forever", async () => {
+    it("admin approves: order is paid and PLACED (pending for the seller), deadline cleared, expiry sweep ignores it forever", async () => {
       const id = idOf(await place("UPI_QR"));
       await submitUtr(id, UTR);
       const res = await approve(id);
       expect(res.status).toBe(200);
       const o = await orderDoc(id);
       expect(o.paymentStatus).toBe("PAID");
-      expect(o.status).toBe("confirmed");
+      expect(o.status).toBe("pending"); // "confirmed" only after the seller confirms
+      expect(o.workflowStatus).toBe("SELLER_PENDING");
+      expect(o.sellerPendingExpiresAt).toBeTruthy();
       expect(o.upiApprovalExpiresAt ?? null).toBeNull();
 
       await pastDeadline(id, 500); // even if someone sets an old date
       await Order.updateOne({ orderId: id }, { $set: { upiApprovalExpiresAt: new Date(Date.now() - 100 * HOUR) } });
       expect((await expireUnverifiedUpiOrders()).expired).toBe(0);
       expect((await orderDoc(id)).status).not.toBe("cancelled");
+    });
+
+    it("the seller sees the order only AFTER admin approves it, and it becomes confirmed only when the seller confirms", async () => {
+      await Seller.updateOne({ _id: ctx.seller._id }, { $set: { applicationStatus: "approved", isActive: true } });
+      const st = token(ctx.seller._id, "seller");
+      const sellerList = () => request(app).get("/api/orders/seller-orders").set("Authorization", `Bearer ${st}`);
+      const sellerDetail = (id) => request(app).get(`/api/orders/details/${id}`).set("Authorization", `Bearer ${st}`);
+      const idsOf = (res) => (res.body.result?.items || res.body.result?.orders || res.body.result || []).map((o) => o.orderId);
+
+      // order placed together with the UTR: waiting for admin
+      const id = idOf(await place("UPI_QR", { utrNumber: UTR }));
+      let o = await orderDoc(id);
+      expect(o.paymentStatus).toBe("AWAITING_VERIFICATION");
+      expect(o.workflowStatus).toBe("CREATED"); // the seller workflow has NOT started
+      expect(o.sellerPendingExpiresAt ?? null).toBeNull();
+
+      const before = await sellerList();
+      expect(before.status).toBe(200);
+      expect(idsOf(before)).not.toContain(id);
+      expect((await sellerDetail(id)).status).toBe(404);
+
+      // admin approves -> placed, now the seller gets it
+      expect((await approve(id)).status).toBe(200);
+      const after = await sellerList();
+      expect(idsOf(after)).toContain(id);
+      expect((await sellerDetail(id)).status).toBe(200);
+      o = await orderDoc(id);
+      expect(o.status).toBe("pending");
+
+      // seller confirms -> confirmed
+      const acc = await request(app).put(`/api/orders/status/${id}`).set("Authorization", `Bearer ${st}`).send({ status: "confirmed" });
+      expect(acc.status).toBe(200);
+      o = await orderDoc(id);
+      expect(o.status).toBe("confirmed");
     });
 
     it("admin rejects: customer gets a fresh 24h to send a correct UTR, then can resubmit", async () => {
@@ -549,7 +585,7 @@ const UTR = "402938491029";
 
       expect((await approve(orders[0].orderId)).status).toBe(200);
       const after = await Order.find({ orderId: { $in: orders.map((o) => o.orderId) } }).lean();
-      expect(after.every((d) => d.paymentStatus === "PAID" && d.status === "confirmed")).toBe(true);
+      expect(after.every((d) => d.paymentStatus === "PAID" && d.status === "pending" && d.workflowStatus === "SELLER_PENDING")).toBe(true);
       expect(after.every((d) => d.upiApprovalExpiresAt == null)).toBe(true);
     });
 

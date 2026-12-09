@@ -54,6 +54,7 @@ const ProductDetailPage = lazy(() => import('../../modules/customer/pages/Produc
 const CheckoutPage = lazy(() => import('../../modules/customer/pages/CheckoutPage'));
 const PaymentPage = lazy(() => import('../../modules/customer/pages/PaymentPage'));
 const PaymentStatusPage = lazy(() => import('../../modules/customer/pages/PaymentStatusPage'));
+const PaymentPendingPage = lazy(() => import('../../modules/customer/pages/PaymentPendingPage'));
 const SearchPage = lazy(() => import('../../modules/customer/pages/SearchPage'));
 const ProductsPage = lazy(() => import('../../modules/customer/pages/ProductsPage'));
 const StorePage = lazy(() => import('../../modules/customer/pages/StorePage'));
@@ -313,6 +314,7 @@ const AppRouter = () => {
                         { path: 'checkout', element: <ProtectedRoute><CheckoutPage /></ProtectedRoute> },
                         { path: 'payment', element: <ProtectedRoute><PaymentPage /></ProtectedRoute> },
                         { path: 'payment-status', element: <PaymentStatusPage /> },
+                        { path: 'payment-pending/:orderId', element: <ProtectedRoute><PaymentPendingPage /></ProtectedRoute> },
                         { path: 'profile', element: <ProtectedRoute><ProfilePage /></ProtectedRoute> },
                         { path: 'profile/edit', element: <ProtectedRoute><EditProfilePage /></ProtectedRoute> },
                         { path: 'wallet', element: <ProtectedRoute><WalletPage /></ProtectedRoute> },

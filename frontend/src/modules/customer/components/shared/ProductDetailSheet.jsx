@@ -65,6 +65,7 @@ const ProgressiveProductImage = ({
                 fetchPriority={fetchPriority}
                 decoding="async"
                 referrerPolicy="no-referrer"
+                draggable={false}
                 className={imgClassName}
                 onClick={onClick}
             />
@@ -84,6 +85,7 @@ const ProgressiveProductImage = ({
                 fetchPriority={fetchPriority}
                 decoding="async"
                 referrerPolicy="no-referrer"
+                draggable={false}
                 className={cn(
                     imgClassName,
                     "absolute inset-0 m-auto transition-opacity duration-200",
@@ -99,6 +101,7 @@ const ProgressiveProductImage = ({
                 decoding="async"
                 referrerPolicy="no-referrer"
                 onLoad={() => setLoadedSrc(highResSrc)}
+                draggable={false}
                 className={cn(
                     imgClassName,
                     "relative transition-opacity duration-200",
@@ -1932,7 +1935,8 @@ const ProductDetailSheet = () => {
                             )}>
                                 <div
                                     ref={scrollRef}
-                                    className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar h-full w-full"
+                                    className="flex overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-mandatory no-scrollbar h-full w-full select-none"
+                                    style={{ touchAction: 'pan-x pan-y' }}
                                     onScroll={(e) => {
                                         const width = e.currentTarget.clientWidth;
                                         if (!width) return;

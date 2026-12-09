@@ -1,3 +1,5 @@
+import { cardVariant } from "@shared/utils/variantMatrix";
+
 /**
  * Production-ready SEO & Category-hierarchy URL generator for products.
  * Generates hierarchical URLs like:
@@ -120,8 +122,8 @@ export function getProductPriceInfo(product) {
     return { currentPrice: 0, originalPrice: 0, hasDiscount: false, discountPercent: 0 };
   }
 
-  const variants = Array.isArray(product.variants) ? product.variants : [];
-  const v = variants[0];
+  // the variant the card/page stands for (first in stock for Size/Color products, else the first one)
+  const v = cardVariant(product) || undefined;
   const vSalePrice = Number(v?.salePrice || 0);
   const vPrice = Number(v?.price || 0);
 

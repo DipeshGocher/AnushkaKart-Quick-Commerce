@@ -12,6 +12,7 @@ import { useAuth } from "@core/context/AuthContext";
 import { useToast } from "@shared/components/ui/Toast";
 import { useDeliveryEligibility } from "../../hooks/useDeliveryEligibility";
 import { getProductPriceInfo } from "@/core/utils/productUrl";
+import { cardVariantLabel } from "@shared/utils/variantMatrix";
 
 const formatPrice = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -65,7 +66,9 @@ const ProductCard = ({ product, className, priority = false }) => {
   const isSoldOut = totalStock <= 0;
   const isLowStock = totalStock > 0 && totalStock <= 2;
 
-  const { currentPrice, originalPrice, hasDiscount } = getProductPriceInfo(product);
+  const { currentPrice, originalPrice, hasDiscount, discountPercent } = getProductPriceInfo(product);
+  // one variant name under the title (the variant the price below belongs to)
+  const variantText = cardVariantLabel(product);
 
   const ratingVal =
     Number(product?.rating) > 0 ? Number(product.rating).toFixed(1) : "4.1";
@@ -235,24 +238,40 @@ const ProductCard = ({ product, className, priority = false }) => {
         </span>
       )}
 
-      {/* ── 2. PRODUCT TITLE (Directly below image, mt: 10-12px, font-size: 14-15px, color: #707070) ── */}
-      <h3 className="mt-2.5 px-0.5 text-[14px] sm:text-[15px] font-normal sm:font-medium text-[#707070] line-clamp-2 leading-snug tracking-tight">
+      {/* ── 2. PRODUCT TITLE: always ONE line, as much as fits, then "..." ── */}
+      <h3
+        data-testid="card-title"
+        title={`${brandName ? brandName + " " : ""}${product?.name || ""}`}
+        className="mt-2.5 px-0.5 text-[14px] sm:text-[15px] font-normal sm:font-medium text-[#707070] truncate leading-snug tracking-tight"
+      >
         {brandName && (
           <span className="font-bold text-[#333333] mr-1">{brandName}</span>
         )}
         {product?.name}
       </h3>
 
-      {/* ── 3. PRICE SECTION (mt: 8-10px, selling price 17-18px #333333, MRP 14px line-through #777777) ── */}
-      <div className="mt-2 px-0.5 flex items-baseline gap-1.5 flex-wrap leading-none">
-        <span className="text-[17px] sm:text-[18px] font-bold text-[#333333]">
-          {formatPrice(currentPrice)}
-        </span>
-        {hasDiscount && (
-          <span className="text-[14px] text-[#777777] line-through font-normal">
-            {formatPrice(originalPrice)}
+      {/* one variant name (e.g. 128 GB + 6 GB) */}
+      {variantText && (
+        <p data-testid="card-variant" className="mt-0.5 px-0.5 text-[12px] text-[#707070] truncate leading-tight">
+          {variantText}
+        </p>
+      )}
+
+      {/* ── 3. PRICE: green discount first, then the cut MRP, then the price ── */}
+      <div className="mt-1.5 px-0.5 flex items-baseline gap-1.5 flex-wrap leading-none">
+        {hasDiscount && discountPercent > 0 && (
+          <span data-testid="card-discount" className="text-[13px] font-bold text-[#008F5A]">
+            ↓{discountPercent}%
           </span>
         )}
+        {hasDiscount && (
+          <span data-testid="card-mrp" className="text-[12px] text-[#777777] line-through font-normal">
+            {formatPrice(originalPrice).replace("₹", "")}
+          </span>
+        )}
+        <span data-testid="card-price" className="text-[15px] sm:text-[16px] font-bold text-[#333333]">
+          {formatPrice(currentPrice)}
+        </span>
       </div>
 
       {/* Stock Urgency / Sold Out Text */}

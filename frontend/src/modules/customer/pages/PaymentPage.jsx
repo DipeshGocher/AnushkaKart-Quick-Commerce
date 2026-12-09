@@ -236,18 +236,23 @@ const PaymentPage = () => {
       setTimeout(() => setIsCopiedUpi(false), 2500);
     };
 
-    // UPI QR: the order is created (and stock reserved) first, then the QR is shown.
-    // Admin has 48h to verify the UTR; otherwise the order is cancelled and stock released
-    // by a backend job (no automatic refund).
+    // UPI QR: NOTHING is created when the QR opens. Closing the QR (X / back) leaves everything as it was.
+    // The order is created only when the customer sends the 12-digit UTR (placed together with it, stock
+    // reserved). It becomes a real order for the seller only after admin approves the payment.
     const handleOpenUpiQr = () => {
+      if (!orderAddress || !orderAddress.address) {
+        showToast("Delivery address is missing. Please select an address.", "error");
+        navigate("/checkout");
+        return;
+      }
       setUtrInput("");
-      handlePlaceOrder("upi_qr");
+      setUpiModalData({ amount: finalAmountToPay });
     };
 
     const handleCloseUpiQr = () => {
-      if (isSubmittingUtr || !upiModalData) return;
-      // The order already exists: continue to it so the UTR can still be sent from there.
-      navigate(upiModalData.postExitRoute || `/orders/${upiModalData.orderId}`);
+      if (isSubmittingUtr) return;
+      setUpiModalData(null);
+      setUtrInput("");
     };
 
     const handleSubmitUtr = async (e) => {
@@ -257,22 +262,31 @@ const PaymentPage = () => {
         showToast("Please enter a valid 12-digit numeric UTR number.", "error");
         return;
       }
-      if (!upiModalData?.orderId || isSubmittingUtr) return;
+      if (!upiModalData || isSubmittingUtr) return;
 
       setIsSubmittingUtr(true);
       try {
-        const res = await customerApi.submitOrderUtr(upiModalData.orderId, { utrNumber: cleanUtr });
+        // The order is created now, together with the payment reference.
+        const res = await customerApi.createOrder({ ...buildOrderData("upi_qr"), utrNumber: cleanUtr });
         if (res.data?.success) {
-          showToast("Payment submitted! Your order is awaiting verification.", "success");
-          setShowSuccess(true);
-          setTimeout(() => {
-            navigate(upiModalData.postExitRoute || `/orders/${upiModalData.orderId}`);
-          }, 1800);
+          const result = res.data.result || {};
+          const first = result.order || (Array.isArray(result.orders) ? result.orders[0] : null);
+          const placedId = first?.orderId || result.orderId;
+          if (directBuyItem) {
+            removeFromCart(directBuyItem.id || directBuyItem._id, directBuyItem.variantSku);
+          } else {
+            clearCartSection("grocery");
+          }
+          sessionStorage.removeItem("pending_checkout_data");
+          sessionStorage.removeItem("direct_buy_item");
+          setUpiModalData(null);
+          // Waiting page: the order is placed only after admin approves the payment.
+          navigate(placedId ? `/payment-pending/${placedId}` : "/orders", { replace: true });
         } else {
-          showToast(res.data?.message || "Could not submit UTR. Please try again.", "error");
+          showToast(res.data?.message || "Could not submit the payment. Please try again.", "error");
         }
       } catch (err) {
-        showToast(err.response?.data?.message || "Failed to submit UTR. Please try again.", "error");
+        showToast(err.response?.data?.message || "Failed to submit the payment. Please try again.", "error");
       } finally {
         setIsSubmittingUtr(false);
       }
@@ -293,6 +307,26 @@ const PaymentPage = () => {
       }
     };
 
+    const buildOrderData = (mode) => ({
+      address: orderAddress,
+      paymentMode: mode === "online" ? "ONLINE" : mode === "upi_qr" ? "UPI_QR" : "COD",
+      discountTotal,
+      taxTotal: pricingPreview?.taxTotal || 0,
+      tipAmount: 0,
+      timeSlot: selectedTimeSlot,
+      couponCode: selectedCoupon?.code || null,
+      couponId: selectedCoupon?._id || selectedCoupon?.id || null,
+      items: (orderItems.length > 0 ? orderItems : cart).map((item) => ({
+        product: item.id || item._id,
+        name: item.name,
+        variantSku: String(item.variantSku || "").trim(),
+        quantity: item.quantity,
+        price: item.price,
+        image: item.image,
+        kitAddons: item.kitAddons || [],
+      })),
+    });
+
     const handlePlaceOrder = async (mode) => {
     if (isPlacingOrder) return;
 
@@ -305,26 +339,7 @@ const PaymentPage = () => {
     setIsPlacingOrder(true);
 
     try {
-      const taxAmount = pricingPreview?.taxTotal || 0;
-      const orderData = {
-        address: orderAddress,
-        paymentMode: mode === "online" ? "ONLINE" : mode === "upi_qr" ? "UPI_QR" : "COD",
-        discountTotal,
-        taxTotal: taxAmount,
-        tipAmount: 0,
-        timeSlot: selectedTimeSlot,
-        couponCode: selectedCoupon?.code || null,
-        couponId: selectedCoupon?._id || selectedCoupon?.id || null,
-        items: (orderItems.length > 0 ? orderItems : cart).map((item) => ({
-          product: item.id || item._id,
-          name: item.name,
-          variantSku: String(item.variantSku || "").trim(),
-          quantity: item.quantity,
-          price: item.price,
-          image: item.image,
-          kitAddons: item.kitAddons || [],
-        })),
-      };
+      const orderData = buildOrderData(mode);
 
       const response = await customerApi.createOrder(orderData);
 
@@ -344,21 +359,6 @@ const PaymentPage = () => {
           setIsPlacingOrder(false);
           showToast("Order created. Checking your orders...", "warning");
           navigate("/orders");
-          return;
-        }
-
-        // UPI QR: order exists and stock is reserved; now show the QR + UTR form.
-        if (mode === "upi_qr") {
-          setIsPlacingOrder(false);
-          if (directBuyItem) {
-            removeFromCart(directBuyItem.id || directBuyItem._id, directBuyItem.variantSku);
-          } else {
-            clearCartSection("grocery");
-          }
-          sessionStorage.removeItem("pending_checkout_data");
-          sessionStorage.removeItem("direct_buy_item");
-          setOrderId(mainOrderId);
-          setUpiModalData({ orderId: mainOrderId, amount: finalAmountToPay, postExitRoute });
           return;
         }
 
@@ -886,7 +886,7 @@ const PaymentPage = () => {
                 <div ref={qrWrapRef} className="bg-white p-3.5 rounded-2xl shadow-sm inline-block border border-slate-200">
                   {upiId ? (
                     <QRCode
-                      value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiDisplayName)}&am=${upiModalData.amount}&cu=INR&tn=${encodeURIComponent("Order_" + upiModalData.orderId)}`}
+                      value={`upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiDisplayName)}&am=${upiModalData.amount}&cu=INR&tn=${encodeURIComponent("Order payment")}`}
                       size={175}
                     />
                   ) : (

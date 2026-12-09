@@ -20,6 +20,10 @@ import { verifyClientPaymentCallback } from "../services/paymentService.js";
 import { buildCheckoutPricingSnapshot } from "../services/checkoutPricingService.js";
 import { allowedPaymentModesFor, getPlatformRules } from "../services/platformRulesService.js";
 import { afterPlaceOrderV2 } from "../services/orderWorkflowService.js";
+import { buildKey, invalidate } from "../services/cacheService.js";
+import { invalidateSellerStatsCache } from "../services/seller/sellerStatsService.js";
+import { emitNotificationEvent } from "../modules/notifications/notification.emitter.js";
+import { NOTIFICATION_EVENTS } from "../modules/notifications/notification.constants.js";
 import { claimUtrForOrder, releaseUtrClaim, claimKeyForOrder } from "../services/order/utrClaimService.js";
 import {
   DEFAULT_SELLER_TIMEOUT_MS,
@@ -141,6 +145,9 @@ export const createOrderWithFinancialSnapshot = async (req, res) => {
       payload,
       idempotencyKey,
     });
+
+    // My Orders is cached: show the new order right away.
+    if (!placement.duplicate) await refreshAfterUpiChange(customerId, null);
 
     return handleResponse(
       res,
@@ -338,6 +345,17 @@ export const reconcileCodCashSubmission = async (req, res) => {
   }
 };
 
+// The customer's My Orders list is cached: refresh it when a UPI payment changes state, otherwise the
+// customer keeps seeing "waiting" after admin approved (and the seller's counters stay old).
+async function refreshAfterUpiChange(customerId, sellerId) {
+  try {
+    if (customerId) await invalidate(buildKey("orders", "customer", `${customerId}:*`));
+    if (sellerId) await invalidateSellerStatsCache(sellerId);
+  } catch (err) {
+    logger.warn("UPI cache refresh failed", { scope: "upi", error: err.message });
+  }
+}
+
 export const submitOrderUtr = async (req, res) => {
   try {
     const { id } = req.params;
@@ -439,6 +457,7 @@ export const submitOrderUtr = async (req, res) => {
       );
     }
 
+    await refreshAfterUpiChange(order.customer, null);
     return handleResponse(res, 200, "UTR submitted successfully. Awaiting admin verification.", {
       orderId: updatedOrder.orderId,
       utrNumber: updatedOrder.utrNumber,
@@ -529,8 +548,10 @@ export const approveUpiPayment = async (req, res) => {
         // 2. Advance Order workflow
         ord.paymentMode = "UPI_QR";
         ord.paymentStatus = "PAID";
-        ord.status = "confirmed";
-        ord.orderStatus = "confirmed";
+        // Payment approved = the order is PLACED now and goes to the seller. It becomes "confirmed"
+        // only when the seller confirms it (sellerAcceptAtomic).
+        ord.status = "pending";
+        ord.orderStatus = "pending";
         ord.workflowStatus = WORKFLOW_STATUS.SELLER_PENDING;
         ord.sellerPendingExpiresAt = sellerPendingUntil;
         ord.sellerAutoCancelAt = sellerAutoCancelAt;
@@ -566,6 +587,23 @@ export const approveUpiPayment = async (req, res) => {
             error: err.message,
           });
         });
+        await refreshAfterUpiChange(ord.customer, ord.seller);
+        // The order is placed only now, so the customer ("order placed") and the seller ("new order")
+        // are told now (for COD this happens at checkout).
+        emitNotificationEvent(NOTIFICATION_EVENTS.ORDER_PLACED, {
+          orderId: ord.orderId,
+          checkoutGroupId: ord.checkoutGroupId,
+          customerId: ord.customer,
+          userId: ord.customer,
+        });
+        if (ord.seller) {
+          emitNotificationEvent(NOTIFICATION_EVENTS.NEW_ORDER, {
+            orderId: ord.orderId,
+            checkoutGroupId: ord.checkoutGroupId,
+            sellerId: ord.seller,
+            customerId: ord.customer,
+          });
+        }
       }
     }
 
@@ -580,7 +618,7 @@ export const approveUpiPayment = async (req, res) => {
     return handleResponse(res, 200, "UPI payment verified and order confirmed successfully", {
       orderId: order.orderId,
       paymentStatus: "PAID",
-      status: "confirmed",
+      status: "pending",
       workflowStatus: WORKFLOW_STATUS.SELLER_PENDING,
       utrNumber: utrToUse,
     });
@@ -654,6 +692,7 @@ export const rejectUpiPayment = async (req, res) => {
       );
     }
 
+    await refreshAfterUpiChange(order.customer, null);
     return handleResponse(res, 200, "UPI payment marked as rejected", {
       orderId: rejectedOrder.orderId,
       paymentStatus: rejectedOrder.paymentStatus,
