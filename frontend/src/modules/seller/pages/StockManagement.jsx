@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Card from '@shared/components/ui/Card';
 import Button from '@shared/components/ui/Button';
@@ -75,6 +75,9 @@ const StockTableRow = React.memo(function StockTableRow({ item, onAdjust }) {
                         >
                             {item.stock} units
                         </span>
+                        {Array.isArray(item.variants) && item.variants.length > 0 && (
+                            <span className="text-[9px] font-bold text-slate-500 mt-0.5">{item.variants.length} variants</span>
+                        )}
                         {item.stock > 0 && item.stock <= item.threshold && (
                             <span className="text-[9px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded w-fit mt-0.5">
                                 Low Stock
@@ -119,9 +122,12 @@ const StockManagement = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
-    const [adjustType, setAdjustType] = useState('Restock');
-    const [adjustValue, setAdjustValue] = useState('');
-    const [adjustNote, setAdjustNote] = useState('');
+    const [liveStocks, setLiveStocks] = useState({});   // the number shown for each row (changes the moment you tap)
+    const [stockSaveState, setStockSaveState] = useState('');   // '', 'saving', 'saved'
+    const liveRef = useRef({});      // latest number per row
+    const savedRef = useRef({});     // last stock the server confirmed per row
+    const timersRef = useRef({});    // short wait so many quick taps become ONE save
+    const queueRef = useRef(Promise.resolve());   // saves run one after another
 
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
@@ -190,15 +196,21 @@ const StockManagement = () => {
             setInventory(
                 safeProducts.map(p => {
                     const price = Number(p.salePrice || p.price || (p.variants?.[0]?.salePrice || p.variants?.[0]?.price) || 0);
+                    // with variants the real stock is the sum of the variants (never negative)
+                    const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
+                    const stock = hasVariants
+                        ? p.variants.reduce((sum, v) => sum + Math.max(0, Number(v.stock || 0)), 0)
+                        : Math.max(0, Number(p.stock || 0));
                     return {
                         ...p,
                         id: p._id || p.id,
+                        stock,
                         price,
                         threshold: p.lowStockAlert || 5,
                         status:
-                            p.stock === 0
+                            stock === 0
                                 ? 'Out of Stock'
-                                : (p.stock <= (p.lowStockAlert || 5) ? 'Low Stock' : 'In Stock')
+                                : (stock <= (p.lowStockAlert || 5) ? 'Low Stock' : 'In Stock')
                     };
                 })
             );
@@ -214,7 +226,7 @@ const StockManagement = () => {
         try {
             const res = await sellerApi.getStockHistory();
             if (res.data.success) {
-                setHistory(res.data.result || []);
+                setHistory(res.data.results || res.data.result || []);
             }
         } catch (error) {
             toast.error("Failed to load stock history");
@@ -291,41 +303,94 @@ const StockManagement = () => {
         });
     }, [inventory, searchTerm, filterStatus, sortBy, selectedCategory, headerCategories]);
 
-    const handleFullAdjustment = async () => {
-        const value = parseInt(adjustValue, 10);
-        if (isNaN(value) || value <= 0) {
-            toast.error("Please enter a valid quantity");
-            return;
+    // One line per variant (or one line for the product itself when it has no variants)
+    const stockRows = (() => {
+        if (!selectedItem) return [];
+        const vs = Array.isArray(selectedItem.variants) ? selectedItem.variants : [];
+        if (vs.length > 0) {
+            return vs.map((v) => ({ key: String(v._id), label: v.name, current: Number(v.stock || 0), variant: v }));
         }
+        return [{ key: 'main', label: selectedItem.name, current: Number(selectedItem.stock || 0), variant: null }];
+    })();
+    const rkOf = (row) => `${selectedItem?.id}:${row.key}`;
+    const rowValue = (row) => (liveStocks[rkOf(row)] === undefined ? row.current : liveStocks[rkOf(row)]);
 
-        const currentStock = Number(selectedItem?.stock || 0);
-        if (adjustType === 'Remove' && value > currentStock) {
-            toast.error(`Cannot remove more than current stock (${currentStock} units)`);
-            return;
-        }
+    // show the new number in the table straight away (no waiting for the server)
+    const applyToInventory = (productId, row, delta, n) =>
+        setInventory((prev) => prev.map((it) => {
+            if (it.id !== productId) return it;
+            const stock = Math.max(0, Number(it.stock || 0) + delta);
+            const variants = row.variant && Array.isArray(it.variants)
+                ? it.variants.map((v) => (String(v._id) === row.key ? { ...v, stock: n } : v))
+                : it.variants;
+            const status = stock === 0 ? 'Out of Stock' : (stock <= (it.threshold || 5) ? 'Low Stock' : 'In Stock');
+            return { ...it, stock, variants, status };
+        }));
 
-        try {
-            const res = await sellerApi.adjustStock({
-                productId: selectedItem.id,
-                type: adjustType === 'Restock' ? 'Restock' : 'Correction',
-                quantity: value,
-                note: adjustNote
+    // send what changed to the server (one call per row, one after another)
+    const flushRow = (rk) => {
+        const entry = timersRef.current[rk];
+        if (!entry) return;
+        clearTimeout(entry.t);
+        delete timersRef.current[rk];
+        const { row, productId } = entry;
+        queueRef.current = queueRef.current
+            .then(async () => {
+                const target = liveRef.current[rk];
+                const saved = savedRef.current[rk];
+                const diff = target - saved;
+                if (!diff) return;
+                setStockSaveState('saving');
+                try {
+                    await sellerApi.adjustStock({
+                        productId,
+                        ...(row.variant ? { variantId: row.variant._id, variantSku: row.variant.sku } : {}),
+                        type: diff > 0 ? 'Restock' : 'Correction',
+                        quantity: Math.abs(diff),
+                    });
+                    savedRef.current[rk] = target;
+                } catch (error) {
+                    toast.error(`${row.label}: ${error.response?.data?.message || 'Failed to update stock'}`);
+                    liveRef.current[rk] = saved;          // put the old number back
+                    setLiveStocks({ ...liveRef.current });
+                    applyToInventory(productId, row, saved - target, saved);
+                }
+            })
+            .then(() => {
+                if (Object.keys(timersRef.current).length === 0) {
+                    setStockSaveState('saved');
+                    fetchInventory(true);
+                }
             });
+    };
 
-            if (res.data.success) {
-                toast.success(adjustType === 'Restock' ? `Restocked ${value} units successfully` : `Removed ${value} units successfully`);
-                setIsAdjustModalOpen(false);
-                fetchInventory(true);
-            }
-        } catch (error) {
-            toast.error(error.response?.data?.message || "Failed to adjust stock");
-        }
+    const setRowValue = (row, value, waitMs = 450) => {
+        const n = Math.max(0, parseInt(value, 10) || 0);
+        const rk = rkOf(row);
+        const prev = liveRef.current[rk] ?? row.current;
+        if (n === prev) return;
+        liveRef.current[rk] = n;
+        setLiveStocks({ ...liveRef.current });
+        applyToInventory(selectedItem.id, row, n - prev, n);
+        setStockSaveState('saving');
+        if (timersRef.current[rk]) clearTimeout(timersRef.current[rk].t);
+        timersRef.current[rk] = { t: setTimeout(() => flushRow(rk), waitMs), row, productId: selectedItem.id };
+    };
+
+    const closeAdjustModal = () => {
+        Object.keys(timersRef.current).forEach(flushRow);   // save anything still waiting
+        setIsAdjustModalOpen(false);
     };
 
     const openAdjustModal = useCallback((item) => {
+        const vs = Array.isArray(item.variants) ? item.variants : [];
+        const rows = vs.length > 0
+            ? vs.map((v) => [`${item.id}:${String(v._id)}`, Number(v.stock || 0)])
+            : [[`${item.id}:main`, Number(item.stock || 0)]];
+        rows.forEach(([rk, n]) => { liveRef.current[rk] = n; savedRef.current[rk] = n; });
+        setLiveStocks({ ...liveRef.current });
+        setStockSaveState('');
         setSelectedItem(item);
-        setAdjustValue('');
-        setAdjustNote('');
         setIsAdjustModalOpen(true);
     }, []);
 
@@ -559,7 +624,7 @@ const StockManagement = () => {
                             {history.length === 0 ? (
                                 <div className="p-10 text-center text-slate-600 font-black uppercase tracking-widest">No history found</div>
                             ) : history.map((log) => (
-                                <div key={log._id} className="p-6 hover:bg-slate-50/50 transition-colors flex items-center justify-between group">
+                                <div key={log.id || log._id} className="p-6 hover:bg-slate-50/50 transition-colors flex items-center justify-between group">
                                     <div className="flex items-center gap-5">
                                         <div className={cn(
                                             "h-12 w-12 rounded-2xl flex items-center justify-center shadow-sm",
@@ -571,28 +636,31 @@ const StockManagement = () => {
                                         </div>
                                         <div>
                                             <div className="flex items-center gap-2">
-                                                <h4 className="text-sm font-black text-slate-900">{log.product?.name || 'Unknown Product'}</h4>
+                                                <h4 className="text-sm font-black text-slate-900">{log.productName || log.product?.name || 'Unknown Product'}</h4>
                                                 <Badge className={cn(
                                                     "text-[9px] font-bold px-1.5 py-0",
                                                     log.type === 'Restock' ? "bg-brand-100 text-brand-700" :
                                                         log.type === 'Sale' ? "bg-brand-100 text-brand-700" : "bg-rose-100 text-rose-700"
                                                 )}>
-                                                    {log.type.toUpperCase()}
+                                                    {String(log.type || '').toUpperCase()}
                                                 </Badge>
                                             </div>
+                                            {log.variant && (
+                                                <p className="text-[11px] text-slate-900 font-bold mt-1" data-testid="log-variant">Variant: {log.variant}</p>
+                                            )}
                                             <p className="text-[11px] text-slate-600 font-semibold mt-1">Note: {log.note || 'N/A'}</p>
                                         </div>
                                     </div>
                                     <div className="text-right">
                                         <div className={cn(
                                             "text-lg font-black tracking-tight mb-0.5",
-                                            log.quantity > 0 ? "text-brand-600" : "text-rose-600"
+                                            Number(log.quantity) > 0 ? "text-brand-600" : "text-rose-600"
                                         )}>
-                                            {log.quantity > 0 ? `+${log.quantity}` : log.quantity}
+                                            {Number(log.quantity) > 0 ? `+${Math.abs(Number(log.quantity))}` : log.quantity}
                                         </div>
                                         <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold text-slate-600">
                                             <HiOutlineCalendarDays className="h-3.5 w-3.5" />
-                                            {new Date(log.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })} • {new Date(log.createdAt).toLocaleTimeString()}
+                                            {log.date ? `${log.date.split('-').reverse().join('/')} • ${log.time || ''}` : `${new Date(log.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })} • ${new Date(log.createdAt).toLocaleTimeString()}`}
                                         </div>
                                     </div>
                                 </div>
@@ -611,7 +679,7 @@ const StockManagement = () => {
                             animate={{ opacity: 1 }}
                             exit={{ opacity: 0 }}
                             className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
-                            onClick={() => setIsAdjustModalOpen(false)}
+                            onClick={closeAdjustModal}
                         />
                         <motion.div
                             initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -629,126 +697,86 @@ const StockManagement = () => {
                                         <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest leading-none mt-1">Update product stock</p>
                                     </div>
                                 </div>
-                                <button onClick={() => setIsAdjustModalOpen(false)} className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-600">
+                                <button onClick={closeAdjustModal} className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-600">
                                     <HiOutlineXMark className="h-5 w-5" />
                                 </button>
                             </div>
 
-                            <div className="p-8 space-y-6">
-                                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-4">
-                                    <div className="h-12 w-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 overflow-hidden">
-                                        {selectedItem.mainImage ? (
-                                            <img src={selectedItem.mainImage} alt="" className="h-full w-full object-cover" />
-                                        ) : <HiOutlineCube className="h-6 w-6" />}
-                                    </div>
-                                    <div>
-                                        <h4 className="text-sm font-black text-slate-900">{selectedItem.name}</h4>
-                                        <p className="text-[10px] font-bold text-slate-600">CURRENT STOCK: <span className="text-slate-900 font-black">{selectedItem.stock} UNITS</span></p>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-4">
-                                    <div className="flex p-1 bg-slate-100 rounded-2xl border border-slate-200">
-                                        <button
-                                            type="button"
-                                            onClick={() => setAdjustType('Restock')}
-                                            className={cn(
-                                                "flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all",
-                                                adjustType === 'Restock'
-                                                    ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
-                                                    : "text-slate-600 hover:text-slate-900"
-                                            )}
-                                        >
-                                            + Restock (Add)
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setAdjustType('Remove')}
-                                            className={cn(
-                                                "flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all",
-                                                adjustType === 'Remove'
-                                                    ? "bg-rose-600 text-white shadow-md shadow-rose-600/20"
-                                                    : "text-slate-600 hover:text-slate-900"
-                                            )}
-                                        >
-                                            - Remove (Deduct)
-                                        </button>
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <label className="text-xs font-black text-slate-600 uppercase tracking-widest ml-1">
-                                            {adjustType === 'Restock' ? 'Quantity to Add (Restock)' : 'Quantity to Remove (Deduct)'}
-                                        </label>
-                                        <div className="relative group">
-                                            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-lg font-black text-slate-600">
-                                                {adjustType === 'Restock' ? '+' : '-'}
+                            <div className="p-6">
+                                <h4 className="text-sm font-black text-slate-900 mb-4">{selectedItem.name}</h4>
+                                <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1" data-testid="stock-variant-picker">
+                                    {stockRows.map((row) => {
+                                        const value = rowValue(row);
+                                        const changed = value !== row.current;
+                                        return (
+                                            <div
+                                                key={row.key}
+                                                data-testid={`stock-row-${row.label}`}
+                                                className={cn(
+                                                    "flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 transition-colors",
+                                                    changed ? "border-slate-900 bg-slate-50" : "border-slate-200 bg-white"
+                                                )}
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-black text-slate-900 truncate">{row.label}</p>
+                                                    <p className="text-[11px] font-bold text-slate-600">
+                                                        {`${changed ? "Was " : ""}${row.current} ${row.current === 1 ? "unit" : "units"}`}
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Minus ${row.label}`}
+                                                        data-testid={`stock-minus-${row.label}`}
+                                                        disabled={value <= 0}
+                                                        onClick={() => setRowValue(row, value - 1)}
+                                                        className="h-9 w-9 rounded-lg bg-rose-50 text-rose-600 text-xl font-black flex items-center justify-center disabled:opacity-30"
+                                                    >
+                                                        −
+                                                    </button>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        data-testid={`stock-input-${row.label}`}
+                                                        value={value}
+                                                        onChange={(e) => setRowValue(row, e.target.value, 900)}
+                                                        onBlur={() => flushRow(rkOf(row))}
+                                                        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                                                        className="h-9 w-16 text-center text-base font-black text-slate-900 bg-white border border-slate-200 rounded-lg outline-none focus:border-slate-900"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`Plus ${row.label}`}
+                                                        data-testid={`stock-plus-${row.label}`}
+                                                        onClick={() => setRowValue(row, value + 1)}
+                                                        className="h-9 w-9 rounded-lg bg-emerald-50 text-emerald-600 text-xl font-black flex items-center justify-center"
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
                                             </div>
-                                            <input
-                                                type="number"
-                                                min="1"
-                                                value={adjustValue}
-                                                onChange={(e) => setAdjustValue(e.target.value)}
-                                                className="w-full pl-10 pr-4 py-4 bg-slate-50 border-none rounded-2xl text-2xl font-black text-slate-900 focus:ring-2 focus:ring-primary/20 transition-all outline-none"
-                                                placeholder="0"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    {/* Projected Stock Preview */}
-                                    {selectedItem && (
-                                        <div className={cn(
-                                            "p-3 rounded-xl border flex items-center justify-between text-xs font-bold transition-colors",
-                                            adjustType === 'Restock'
-                                                ? "bg-emerald-50/70 border-emerald-200 text-emerald-800"
-                                                : (Number(selectedItem.stock || 0) === 0
-                                                    ? "bg-amber-50/70 border-amber-200 text-amber-800"
-                                                    : "bg-rose-50/70 border-rose-200 text-rose-800")
-                                        )}>
-                                            <span>
-                                                {adjustType === 'Restock' ? 'Projected Stock After Add:' : 'Projected Stock After Deduct:'}
-                                            </span>
-                                            <span className="font-black text-sm">
-                                                {adjustType === 'Restock'
-                                                    ? `${Number(selectedItem.stock || 0) + (parseInt(adjustValue, 10) || 0)} Units`
-                                                    : (Number(selectedItem.stock || 0) === 0
-                                                        ? '0 Units (No stock available to remove)'
-                                                        : `${Math.max(0, Number(selectedItem.stock || 0) - (parseInt(adjustValue, 10) || 0))} Units`
-                                                    )
-                                                }
-                                            </span>
-                                        </div>
-                                    )}
-
-                                    <div className="space-y-1.5">
-                                        <label className="text-xs font-black text-slate-600 uppercase tracking-widest ml-1">Internal Note (Optional)</label>
-                                        <textarea
-                                            value={adjustNote}
-                                            onChange={(e) => setAdjustNote(e.target.value)}
-                                            className="w-full px-4 py-3 bg-slate-50 border-none rounded-2xl text-xs font-semibold text-slate-700 focus:ring-2 focus:ring-primary/20 transition-all outline-none resize-none h-20"
-                                            placeholder={adjustType === 'Restock' ? "Reason for restock (e.g. New shipment arrived)..." : "Reason for removal (e.g. Expired, Damaged, Sold offline)..."}
-                                        />
-                                    </div>
+                                        );
+                                    })}
                                 </div>
                             </div>
 
-                            <div className="p-6 bg-slate-50 border-t border-slate-100 flex gap-3">
-                                <Button
-                                    onClick={() => setIsAdjustModalOpen(false)}
-                                    variant="outline"
-                                    className="flex-1 py-4 text-xs font-bold rounded-2xl bg-white"
-                                >
-                                    CANCEL
-                                </Button>
-                                <Button
-                                    onClick={handleFullAdjustment}
+                            <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center gap-3">
+                                <p
+                                    data-testid="stock-status"
+                                    data-state={stockSaveState}
                                     className={cn(
-                                        "flex-1 py-4 text-xs font-bold rounded-2xl shadow-xl transition-all",
-                                        adjustType === 'Restock'
-                                            ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20"
-                                            : "bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/20"
+                                        "flex-1 text-xs font-bold",
+                                        stockSaveState === 'saved' ? "text-emerald-700" : "text-slate-600"
                                     )}
                                 >
-                                    {adjustType === 'Restock' ? '+ ADD TO STOCK' : '- REMOVE FROM STOCK'}
+                                    {stockSaveState === 'saving' ? 'Saving...' : stockSaveState === 'saved' ? '✓ Saved' : 'Tap + or − to change stock'}
+                                </p>
+                                <Button
+                                    data-testid="stock-done"
+                                    onClick={closeAdjustModal}
+                                    className="px-8 py-4 text-xs font-bold rounded-2xl bg-slate-900 hover:bg-slate-800 text-white"
+                                >
+                                    DONE
                                 </Button>
                             </div>
                         </motion.div>

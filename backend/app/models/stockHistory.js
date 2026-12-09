@@ -25,6 +25,9 @@ const stockHistorySchema = new mongoose.Schema(
             type: String,
             trim: true,
         },
+        // which variant was changed (empty for products without variants)
+        variantSku: { type: String, trim: true },
+        variantName: { type: String, trim: true },
         order: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Order",
