@@ -393,22 +393,37 @@ export function phoneBoxLabel(product, variant) {
 }
 
 /**
- * The variant boxes shown for the chosen colour (all variants when the product has no colour).
- * Sorted small to big: Storage, then RAM.
+ * The variant boxes of a phone: ONE box per Storage + RAM choice (all of them, side by side), small to big.
+ * A box stands for the variant of the chosen colour; when that colour does not sell it, the box
+ * stands for another colour that does (in stock first), so tapping it also moves the colour.
  */
-export function phoneVariantBoxes(product, selection = {}) {
-  const { color, storage, ram } = phoneAxes(product);
-  const list = (product?.variants || []).filter(
-    (v) => !color || selection[color.name] == null || sameValue(v.options?.[color.name], selection[color.name]),
-  );
-  return [...list].sort((a, b) => {
-    const sa = storage ? sizeNumber(a.options?.[storage.name]) : 0;
-    const sb = storage ? sizeNumber(b.options?.[storage.name]) : 0;
-    if (sa !== sb) return sa - sb;
-    const ra = ram ? sizeNumber(a.options?.[ram.name]) : 0;
-    const rb = ram ? sizeNumber(b.options?.[ram.name]) : 0;
-    return ra - rb;
+export function phoneVariantChoices(product, selection = {}) {
+  const { color, storage, ram, others } = phoneAxes(product);
+  const keyAxes = [storage, ram, ...others].filter(Boolean);
+  const comboKey = (v) => keyAxes.map((a) => keyOf(v.options?.[a.name])).join("|");
+  const groups = new Map();
+  for (const v of product?.variants || []) {
+    const k = comboKey(v);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(v);
+  }
+  const inColor = (v) => !color || selection[color.name] == null || sameValue(v.options?.[color.name], selection[color.name]);
+  const choices = [...groups.entries()].map(([key, list]) => {
+    const pick =
+      list.find((v) => inColor(v) && Number(v.stock) > 0) ||
+      list.find((v) => Number(v.stock) > 0) ||
+      list.find(inColor) ||
+      list[0];
+    return { key, variant: pick, inChosenColor: inColor(pick), inStock: list.some((v) => Number(v.stock) > 0) };
   });
+  const num = (v, a) => (a ? sizeNumber(v.options?.[a.name]) : 0);
+  return choices.sort((x, y) => num(x.variant, storage) - num(y.variant, storage) || num(x.variant, ram) - num(y.variant, ram));
+}
+
+/** Same Storage + RAM choice? (used to find the selected box) */
+export function samePhoneChoice(product, a, b) {
+  const { storage, ram, others } = phoneAxes(product);
+  return [storage, ram, ...others].filter(Boolean).every((x) => sameValue(a?.options?.[x.name], b?.options?.[x.name]));
 }
 
 /** "(Matte Silver, 128 GB) (6 GB RAM)" - the chosen variant written after the product name. */

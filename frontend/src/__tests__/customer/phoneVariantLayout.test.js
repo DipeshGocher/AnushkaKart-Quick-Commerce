@@ -1,7 +1,8 @@
 import {
   phoneAxes,
   phoneBoxLabel,
-  phoneVariantBoxes,
+  phoneVariantChoices,
+  samePhoneChoice,
   phoneTitleSuffix,
   variantPriceInfo,
   pickVariantAfterTap,
@@ -48,11 +49,25 @@ describe('phone (Flipkart style) variant helpers', () => {
     expect(phoneBoxLabel(product, product.variants[0])).toBe('128 GB + 6 GB');
   });
 
-  test('boxes show only the chosen colour, small to big', () => {
-    const silver = phoneVariantBoxes(product, { Color: 'Matte Silver' }).map((v) => phoneBoxLabel(product, v));
-    expect(silver).toEqual(['64 GB + 6 GB', '128 GB + 6 GB', '128 GB + 8 GB']);
-    const green = phoneVariantBoxes(product, { Color: 'Green' }).map((v) => phoneBoxLabel(product, v));
-    expect(green).toEqual(['128 GB + 6 GB', '256 GB + 8 GB']);
+  test('ALL Storage + RAM choices are shown side by side, small to big (not only the chosen colour)', () => {
+    const labels = (sel) => phoneVariantChoices(product, sel).map((c) => phoneBoxLabel(product, c.variant));
+    expect(labels({ Color: 'Matte Silver' })).toEqual(['64 GB + 6 GB', '128 GB + 6 GB', '128 GB + 8 GB', '256 GB + 8 GB']);
+    expect(labels({ Color: 'Green' })).toEqual(['64 GB + 6 GB', '128 GB + 6 GB', '128 GB + 8 GB', '256 GB + 8 GB']);
+  });
+
+  test('a box missing in the chosen colour stands for a colour that sells it (so tapping moves the colour)', () => {
+    const green = phoneVariantChoices(product, { Color: 'Green' });
+    const c64 = green.find((c) => phoneBoxLabel(product, c.variant) === '64 GB + 6 GB');
+    expect(c64.inChosenColor).toBe(false);
+    expect(c64.variant.options.Color).toBe('Matte Silver');
+    const c128 = green.find((c) => phoneBoxLabel(product, c.variant) === '128 GB + 6 GB');
+    expect(c128.inChosenColor).toBe(true);
+    expect(c128.variant.options.Color).toBe('Green');
+  });
+
+  test('selected box = same Storage + RAM whatever the colour', () => {
+    expect(samePhoneChoice(product, product.variants[0], product.variants[3])).toBe(true); // 6/128 silver vs 6/128 green
+    expect(samePhoneChoice(product, product.variants[0], product.variants[1])).toBe(false);
   });
 
   test('title suffix: (Colour, Storage) (RAM)', () => {

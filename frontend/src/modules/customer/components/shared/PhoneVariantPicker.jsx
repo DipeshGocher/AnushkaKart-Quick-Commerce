@@ -4,9 +4,10 @@ import {
   matchingVariants,
   phoneAxes,
   phoneBoxLabel,
-  phoneVariantBoxes,
+  phoneVariantChoices,
   pickVariantAfterTap,
   resolveVariant,
+  samePhoneChoice,
   swatchOf,
   variantInStock,
   variantPriceInfo,
@@ -37,16 +38,16 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
     if (next) onSelect(next);
   };
 
-  const boxes = phoneVariantBoxes(product, selection);
+  const boxes = phoneVariantChoices(product, selection);
 
   return (
-    <div className="space-y-4" data-testid="phone-variant-picker">
+    <div className="space-y-3" data-testid="phone-variant-picker">
       {color && (
         <div data-testid="phone-colors">
-          <p className="mb-2.5 text-[15px] text-gray-900">
-            Selected {color.name}: <span className="font-bold" data-testid="phone-color-name">{selection[color.name] || ''}</span>
+          <p className="mb-2 text-[13px] text-gray-900">
+            <span className="font-bold">Selected {color.name}:</span> <span data-testid="phone-color-name">{selection[color.name] || ''}</span>
           </p>
-          <div className="flex gap-3 overflow-x-auto pb-1 no-scrollbar">
+          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
             {color.values.map((value) => {
               const isSelected = String(selection[color.name] || '').toLowerCase() === String(value).toLowerCase();
               const list = matchingVariants(product, { [color.name]: value });
@@ -63,20 +64,20 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
                   data-state={isSelected ? 'selected' : soldOut ? 'soldout' : 'available'}
                   onClick={() => tapColor(value)}
                   className={cn(
-                    'relative flex h-[76px] w-[64px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white p-1 transition-all',
-                    isSelected ? 'border-[3px] border-gray-700' : 'border-2 border-gray-300',
+                    'relative flex h-[56px] w-[48px] shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white p-0.5 transition-all',
+                    isSelected ? 'border-2 border-gray-800' : 'border border-gray-300',
                     soldOut && !isSelected && 'opacity-50',
                   )}
                 >
                   {photo ? (
                     <img src={applyCloudinaryTransform(photo, IMAGE_PRESETS.ICON)} alt={value} className="h-full w-full object-contain" />
                   ) : (
-                    <span className="flex flex-col items-center gap-1 px-0.5 text-center text-[10px] font-semibold leading-tight text-gray-700">
-                      {dot && <span className="h-5 w-5 rounded-full border border-gray-300" style={{ backgroundColor: dot }} />}
+                    <span className="flex flex-col items-center gap-1 px-0.5 text-center text-[9px] font-semibold leading-tight text-gray-700">
+                      {dot && <span className="h-4 w-4 rounded-full border border-gray-300" style={{ backgroundColor: dot }} />}
                       {value}
                     </span>
                   )}
-                  {soldOut && <span className="absolute inset-x-0 bottom-0 bg-white/90 text-center text-[9px] font-bold text-red-500">Sold out</span>}
+                  {soldOut && <span className="absolute inset-x-0 bottom-0 bg-white/90 text-center text-[8px] font-bold text-red-500">Sold out</span>}
                 </button>
               );
             })}
@@ -85,13 +86,13 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
       )}
 
       <div data-testid="phone-variants">
-        <p className="mb-2.5 text-[15px] text-gray-900">
-          Variant: <span className="font-bold" data-testid="phone-variant-name">{chosen ? phoneBoxLabel(product, chosen) : ''}</span>
+        <p className="mb-2 text-[13px] text-gray-900">
+          <span className="font-bold">Variant:</span> <span data-testid="phone-variant-name">{chosen ? phoneBoxLabel(product, chosen) : ''}</span>
         </p>
-        <div className="grid grid-cols-2 gap-3">
-          {boxes.map((v) => {
-            const isSelected = chosen && (v.sku ? v.sku === chosen.sku : v.name === chosen.name);
-            const soldOut = !variantInStock(v);
+        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+          {boxes.map(({ variant: v, inStock }) => {
+            const isSelected = chosen && samePhoneChoice(product, v, chosen);
+            const soldOut = !inStock;
             const p = variantPriceInfo(v);
             return (
               <button
@@ -101,20 +102,20 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
                 data-state={isSelected ? 'selected' : soldOut ? 'soldout' : 'available'}
                 onClick={() => onSelect(v)}
                 className={cn(
-                  'rounded-xl border bg-white px-3 py-2.5 text-left transition-all',
-                  isSelected ? 'border-2 border-gray-700 bg-gray-50' : 'border-gray-300',
+                  'min-w-[92px] shrink-0 rounded-lg border bg-white px-2.5 py-1 text-left leading-tight transition-all',
+                  isSelected ? 'border-2 border-gray-800 bg-gray-50' : 'border-gray-300',
                   soldOut && !isSelected && 'opacity-60',
                 )}
               >
-                <span className="block text-[14px] font-bold text-gray-900">{phoneBoxLabel(product, v)}</span>
+                <span className="block text-[12px] font-bold leading-tight text-gray-900">{phoneBoxLabel(product, v)}</span>
                 {p.hasDiscount && (
-                  <span className="mt-1 flex items-center gap-1.5 text-[12px]">
+                  <span className="flex items-center gap-1 text-[10px] leading-tight">
                     <span className="font-bold text-green-700">↓{p.percent}%</span>
                     <span className="text-gray-500 line-through">{inr(p.mrp)}</span>
                   </span>
                 )}
-                <span className="mt-0.5 block text-[15px] font-extrabold text-gray-900">₹{inr(p.selling)}</span>
-                {soldOut && <span className="block text-[11px] font-bold text-red-500">Sold out</span>}
+                <span className="block text-[12px] font-extrabold leading-tight text-gray-900">₹{inr(p.selling)}</span>
+                {soldOut && <span className="block text-[10px] font-bold text-red-500">Sold out</span>}
               </button>
             );
           })}

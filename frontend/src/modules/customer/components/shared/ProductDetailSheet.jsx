@@ -2060,7 +2060,7 @@ const ProductDetailSheet = () => {
                                     {phoneLayout ? (
                                         <div className="mb-1 flex items-center gap-3" data-testid="phone-brand-row">
                                             {(selectedProduct.brand || selectedProduct.brandStore?.name) && (
-                                                <span className="text-[15px] font-extrabold text-[#0F172A]" data-testid="phone-brand-name">
+                                                <span className="text-[13px] font-extrabold text-[#0F172A]" data-testid="phone-brand-name">
                                                     {selectedProduct.brand || selectedProduct.brandStore?.name}
                                                 </span>
                                             )}
@@ -2068,7 +2068,7 @@ const ProductDetailSheet = () => {
                                                 to={selectedProduct.brandStore?.slug ? `/brand/${selectedProduct.brandStore.slug}` : (storeTarget ? `/store/${storeTarget}` : "/products")}
                                                 onClick={() => closeProduct()}
                                                 data-testid="phone-visit-store"
-                                                className="text-[13px] font-semibold text-[#2874F0] hover:underline"
+                                                className="text-[12px] font-semibold text-[#2874F0] hover:underline"
                                             >
                                                 Visit store
                                             </Link>
@@ -2077,8 +2077,9 @@ const ProductDetailSheet = () => {
                                         <BrandStoreLink product={selectedProduct} onNavigate={() => closeProduct()} />
                                     )}
                                     <h2
-                                        className={phoneLayout ? "text-[16px] font-semibold text-[#0F172A] leading-snug" : "text-xl font-extrabold text-[#0F172A] leading-snug tracking-tight"}
+                                        className={phoneLayout ? "text-[14px] font-normal text-[#0F172A] leading-snug" : "text-xl font-extrabold text-[#0F172A] leading-snug tracking-tight"}
                                         data-testid="product-title"
+                                        style={phoneLayout ? { fontWeight: 400 } : undefined}
                                     >
                                         {selectedProduct.name}
                                         {phoneLayout && selectedVariant ? ` ${phoneTitleSuffix(activeProduct || selectedProduct, selectedVariant)}` : ''}
@@ -2104,12 +2105,12 @@ const ProductDetailSheet = () => {
                                 {phoneLayout ? (
                                     <div className="flex items-baseline gap-2.5 pt-0.5" data-testid="phone-price-row">
                                         {hasDiscount && (
-                                            <span className="text-[20px] font-extrabold text-green-700" data-testid="phone-discount">↓{discountPercent}%</span>
+                                            <span className="text-[16px] font-extrabold text-green-700" data-testid="phone-discount">↓{discountPercent}%</span>
                                         )}
                                         {hasDiscount && (
-                                            <span className="text-[17px] font-semibold text-slate-400 line-through" data-testid="phone-mrp">{formatInr(resolvedOriginalPrice)}</span>
+                                            <span className="text-[14px] font-semibold text-slate-400 line-through" data-testid="phone-mrp">{formatInr(resolvedOriginalPrice)}</span>
                                         )}
-                                        <span className="text-[22px] font-black text-[#0F172A] tracking-tight" data-testid="phone-price">₹{formatInr(effectivePrice)}</span>
+                                        <span className="text-[18px] font-black text-[#0F172A] tracking-tight" data-testid="phone-price">₹{formatInr(effectivePrice)}</span>
                                     </div>
                                 ) : (
                                 <div className="flex items-baseline gap-2.5 pt-0.5">
