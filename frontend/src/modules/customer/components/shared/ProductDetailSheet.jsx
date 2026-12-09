@@ -25,7 +25,8 @@ import { Calculator } from 'lucide-react';
 import FinanceCalculatorModal from '../finance/FinanceCalculatorModal';
 import { loadEmiHeaders, isFinanceHeader } from '../../services/emiHeaders';
 import VariantOptionPicker from './VariantOptionPicker';
-import { isMatrixProduct, defaultVariant } from '@shared/utils/variantMatrix';
+import { isMatrixProduct, defaultVariant, phoneAxes, phoneTitleSuffix } from '@shared/utils/variantMatrix';
+import PhoneVariantPicker from './PhoneVariantPicker';
 
 // Size/Color products start on a combination that is in stock; others keep the first variant.
 const pickDefaultVariant = (p) => (isMatrixProduct(p) ? defaultVariant(p) : (p?.variants || [])[0] || null);
@@ -556,6 +557,8 @@ const ProductDetailSheet = () => {
     }, [activeProduct, selectedProduct]);
 
     const isMatrix = isMatrixProduct(activeProduct || selectedProduct);
+    // phones (RAM / Storage options): Flipkart style page - colours, variant boxes, brand, title with the variant, price
+    const phoneLayout = isMatrix && phoneAxes(activeProduct || selectedProduct).isPhone;
     const variantKey = String(selectedVariant?.sku || selectedVariant?.name || "").trim();
     const currentStock = useMemo(() => {
         const prod = activeProduct || selectedProduct;
@@ -1913,7 +1916,7 @@ const ProductDetailSheet = () => {
                             ref={mobileContentRef}
                             className="flex-1 overflow-x-hidden overflow-y-auto no-scrollbar bg-white overscroll-contain"
                             style={{ 
-                                paddingBottom: 'calc(6.5rem + env(safe-area-inset-bottom, 20px))',
+                                paddingBottom: 'calc(6.5rem + var(--app-bottom-inset,20px))',
                                 overscrollBehaviorY: 'contain',
                                 WebkitOverflowScrolling: 'touch',
                             }}
@@ -2015,8 +2018,8 @@ const ProductDetailSheet = () => {
                                 </div>
                             </div>
 
-                            {/* Thumbnail Row (Mobile) */}
-                            {allImages.length > 1 && (
+                            {/* Thumbnail Row (Mobile) - phones show the colour photo cards below instead (Flipkart style) */}
+                            {allImages.length > 1 && !phoneLayout && (
                                 <div className="px-5 pt-4 pb-1">
                                     <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
                                         {allImages.map((img, i) => (
@@ -2047,16 +2050,44 @@ const ProductDetailSheet = () => {
 
                             {/* Product Info Container */}
                             <div className="px-5 pt-3 pb-3 space-y-3">
+                                {/* Phones: colours + variant boxes first (Flipkart style) */}
+                                {phoneLayout && (
+                                    <PhoneVariantPicker product={activeProduct || selectedProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
+                                )}
+
                                 {/* Title & Weight */}
                                 <div>
-                                    <BrandStoreLink product={selectedProduct} onNavigate={() => closeProduct()} />
-                                    <h2 className="text-xl font-extrabold text-[#0F172A] leading-snug tracking-tight">
+                                    {phoneLayout ? (
+                                        <div className="mb-1 flex items-center gap-3" data-testid="phone-brand-row">
+                                            {(selectedProduct.brand || selectedProduct.brandStore?.name) && (
+                                                <span className="text-[15px] font-extrabold text-[#0F172A]" data-testid="phone-brand-name">
+                                                    {selectedProduct.brand || selectedProduct.brandStore?.name}
+                                                </span>
+                                            )}
+                                            <Link
+                                                to={selectedProduct.brandStore?.slug ? `/brand/${selectedProduct.brandStore.slug}` : (storeTarget ? `/store/${storeTarget}` : "/products")}
+                                                onClick={() => closeProduct()}
+                                                data-testid="phone-visit-store"
+                                                className="text-[13px] font-semibold text-[#2874F0] hover:underline"
+                                            >
+                                                Visit store
+                                            </Link>
+                                        </div>
+                                    ) : (
+                                        <BrandStoreLink product={selectedProduct} onNavigate={() => closeProduct()} />
+                                    )}
+                                    <h2
+                                        className={phoneLayout ? "text-[16px] font-semibold text-[#0F172A] leading-snug" : "text-xl font-extrabold text-[#0F172A] leading-snug tracking-tight"}
+                                        data-testid="product-title"
+                                    >
                                         {selectedProduct.name}
+                                        {phoneLayout && selectedVariant ? ` ${phoneTitleSuffix(activeProduct || selectedProduct, selectedVariant)}` : ''}
                                     </h2>
                                     <RefurbishedInfo product={selectedProduct} />
                                 </div>
 
                                 {/* Visit Store Link between Product Name and Price */}
+                                {!phoneLayout && (
                                 <div>
                                     <Link
                                         to={storeTarget ? `/store/${storeTarget}` : "/products"}
@@ -2067,8 +2098,20 @@ const ProductDetailSheet = () => {
                                         <ChevronRight size={13} className="text-[#2874F0]" />
                                     </Link>
                                 </div>
+                                )}
 
                                 {/* Price Row */}
+                                {phoneLayout ? (
+                                    <div className="flex items-baseline gap-2.5 pt-0.5" data-testid="phone-price-row">
+                                        {hasDiscount && (
+                                            <span className="text-[20px] font-extrabold text-green-700" data-testid="phone-discount">↓{discountPercent}%</span>
+                                        )}
+                                        {hasDiscount && (
+                                            <span className="text-[17px] font-semibold text-slate-400 line-through" data-testid="phone-mrp">{formatInr(resolvedOriginalPrice)}</span>
+                                        )}
+                                        <span className="text-[22px] font-black text-[#0F172A] tracking-tight" data-testid="phone-price">₹{formatInr(effectivePrice)}</span>
+                                    </div>
+                                ) : (
                                 <div className="flex items-baseline gap-2.5 pt-0.5">
                                     <span className="text-2xl font-black text-[#0F172A] tracking-tight">
                                         ₹{formatInr(effectivePrice)}
@@ -2089,6 +2132,7 @@ const ProductDetailSheet = () => {
                                             </>
                                         )}
                                 </div>
+                                )}
                                 {isLowStock && (
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-md w-fit animate-pulse">
                                         <Zap size={13} className="text-amber-600 fill-amber-500" />
@@ -2103,7 +2147,7 @@ const ProductDetailSheet = () => {
                                 )}
 
                                 {/* Size / Color style options (Mobile) */}
-                                {isMatrix && (
+                                {isMatrix && !phoneLayout && (
                                     <VariantOptionPicker compact product={activeProduct || selectedProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
                                 )}
 
@@ -2171,7 +2215,7 @@ const ProductDetailSheet = () => {
                         {/* Sticky Bottom Action Bar */}
                         <div 
                             className="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-100 p-3 sm:p-4 shadow-[0_-10px_40px_rgba(0,0,0,0.08)] z-50 shrink-0"
-                            style={{ paddingBottom: 'max(1.25rem, calc(0.75rem + env(safe-area-inset-bottom, 16px)))' }}
+                            style={{ paddingBottom: 'max(1.25rem, calc(0.75rem + var(--app-bottom-inset,16px)))' }}
                         >
                             <div className="flex items-center gap-3 max-w-md mx-auto">
                                 {!canAddToCart ? (

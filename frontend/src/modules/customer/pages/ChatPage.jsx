@@ -648,7 +648,7 @@ const ChatPage = () => {
       <style>
         {`
           .safe-area-bottom {
-            padding-bottom: env(safe-area-inset-bottom);
+            padding-bottom: var(--app-bottom-inset,0px);
           }
         `}
       </style>

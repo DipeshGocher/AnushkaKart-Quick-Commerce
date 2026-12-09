@@ -113,7 +113,9 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
   const freshPhotos = (colour) => groupFiles[colour] || [];
   const addPhotos = (colour, saved, fileList) => {
     const room = MAX_PHOTOS - saved.length - freshPhotos(colour).length;
-    const picked = Array.from(fileList || []).slice(0, Math.max(0, room));
+    const all = Array.from(fileList || []);
+    const picked = all.slice(0, Math.max(0, room));
+    if (picked.length && picked.length < all.length) toast.info(`Only ${picked.length} of ${all.length} photos added. One color can have ${MAX_PHOTOS} photos.`);
     if (!picked.length) return toast.error(`Maximum ${MAX_PHOTOS} photos for one ${(photoAxis?.name || "color").toLowerCase()}.`);
     setGroupFiles?.({ ...groupFiles, [colour]: [...freshPhotos(colour), ...picked] });
   };
@@ -154,15 +156,15 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                {axes.map((a) => {
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {axes.map((a, axisIdx) => {
                   const key = keyOf(a.name);
                   const current = clean(v.options?.[a.name]);
                   const singles = OPTION_PRESETS[key]?.singles || [];
                   const custom = current && !singles.some((s) => keyOf(s) === keyOf(current)) ? [current] : [];
                   const otherKey = `${v.id}|${a.name}`;
                   return (
-                    <div key={a.name} className="min-w-0">
+                    <div key={a.name} className={`min-w-0 ${axisIdx === axes.length - 1 && axes.length % 2 === 1 ? "col-span-2 sm:col-span-1" : ""}`}>
                       <label className={labelCls}>{NICE_LABEL[key] || a.name}</label>
                       <ThemedSelect
                         value={current}
@@ -202,7 +204,7 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
                 );
               })}
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 items-end gap-2">
                 {[["price", priceLabel, "price"], ["salePrice", saleLabel, "sale"], ["stock", "Stock", "stock"]].map(([k, label, tid]) => (
                   <div key={k} className="min-w-0">
                     <label className={labelCls}>{label}</label>
@@ -226,7 +228,7 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
                 return (
                   <div className="space-y-2 rounded-xl bg-slate-50 p-2.5" data-testid={`mv-photos-${i}`}>
                     <p className="text-[11px] font-bold text-slate-600">
-                      Photos of {colour} <span className="font-medium text-slate-400">(all {colour} variants use these, up to {MAX_PHOTOS})</span>
+                      Photos of {colour} <span className="font-medium text-slate-400">(all {colour} variants use these, up to {MAX_PHOTOS}). You can select many photos at once.</span>
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {saved.map((u) => (

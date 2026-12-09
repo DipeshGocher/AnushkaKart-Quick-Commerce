@@ -240,7 +240,7 @@ const CustomerLayout = ({ children, showHeader: showHeaderProp, fullHeight = fal
             {showBottomNav && (
                 <div 
                     className="w-full shrink-0 md:hidden" 
-                    style={{ height: "calc(4.5rem + env(safe-area-inset-bottom, 0px))" }} 
+                    style={{ height: "calc(4.5rem + var(--app-bottom-inset,0px))" }} 
                     aria-hidden="true" 
                 />
             )}

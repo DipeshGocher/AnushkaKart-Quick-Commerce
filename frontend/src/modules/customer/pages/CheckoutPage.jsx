@@ -752,7 +752,7 @@ const CheckoutPage = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] pb-[calc(10rem+env(safe-area-inset-bottom,0px))] font-sans select-none">
+    <div className="min-h-screen bg-[#F5F7FA] pb-[calc(10rem+var(--app-bottom-inset,0px))] font-sans select-none">
       {/* ── 1. Top Header with 3-Step Progress Bar — Matches Image 1 ── */}
       <header className="bg-white sticky top-0 z-40 border-b border-slate-100 shadow-2xs">
         <div className="max-w-xl mx-auto px-3 py-2 sm:py-2.5 flex items-center gap-2">
@@ -1142,7 +1142,7 @@ const CheckoutPage = () => {
       <div 
         className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200/90 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] z-50"
         style={{
-          paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))'
+          paddingBottom: 'calc(0.75rem + var(--app-bottom-inset,0px))'
         }}
       >
         {totalSavings > 0 && (

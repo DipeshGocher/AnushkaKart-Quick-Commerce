@@ -437,7 +437,7 @@ body:has(.customer-app),
 
 @media (max-width: 767px) {
   .customer-app main {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: var(--app-bottom-inset,0px);
   }
 
   .customer-app .customer-product-card {

@@ -172,7 +172,7 @@ const CartPage = ({ asOverlay = false, onClose }) => {
       initial={asOverlay || reduceMotion ? false : { opacity: 0.94, top: 20 }}
       animate={{ opacity: 1, top: 0 }}
       transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.22, 1, 0.36, 1] }}
-      className={`relative bg-white font-sans antialiased text-[#212121] ${asOverlay ? 'h-full overflow-y-auto pb-32' : 'min-h-screen pb-[calc(11rem+env(safe-area-inset-bottom,0px))] md:pb-24'}`}
+      className={`relative bg-white font-sans antialiased text-[#212121] ${asOverlay ? 'h-full overflow-y-auto pb-32' : 'min-h-screen pb-[calc(11rem+var(--app-bottom-inset,0px))] md:pb-24'}`}
     >
       <LocationDrawer isOpen={isLocationOpen} onClose={() => setIsLocationOpen(false)} />
 
@@ -512,7 +512,7 @@ const CartPage = ({ asOverlay = false, onClose }) => {
         <div 
           className={`${asOverlay ? 'absolute bottom-0' : 'fixed bottom-0'} lg:hidden left-0 right-0 z-40 bg-white border-t border-slate-200/90 shadow-[0_-4px_25px_rgba(0,0,0,0.08)]`}
           style={{
-            paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))'
+            paddingBottom: 'calc(0.75rem + var(--app-bottom-inset,0px))'
           }}
         >
           {/* Green Savings Strip */}

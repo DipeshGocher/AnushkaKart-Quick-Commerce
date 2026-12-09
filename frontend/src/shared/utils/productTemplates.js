@@ -126,6 +126,23 @@ export function checkMobileVariants(form) {
   return null;
 }
 
+/** Mobile: every Color needs at least one photo (the photos are added inside the variant cards; they also make the product pictures). */
+export function checkMobilePhotos(form, groupFiles = {}) {
+  const colourAxis = (form.variantOptions || []).find((a) => a.hasImages);
+  if (!colourAxis) return null;
+  const fresh = (name) => {
+    const at = Object.keys(groupFiles || {}).find((k) => keyOf(k) === keyOf(name));
+    return at ? (groupFiles[at] || []).length : 0;
+  };
+  for (const colour of colourAxis.values || []) {
+    const saved = (form.variants || []).some(
+      (v) => keyOf(v.options?.[colourAxis.name]) === keyOf(colour) && (v.images || []).some((u) => typeof u === "string" && u.trim()),
+    );
+    if (!saved && fresh(colour) === 0) return `Please add at least one photo of the ${colour} phone.`;
+  }
+  return null;
+}
+
 /** Mobile: key details, and for a refurbished phone its condition and warranty. */
 export function checkMobileDetails(form) {
   const missing = TEMPLATES.mobile.requiredSpecs.filter((n) => !clean(getSpec(form.specifications, n)));

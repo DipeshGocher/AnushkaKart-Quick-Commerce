@@ -309,7 +309,7 @@ const VariantSelectionSheet = () => {
                         {/* Bottom Sticky Action Bar */}
                         <div 
                             className="absolute bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-100 shadow-[0_-10px_30px_rgba(0,0,0,0.05)]"
-                            style={{ paddingBottom: 'max(1rem, calc(0.75rem + env(safe-area-inset-bottom, 12px)))' }}
+                            style={{ paddingBottom: 'max(1rem, calc(0.75rem + var(--app-bottom-inset,12px)))' }}
                         >
                             <button
                                 onClick={() => {

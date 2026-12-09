@@ -7,6 +7,10 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  /* Space kept free at the bottom of the screen for the phone's own buttons (back / home / recents).
+     iPhones and browsers give it through env(); the Android app sets --native-bottom-gap (see nativeInsets.js). */
+  --native-bottom-gap: 0px;
+  --app-bottom-inset: max(env(safe-area-inset-bottom, 0px), var(--native-bottom-gap, 0px));
   /* Brand colors: Primary (#6666FF) matching Delivery Partner ecosystem */
   --primary: #6666FF; 
   --primary-color: #6666FF;

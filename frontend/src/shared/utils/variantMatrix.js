@@ -359,3 +359,77 @@ export const optionsStateFromProduct = (item) => ({
   useOptions: Array.isArray(item?.variantOptions) && item.variantOptions.length > 0,
   variantOptions: Array.isArray(item?.variantOptions) ? item.variantOptions.map((a) => ({ ...a, values: [...(a.values || [])] })) : [],
 });
+
+// ----------------------------------------------------------------- phone (Flipkart style) page
+
+const isStorageName = (n) => /^(storage|rom|memory|internal storage|internal memory)$/i.test(clean(n));
+const isRamName = (n) => /^ram$/i.test(clean(n));
+
+/** Which options are Color / Storage / RAM. The phone layout is used when RAM or Storage exists. */
+export function phoneAxes(product) {
+  const axes = product?.variantOptions || [];
+  const color = axes.find((a) => isColorName(a.name)) || axes.find((a) => a.hasImages) || null;
+  const storage = axes.find((a) => isStorageName(a.name)) || null;
+  const ram = axes.find((a) => isRamName(a.name)) || null;
+  const used = new Set([color, storage, ram].filter(Boolean));
+  const others = axes.filter((a) => !used.has(a));
+  return { color, storage, ram, others, isPhone: Boolean(storage || ram) };
+}
+
+/** "128 GB" -> 128, "1 TB" -> 1024 (for sorting the variant boxes). */
+const sizeNumber = (v) => {
+  const m = clean(v).match(/([\d.]+)\s*(tb|gb|mb)?/i);
+  if (!m) return 0;
+  const n = parseFloat(m[1]);
+  const unit = (m[2] || "gb").toLowerCase();
+  return unit === "tb" ? n * 1024 : unit === "mb" ? n / 1024 : n;
+};
+
+/** Box text of one variant: "128 GB + 6 GB" (Storage + RAM, like Flipkart). */
+export function phoneBoxLabel(product, variant) {
+  const { storage, ram, others } = phoneAxes(product);
+  const o = variant?.options || {};
+  return [storage, ram, ...others].filter(Boolean).map((a) => o[a.name]).filter(Boolean).join(" + ");
+}
+
+/**
+ * The variant boxes shown for the chosen colour (all variants when the product has no colour).
+ * Sorted small to big: Storage, then RAM.
+ */
+export function phoneVariantBoxes(product, selection = {}) {
+  const { color, storage, ram } = phoneAxes(product);
+  const list = (product?.variants || []).filter(
+    (v) => !color || selection[color.name] == null || sameValue(v.options?.[color.name], selection[color.name]),
+  );
+  return [...list].sort((a, b) => {
+    const sa = storage ? sizeNumber(a.options?.[storage.name]) : 0;
+    const sb = storage ? sizeNumber(b.options?.[storage.name]) : 0;
+    if (sa !== sb) return sa - sb;
+    const ra = ram ? sizeNumber(a.options?.[ram.name]) : 0;
+    const rb = ram ? sizeNumber(b.options?.[ram.name]) : 0;
+    return ra - rb;
+  });
+}
+
+/** "(Matte Silver, 128 GB) (6 GB RAM)" - the chosen variant written after the product name. */
+export function phoneTitleSuffix(product, variant) {
+  if (!variant) return "";
+  const { color, storage, ram, others } = phoneAxes(product);
+  const o = variant.options || {};
+  const first = [color, storage, ...others].filter(Boolean).map((a) => o[a.name]).filter(Boolean);
+  const ramValue = ram ? clean(o[ram.name]) : "";
+  const parts = [];
+  if (first.length) parts.push(`(${first.join(", ")})`);
+  if (ramValue) parts.push(/ram/i.test(ramValue) ? `(${ramValue})` : `(${ramValue} RAM)`);
+  return parts.join(" ");
+}
+
+/** Selling price, list price and discount % of a variant. */
+export function variantPriceInfo(variant) {
+  const price = Number(variant?.price) || 0;
+  const sale = Number(variant?.salePrice) || 0;
+  const selling = sale > 0 && sale < price ? sale : price;
+  const mrp = price;
+  const percent = mrp > selling && mrp > 0 ? Math.round(((mrp - selling) / mrp) * 100) : 0;
+  return { selling, mrp, percent, hasDiscount: percent > 0 };
+}

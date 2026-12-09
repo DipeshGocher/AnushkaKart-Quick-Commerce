@@ -33,6 +33,7 @@ import {
   checkMobileBrand,
   checkMobileDetails,
   checkMobileVariants,
+  checkMobilePhotos,
   formTypeOfHeader,
   lockedAxesFor,
   templateFor,
@@ -446,7 +447,7 @@ const AddProduct = () => {
       return isMobile ? checkMobileDetails(formData) : null;
     }
     if (stepId === "variants") {
-      if (isMobile) return checkMobileVariants(formData);
+      if (isMobile) return checkMobileVariants(formData) || checkMobilePhotos(formData, groupFiles);
       const matrix = matrixSubmitParts(formData, groupFiles);
       if (matrix.error) return matrix.error;
       if (!formData.useOptions) {
@@ -461,10 +462,12 @@ const AddProduct = () => {
     return null;
   };
 
-  const stepIndex = STEPS.findIndex((st) => st.id === modalTab);
+  // a mobile has no separate Photos step: its photos are added inside each variant card
+  const steps = isMobile ? STEPS.filter((st) => st.id !== "media") : STEPS;
+  const stepIndex = steps.findIndex((st) => st.id === modalTab);
   const showStep = (index) => {
     setStepError("");
-    setModalTab(STEPS[index].id);
+    setModalTab(steps[index].id);
     setMaxStep((m) => Math.max(m, index));
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -474,13 +477,13 @@ const AddProduct = () => {
       setStepError(message);
       return;
     }
-    showStep(Math.min(stepIndex + 1, STEPS.length - 1));
+    showStep(Math.min(stepIndex + 1, steps.length - 1));
   };
   const goBack = () => showStep(Math.max(stepIndex - 1, 0));
 
   const handleSave = async () => {
     // check every step in order; open the first one that has a problem
-    for (const st of STEPS) {
+    for (const st of steps) {
       const message = validateStep(st.id);
       if (message) {
         setModalTab(st.id);
@@ -689,7 +692,7 @@ const AddProduct = () => {
         {/* Steps */}
         <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-3 sm:px-5" data-testid="stepper">
           <ol className="flex items-center justify-between gap-1 sm:gap-2">
-            {STEPS.map((step, i) => {
+            {steps.map((step, i) => {
               const done = i < stepIndex;
               const current = i === stepIndex;
               const reachable = i <= maxStep;
@@ -714,13 +717,13 @@ const AddProduct = () => {
                     </span>
                     <span className={cn("hidden md:block truncate text-xs font-bold", current ? "text-slate-900" : "text-slate-500")}>{step.label}</span>
                   </button>
-                  {i < STEPS.length - 1 && <span className="h-px flex-1 bg-slate-200" />}
+                  {i < steps.length - 1 && <span className="h-px flex-1 bg-slate-200" />}
                 </li>
               );
             })}
           </ol>
           <p className="mt-2 text-center text-xs font-extrabold text-slate-700 md:hidden" data-testid="step-title">
-            Step {stepIndex + 1} of {STEPS.length}: {STEPS[stepIndex].label}
+            Step {stepIndex + 1} of {steps.length}: {steps[stepIndex]?.label}
           </p>
         </div>
 
@@ -1656,9 +1659,9 @@ const AddProduct = () => {
                 Back
               </Button>
             )}
-            {stepIndex < STEPS.length - 1 ? (
+            {stepIndex < steps.length - 1 ? (
               <Button className="flex-1 sm:flex-none sm:min-w-[160px]" onClick={goNext} data-testid="step-next">
-                Next: {STEPS[stepIndex + 1].short}
+                Next: {steps[stepIndex + 1].short}
               </Button>
             ) : (
               <Button onClick={handleSave} disabled={isSaving} className="flex-1 sm:flex-none sm:min-w-[180px]" data-testid="step-publish">
