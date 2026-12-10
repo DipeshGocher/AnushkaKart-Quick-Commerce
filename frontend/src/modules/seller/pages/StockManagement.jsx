@@ -28,7 +28,7 @@ import { MagicCard } from '@/components/ui/magic-card';
 import { sellerApi } from '../services/sellerApi';
 import { toast } from 'sonner';
 
-const StockTableRow = React.memo(function StockTableRow({ item, onAdjust }) {
+const StockTableRow = React.memo(function StockTableRow({ item, onAdjust, onPrice }) {
     return (
         <tr className="group hover:bg-slate-50/80 transition-colors cursor-default">
             <td className="px-6 py-5">
@@ -95,15 +95,28 @@ const StockTableRow = React.memo(function StockTableRow({ item, onAdjust }) {
                 </Badge>
             </td>
             <td className="px-6 py-5">
-                <p className="text-sm font-black text-slate-900">₹{Number(item.price || 0).toLocaleString()}</p>
+                <p className="text-sm font-black text-slate-900" data-testid="row-price">₹{Number(item.price || 0).toLocaleString()}</p>
+                {Number(item.mrp) > Number(item.price) && (
+                    <p className="text-[10px] font-bold text-slate-500 line-through" data-testid="row-mrp">₹{Number(item.mrp).toLocaleString()}</p>
+                )}
             </td>
             <td className="px-6 py-5 text-right">
-                <button
-                    onClick={() => onAdjust(item)}
-                    className="px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-200 transition-colors"
-                >
-                    Adjust Stock
-                </button>
+                <div className="flex items-center justify-end gap-2">
+                    <button
+                        data-testid="row-stock-btn"
+                        onClick={() => onAdjust(item)}
+                        className="px-3 py-2 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-200 transition-colors"
+                    >
+                        Stock
+                    </button>
+                    <button
+                        data-testid="row-price-btn"
+                        onClick={() => onPrice(item)}
+                        className="px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-700 transition-colors"
+                    >
+                        Price
+                    </button>
+                </div>
             </td>
         </tr>
     );
@@ -122,6 +135,9 @@ const StockManagement = () => {
     const [isLoading, setIsLoading] = useState(true);
     const [isAdjustModalOpen, setIsAdjustModalOpen] = useState(false);
     const [selectedItem, setSelectedItem] = useState(null);
+    const [priceItem, setPriceItem] = useState(null);       // the product whose prices are being changed
+    const [priceDraft, setPriceDraft] = useState({});       // typed values per row: { price, sale }
+    const [isSavingPrice, setIsSavingPrice] = useState(false);
     const [liveStocks, setLiveStocks] = useState({});   // the number shown for each row (changes the moment you tap)
     const [stockSaveState, setStockSaveState] = useState('');   // '', 'saving', 'saved'
     const liveRef = useRef({});      // latest number per row
@@ -206,6 +222,7 @@ const StockManagement = () => {
                         id: p._id || p.id,
                         stock,
                         price,
+                        mrp: Number(p.price || 0),
                         threshold: p.lowStockAlert || 5,
                         status:
                             stock === 0
@@ -382,6 +399,77 @@ const StockManagement = () => {
         setIsAdjustModalOpen(false);
     };
 
+    // ---------- Price popup: actual price (MRP) + selling price, one line per variant ----------
+    const priceRows = (() => {
+        if (!priceItem) return [];
+        const vs = Array.isArray(priceItem.variants) ? priceItem.variants : [];
+        const mk = (key, label, mrp, sale, variant) => {
+            const m = Number(mrp || 0);
+            const sp = Number(sale || 0);
+            return { key, label, variant, mrp: m, selling: sp > 0 && sp < m ? sp : m };
+        };
+        if (vs.length > 0) return vs.map((v) => mk(String(v._id), v.name, v.price, v.salePrice, v));
+        return [mk('main', priceItem.name, priceItem.mrp ?? priceItem.price, priceItem.salePrice, null)];
+    })();
+    const draftOf = (row) => priceDraft[row.key] || { price: String(row.mrp), sale: String(row.selling) };
+    const setDraft = (row, patch) => setPriceDraft((prev) => ({ ...prev, [row.key]: { ...draftOf(row), ...patch } }));
+    const rowCheck = (row) => {
+        const d = draftOf(row);
+        const price = Number(d.price);
+        const sale = String(d.sale).trim() === '' ? price : Number(d.sale);
+        if (!(Number.isFinite(price) && price > 0)) return 'Actual price must be more than ₹0';
+        if (!(Number.isFinite(sale) && sale > 0)) return 'Selling price must be more than ₹0';
+        if (sale > price) return 'Selling price cannot be more than the actual price';
+        return '';
+    };
+    const rowChanged = (row) => {
+        const d = draftOf(row);
+        const sale = String(d.sale).trim() === '' ? Number(d.price) : Number(d.sale);
+        return Number(d.price) !== row.mrp || sale !== row.selling;
+    };
+    const changedPriceRows = priceRows.filter(rowChanged);
+    const priceError = priceRows.map((r) => (rowChanged(r) ? rowCheck(r) : '')).find(Boolean) || '';
+
+    const openPriceModal = useCallback((item) => {
+        setPriceDraft({});
+        setPriceItem(item);
+    }, []);
+
+    const handleSavePrice = async () => {
+        if (changedPriceRows.length === 0 || priceError || isSavingPrice) return;
+        setIsSavingPrice(true);
+        try {
+            const toSend = changedPriceRows.map((row) => {
+                const d = draftOf(row);
+                const price = Number(d.price);
+                const sale = String(d.sale).trim() === '' ? price : Number(d.sale);
+                return { row, price, salePrice: sale };
+            });
+            const body = priceItem.variants?.length > 0
+                ? { variants: toSend.map((x) => ({ variantId: x.row.key, price: x.price, salePrice: x.salePrice })) }
+                : { price: toSend[0].price, salePrice: toSend[0].salePrice };
+            const res = await sellerApi.updatePrices(priceItem.id, body);
+            const saved = res.data?.result || {};
+            // show the new prices in the table at once
+            setInventory((prev) => prev.map((it) => {
+                if (it.id !== priceItem.id) return it;
+                const byId = new Map((saved.variants || []).map((v) => [String(v._id), v]));
+                const variants = Array.isArray(it.variants)
+                    ? it.variants.map((v) => (byId.has(String(v._id)) ? { ...v, price: byId.get(String(v._id)).price, salePrice: byId.get(String(v._id)).salePrice } : v))
+                    : it.variants;
+                const sale = Number(saved.salePrice || 0);
+                return { ...it, variants, mrp: Number(saved.price || 0), salePrice: sale, price: sale > 0 ? sale : Number(saved.price || 0) };
+            }));
+            toast.success('Price updated');
+            setPriceItem(null);
+            fetchInventory(true);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Failed to update price');
+        } finally {
+            setIsSavingPrice(false);
+        }
+    };
+
     const openAdjustModal = useCallback((item) => {
         const vs = Array.isArray(item.variants) ? item.variants : [];
         const rows = vs.length > 0
@@ -405,13 +493,13 @@ const StockManagement = () => {
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                            Stock Management
+                            Stock & Pricing
                             <Badge variant="warning" className="text-[9px] px-1.5 py-0 font-bold tracking-wider uppercase bg-amber-100 text-amber-700">
                                 Inventory Control
                             </Badge>
                         </h1>
                         <p className="text-slate-600 text-sm mt-0.5 font-medium">
-                            Monitor stock levels, manage restocks, and track movements.
+                            Change the stock and the price of your products, and track movements.
                         </p>
                     </div>
                     {/* View Switcher: Inventory vs Movement Log */}
@@ -586,6 +674,7 @@ const StockManagement = () => {
                                                         key={item.id}
                                                         item={item}
                                                         onAdjust={openAdjustModal}
+                                                        onPrice={openPriceModal}
                                                     />
                                                 ))
                                         )}
@@ -777,6 +866,116 @@ const StockManagement = () => {
                                     className="px-8 py-4 text-xs font-bold rounded-2xl bg-slate-900 hover:bg-slate-800 text-white"
                                 >
                                     DONE
+                                </Button>
+                            </div>
+                        </motion.div>
+                    </div>
+                )}
+            </AnimatePresence>
+
+            {/* Price popup */}
+            <AnimatePresence>
+                {priceItem && (
+                    <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4">
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
+                            onClick={() => setPriceItem(null)}
+                        />
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                            className="w-full max-w-md relative z-10 bg-white rounded-3xl shadow-2xl overflow-hidden"
+                            data-testid="price-modal"
+                        >
+                            <div className="p-6 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-base font-black text-slate-900">Change Price</h3>
+                                    <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest leading-none mt-1">Actual price and selling price</p>
+                                </div>
+                                <button onClick={() => setPriceItem(null)} className="p-2 hover:bg-slate-200 rounded-full transition-colors text-slate-600">
+                                    <HiOutlineXMark className="h-5 w-5" />
+                                </button>
+                            </div>
+
+                            <div className="p-6">
+                                <h4 className="text-sm font-black text-slate-900 mb-4">{priceItem.name}</h4>
+                                <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+                                    {priceRows.map((row) => {
+                                        const d = draftOf(row);
+                                        const err = rowChanged(row) ? rowCheck(row) : '';
+                                        const sale = String(d.sale).trim() === '' ? Number(d.price) : Number(d.sale);
+                                        const off = Number(d.price) > 0 && sale > 0 && sale < Number(d.price)
+                                            ? Math.round(((Number(d.price) - sale) / Number(d.price)) * 100)
+                                            : 0;
+                                        return (
+                                            <div
+                                                key={row.key}
+                                                data-testid={`price-row-${row.label}`}
+                                                className={cn(
+                                                    "px-4 py-3 rounded-xl border-2 transition-colors",
+                                                    err ? "border-rose-400 bg-rose-50/40" : rowChanged(row) ? "border-slate-900 bg-slate-50" : "border-slate-200 bg-white"
+                                                )}
+                                            >
+                                                <div className="flex items-center justify-between gap-2 mb-2">
+                                                    <p className="text-sm font-black text-slate-900 truncate">{row.label}</p>
+                                                    {off > 0 && <span className="text-[11px] font-black text-emerald-700 shrink-0">↓{off}% off</span>}
+                                                </div>
+                                                <div className="grid grid-cols-2 gap-3">
+                                                    <label className="block">
+                                                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Actual price (MRP)</span>
+                                                        <div className="mt-1 flex items-center bg-white border border-slate-200 rounded-lg px-2 focus-within:border-slate-900">
+                                                            <span className="text-sm font-black text-slate-600">₹</span>
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                data-testid={`price-mrp-${row.label}`}
+                                                                value={d.price}
+                                                                onChange={(e) => setDraft(row, { price: e.target.value })}
+                                                                className="w-full h-9 px-1 text-base font-black text-slate-900 bg-transparent outline-none"
+                                                            />
+                                                        </div>
+                                                    </label>
+                                                    <label className="block">
+                                                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">Selling price</span>
+                                                        <div className="mt-1 flex items-center bg-white border border-slate-200 rounded-lg px-2 focus-within:border-slate-900">
+                                                            <span className="text-sm font-black text-slate-600">₹</span>
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                data-testid={`price-sell-${row.label}`}
+                                                                value={d.sale}
+                                                                onChange={(e) => setDraft(row, { sale: e.target.value })}
+                                                                className="w-full h-9 px-1 text-base font-black text-slate-900 bg-transparent outline-none"
+                                                            />
+                                                        </div>
+                                                    </label>
+                                                </div>
+                                                {err && <p className="text-[11px] font-bold text-rose-600 mt-2" data-testid="price-error">{err}</p>}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className="p-6 bg-slate-50 border-t border-slate-100 flex gap-3">
+                                <Button
+                                    onClick={() => setPriceItem(null)}
+                                    variant="outline"
+                                    className="flex-1 py-4 text-xs font-bold rounded-2xl bg-white"
+                                >
+                                    CANCEL
+                                </Button>
+                                <Button
+                                    data-testid="price-save"
+                                    onClick={handleSavePrice}
+                                    disabled={changedPriceRows.length === 0 || Boolean(priceError) || isSavingPrice}
+                                    className="flex-1 py-4 text-xs font-bold rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-40"
+                                >
+                                    {isSavingPrice ? 'SAVING...' : 'SAVE PRICE'}
                                 </Button>
                             </div>
                         </motion.div>

@@ -36,6 +36,7 @@ jest.unstable_mockModule("../app/controller/bulkProductController.js", () => ({
 jest.unstable_mockModule("../app/controller/stockController.js", () => ({
   adjustStock: jest.fn((req, res) => res.status(200).json({})),
   getStockHistory: jest.fn((req, res) => res.status(200).json({})),
+  updatePrices: jest.fn((req, res) => res.status(200).json({})),
 }));
 
 jest.unstable_mockModule("../app/middleware/authMiddleware.js", () => ({

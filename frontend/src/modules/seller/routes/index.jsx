@@ -34,7 +34,7 @@ const Withdrawals = React.lazy(() => import("../pages/Withdrawals"));
 const navItems = [
   { label: "Dashboard", path: "/seller", icon: HiOutlineSquares2X2, end: true },
   { label: "Products", path: "/seller/products", icon: HiOutlineCube },
-  { label: "Stock", path: "/seller/inventory", icon: HiOutlineArchiveBox },
+  { label: "Stock & Pricing", path: "/seller/inventory", icon: HiOutlineArchiveBox },
   { label: "Orders", path: "/seller/orders", icon: HiOutlineTruck },
   { label: "Returns", path: "/seller/returns", icon: HiOutlineArchiveBox },
   { label: "Track Orders", path: "/seller/tracking", icon: HiOutlineMapPin },

@@ -166,6 +166,86 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect((await fresh(ctx.soap._id)).stock).toBe(45);
   });
 
+  describe("Change prices (actual price + selling price) per variant", () => {
+    const prices = (id, body, t = ctx.st) => request(app).patch(`/api/products/${id}/prices`).set("Authorization", `Bearer ${t}`).send(body);
+
+    it("changes the price of the chosen variants only, never the stock, and the card price follows", async () => {
+      const [v6, v8] = ctx.phone.variants;
+      const res = await prices(ctx.phone._id, {
+        variants: [{ variantId: String(v6._id), price: 40000, salePrice: 36999 }],
+      });
+      expect(res.status).toBe(200);
+      const p = await fresh(ctx.phone._id);
+      expect(p.variants[0].price).toBe(40000);
+      expect(p.variants[0].salePrice).toBe(36999);
+      expect(p.variants[1].price).toBe(30000);          // untouched
+      expect(p.variants[1].salePrice).toBe(25000);
+      expect(p.variants.map((v) => v.stock)).toEqual([7, 5]);
+      expect(p.stock).toBe(12);
+      // product-level price = cheapest in-stock variant (the 8 GB one at 25000)
+      expect(p.salePrice).toBe(25000);
+      expect(String(v8._id)).toBe(String(p.variants[1]._id));
+      // make the 6 GB the cheapest -> the card price follows
+      await prices(ctx.phone._id, { variants: [{ variantId: String(v6._id), price: 20000, salePrice: 15000 }] });
+      const p2 = await fresh(ctx.phone._id);
+      expect(p2.price).toBe(20000);
+      expect(p2.salePrice).toBe(15000);
+    });
+
+    it("the public product page shows the new price at once (no stale cache)", async () => {
+      const [v6] = ctx.phone.variants;
+      const before = await request(app).get(`/api/products/${ctx.phone._id}`);
+      expect(before.body.result.variants[0].salePrice).toBe(25000);
+      await prices(ctx.phone._id, { variants: [{ variantId: String(v6._id), price: 30000, salePrice: 21000 }] });
+      const after = await request(app).get(`/api/products/${ctx.phone._id}`);
+      expect(after.body.result.variants[0].salePrice).toBe(21000);
+      expect(after.body.result.salePrice).toBe(21000);
+    });
+
+    it("selling price above the actual price is refused and nothing changes", async () => {
+      const [v6, v8] = ctx.phone.variants;
+      const res = await prices(ctx.phone._id, {
+        variants: [
+          { variantId: String(v6._id), price: 10000, salePrice: 9000 },
+          { variantId: String(v8._id), price: 10000, salePrice: 12000 },
+        ],
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toMatch(/8 GB[^]*cannot be more than the actual price/i);
+      const p = await fresh(ctx.phone._id);
+      expect(p.variants.map((v) => v.price)).toEqual([30000, 30000]);   // even the valid row was not saved
+    });
+
+    it("empty or equal selling price means no discount; 0 actual price is refused", async () => {
+      const [v6, v8] = ctx.phone.variants;
+      const ok = await prices(ctx.phone._id, {
+        variants: [
+          { variantId: String(v6._id), price: 5000, salePrice: "" },
+          { variantId: String(v8._id), price: 6000, salePrice: 6000 },
+        ],
+      });
+      expect(ok.status).toBe(200);
+      const p = await fresh(ctx.phone._id);
+      expect(p.variants.map((v) => v.salePrice)).toEqual([0, 0]);
+      const bad = await prices(ctx.phone._id, { variants: [{ variantId: String(v6._id), price: 0, salePrice: 0 }] });
+      expect(bad.status).toBe(400);
+    });
+
+    it("a product without variants changes its own price", async () => {
+      const res = await prices(ctx.soap._id, { price: 30, salePrice: 25 });
+      expect(res.status).toBe(200);
+      const p = await fresh(ctx.soap._id);
+      expect([p.price, p.salePrice, p.stock]).toEqual([30, 25, 40]);
+    });
+
+    it("another seller cannot change the price", async () => {
+      const [v6] = ctx.phone.variants;
+      const res = await prices(ctx.phone._id, { variants: [{ variantId: String(v6._id), price: 1, salePrice: 0 }] }, ctx.ot);
+      expect(res.status).toBe(404);
+      expect((await fresh(ctx.phone._id)).variants[0].price).toBe(30000);
+    });
+  });
+
   it("another seller cannot touch this product's variants", async () => {
     const v6 = ctx.phone.variants[0];
     const res = await adjust({ productId: String(ctx.phone._id), type: "Restock", quantity: 9, variantId: String(v6._id) }, ctx.ot);

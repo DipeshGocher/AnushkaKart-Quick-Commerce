@@ -41,6 +41,7 @@ export const sellerApi = {
     // Stock
     adjustStock: (data) => axiosInstance.post('/products/adjust-stock', data),
     getStockHistory: () => axiosInstance.get('/products/stock-history'),
+    updatePrices: (productId, data) => axiosInstance.patch(`/products/${productId}/prices`, data),
 
     // Notifications
     getNotifications: () => axiosInstance.get('/notifications'),

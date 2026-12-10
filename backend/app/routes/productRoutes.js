@@ -12,7 +12,7 @@ import {
     approveProduct,
     rejectProduct,
 } from "../controller/productController.js";
-import { adjustStock, getStockHistory } from "../controller/stockController.js";
+import { adjustStock, getStockHistory, updatePrices } from "../controller/stockController.js";
 import {
     verifyToken,
     allowRoles,
@@ -50,6 +50,7 @@ router.post("/bulk/commit", ...sellerOnly, singleExcel, commitBulk);
 router.get("/seller/me", verifyToken, allowRoles("seller"), requireApprovedSeller, getSellerProducts);
 router.get("/stock-history", verifyToken, allowRoles("seller"), requireApprovedSeller, getStockHistory);
 router.post("/adjust-stock", verifyToken, allowRoles("seller"), requireApprovedSeller, adjustStock);
+router.patch("/:id/prices", verifyToken, allowRoles("seller"), requireApprovedSeller, updatePrices);
 router.get("/moderation", verifyToken, allowRoles("admin"), getModerationProducts);
 router.patch("/moderation/:id/approve", verifyToken, allowRoles("admin"), approveProduct);
 router.patch("/moderation/:id/reject", verifyToken, allowRoles("admin"), rejectProduct);
