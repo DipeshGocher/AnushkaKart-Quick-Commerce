@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
 import ThemedSelect from "./ThemedSelect";
-import { OPTION_PRESETS, swatchOf, variantLabel } from "@/shared/utils/variantMatrix";
+import { OPTION_PRESETS, resolveFrontPhoto, swatchOf, variantLabel } from "@/shared/utils/variantMatrix";
 
 const clean = (v) => String(v == null ? "" : v).trim().replace(/\s+/g, " ");
 const keyOf = (v) => clean(v).toLowerCase();
@@ -33,7 +33,35 @@ const newRow = (axes) => ({
  *
  * Controlled like VariantMatrixEditor: axes + variants in, onChange({ variantOptions, variants }) out.
  */
-export default function MobileVariantRows({ axes, variants, onChange, groupFiles = {}, setGroupFiles, priceLabel = "Actual price (MRP)", saleLabel = "Selling price" }) {
+// The tick under a photo: "show THIS photo on the front (home screen / product list)". One for the whole product.
+function FrontTick({ selected, onPick, testid }) {
+  if (selected) {
+    return (
+      <span
+        data-testid={testid}
+        data-front="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 bg-emerald-600 py-0.5 text-center text-[9px] font-black uppercase leading-none tracking-wide text-white"
+      >
+        ✓ Front
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      data-testid={testid}
+      data-front="false"
+      className="absolute bottom-0.5 left-0.5 flex h-5 w-5 items-center justify-center rounded-full border-2 border-slate-300 bg-white/90 text-[11px] leading-none text-transparent hover:border-emerald-500 hover:text-emerald-500"
+      aria-label="Show this photo on the front"
+      title="Show this photo on the front"
+    >
+      ✓
+    </button>
+  );
+}
+
+export default function MobileVariantRows({ axes, variants, onChange, groupFiles = {}, setGroupFiles, mainImage = "", mainPhoto = null, onFrontChange, priceLabel = "Actual price (MRP)", saleLabel = "Selling price" }) {
   const [other, setOther] = useState({}); // "<rowId>|<axis>" -> true while the "type your own" box is open
   const [otherText, setOtherText] = useState({});
 
@@ -119,11 +147,26 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
     if (!picked.length) return toast.error(`Maximum ${MAX_PHOTOS} photos for one ${(photoAxis?.name || "color").toLowerCase()}.`);
     setGroupFiles?.({ ...groupFiles, [colour]: [...freshPhotos(colour), ...picked] });
   };
-  const removeNewPhoto = (colour, n) => setGroupFiles?.({ ...groupFiles, [colour]: freshPhotos(colour).filter((_, i) => i !== n) });
-  const removeSavedPhoto = (colour, url) =>
+  // which photo is the front photo right now (what the seller ticked, or what the server will pick)
+  const front = resolveFrontPhoto({ axes, variants, groupFiles, mainImage, mainPhoto });
+  const canPickFront = typeof onFrontChange === "function";
+  const pickSaved = (url) => onFrontChange?.({ mainImage: url, mainPhoto: null });
+  const pickFresh = (colour, n) => onFrontChange?.({ mainImage: null, mainPhoto: { colour, n } });
+
+  const removeNewPhoto = (colour, n) => {
+    setGroupFiles?.({ ...groupFiles, [colour]: freshPhotos(colour).filter((_, i) => i !== n) });
+    // keep the tick on the same photo when the ones before it move up
+    if (mainPhoto && keyOf(mainPhoto.colour) === keyOf(colour)) {
+      if (mainPhoto.n === n) onFrontChange?.({ mainPhoto: null });
+      else if (n < mainPhoto.n) onFrontChange?.({ mainPhoto: { ...mainPhoto, n: mainPhoto.n - 1 } });
+    }
+  };
+  const removeSavedPhoto = (colour, url) => {
     commit(
       variants.map((r) => (keyOf(r.options?.[photoAxis.name]) === keyOf(colour) ? { ...r, images: (r.images || []).filter((u) => u !== url) } : r)),
     );
+    if (url === mainImage) onFrontChange?.({ mainImage: null });   // the server then picks the first photo again
+  };
 
   // two cards with the same RAM + Storage + Color
   const comboOf = (r) => axes.map((a) => keyOf(r.options?.[a.name])).join("|");
@@ -230,17 +273,20 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
                     <p className="text-[11px] font-bold text-slate-600">
                       Photos of {colour} <span className="font-medium text-slate-400">(all {colour} variants use these, up to {MAX_PHOTOS}). You can select many photos at once.</span>
                     </p>
+                    {canPickFront && <p className="text-[11px] font-bold text-emerald-700" data-testid="mv-front-hint">Tick ✓ the photo to show on the front (home screen and product list).</p>}
                     <div className="flex flex-wrap gap-2">
                       {saved.map((u) => (
-                        <div key={u} className="relative h-16 w-16 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div key={u} className={`relative h-16 w-16 overflow-hidden rounded-xl border bg-white ${front?.kind === "saved" && front.url === u ? "border-emerald-500 ring-2 ring-emerald-500" : "border-slate-200"}`}>
                           <img src={u} alt="" className="h-full w-full object-cover" />
                           <button type="button" onClick={() => removeSavedPhoto(colour, u)} className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-xs text-white" aria-label="Remove photo">×</button>
+                          {canPickFront && <FrontTick selected={front?.kind === "saved" && front.url === u} onPick={() => pickSaved(u)} testid={`mv-front-saved-${colour}-${saved.indexOf(u)}`} />}
                         </div>
                       ))}
                       {fresh.map((f, n) => (
-                        <div key={n} className="relative h-16 w-16 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <div key={n} className={`relative h-16 w-16 overflow-hidden rounded-xl border bg-white ${front?.kind === "fresh" && keyOf(front.colour) === keyOf(colour) && front.n === n ? "border-emerald-500 ring-2 ring-emerald-500" : "border-slate-200"}`}>
                           <img src={URL.createObjectURL(f)} alt="" className="h-full w-full object-cover" />
                           <button type="button" onClick={() => removeNewPhoto(colour, n)} className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-xs text-white" aria-label="Remove photo">×</button>
+                          {canPickFront && <FrontTick selected={front?.kind === "fresh" && keyOf(front.colour) === keyOf(colour) && front.n === n} onPick={() => pickFresh(colour, n)} testid={`mv-front-new-${colour}-${n}`} />}
                         </div>
                       ))}
                       {saved.length + fresh.length < MAX_PHOTOS && (

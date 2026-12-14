@@ -26,7 +26,7 @@ import VariantMatrixEditor from "@shared/components/VariantMatrixEditor";
 import ParcelSizeFields from "@shared/components/ParcelSizeFields";
 import { confirmParcelNumbers, validateParcel } from "@shared/utils/parcel";
 import { checkVariantNumbers } from "@shared/utils/productNumbers";
-import { matrixSubmitParts, optionsStateFromProduct } from "@shared/utils/variantMatrix";
+import { frontPhotoField, matrixSubmitParts, optionsStateFromProduct } from "@shared/utils/variantMatrix";
 import BrandPicker from "@shared/components/BrandPicker";
 import MobileDetailsForm from "@shared/components/MobileDetailsForm";
 import {
@@ -174,6 +174,7 @@ const AddProduct = () => {
     isReturnable: true,
     returnPolicyNote: "",
     mainImage: null,   // Cloudinary URL string (for existing/URL-input images)
+    mainPhoto: null,   // mobile: a NEW variant photo ticked as the front photo { colour, n }
     galleryImages: [], // Array of Cloudinary URL strings (existing images)
     highlights: [
       { icon: "", label: "" },
@@ -317,6 +318,7 @@ const AddProduct = () => {
           isReturnable: item.isReturnable !== false,
           returnPolicyNote: item.returnPolicyNote || "",
           mainImage: item.mainImage || null,
+          mainPhoto: null,
           galleryImages: Array.isArray(item.galleryImages) ? item.galleryImages : [],
           highlights,
           specifications: asList(item.specifications).map((sp) => ({ key: sp?.key || "", value: sp?.value || "" })),
@@ -545,6 +547,12 @@ const AddProduct = () => {
         data.append("mainImage", mainImageFile);
       } else if (typeof formData.mainImage === "string" && formData.mainImage.trim() && !formData.mainImage.startsWith("data:")) {
         data.append("mainImage", formData.mainImage.trim());
+      }
+
+      // Mobile: the seller ticked one NEW variant photo as the front photo -> tell the server which upload it is
+      if (isMobile && formData.useOptions) {
+        const field = frontPhotoField({ axes: formData.variantOptions, variants: formData.variants, groupFiles, mainImage: formData.mainImage, mainPhoto: formData.mainPhoto });
+        if (field) data.append("mainPhotoField", field);
       }
 
       // Gallery images: send actual File objects for newly selected files
@@ -993,6 +1001,9 @@ const AddProduct = () => {
                 variants={formData.variants}
                 groupFiles={groupFiles}
                 setGroupFiles={setGroupFiles}
+                mainImage={formData.mainImage || ""}
+                mainPhoto={formData.mainPhoto}
+                onFrontChange={isMobile ? (patch) => setFormData((prev) => ({ ...prev, ...patch })) : undefined}
                 onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))}
                 onSwitchToSimple={() => setFormData((prev) => ({ ...prev, useOptions: false, variantOptions: [] }))}
               />

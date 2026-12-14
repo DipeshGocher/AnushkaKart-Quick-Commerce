@@ -713,4 +713,74 @@ const PNG = { filename: "logo.png", contentType: "image/png" };
       expect(names).toEqual(["Live one"]);
     });
   });
+
+  /* ---------------------------------------------------------------------------------- 10. the front photo */
+  describe("10. the seller ticks which variant photo shows on the front", () => {
+    const BUF = Buffer.from("x");
+    // Blue = rows 0 and 2 (photos are uploaded once, on the first row: variantImage_0_*), Black = row 1
+    const withPhotos = (req, names) => { for (const n of names) req.attach(n, BUF, PNG); return req; };
+    const create = async (brand, over, fields) => {
+      const res = await withPhotos(post(seller, mobileFields(brand, { mainImage: undefined, ...over })), fields);
+      expect(res.status).toBe(201);
+      return row(res.body.result._id);
+    };
+    const ALL = ["variantImage_0_0", "variantImage_0_1", "variantImage_1_0", "variantImage_1_1"];
+
+    it("no tick: the first photo of the first variant is the front photo (as before)", async () => {
+      const brand = await mkBrand();
+      const p = await create(brand, {}, ALL);
+      expect(p.mainImage).toBe(p.variants[0].images[0]);
+    });
+
+    it("tick a NEW photo of another colour: it becomes the front photo and no extra field is saved", async () => {
+      const brand = await mkBrand();
+      const p = await create(brand, { mainPhotoField: "variantImage_1_1" }, ALL);
+      expect(p.variants[1].images).toHaveLength(2);
+      expect(p.mainImage).toBe(p.variants[1].images[1]);          // the 2nd Black photo
+      expect(p.mainImage).not.toBe(p.variants[0].images[0]);
+      expect(p.mainPhotoField).toBeUndefined();
+    });
+
+    it("tick the 2nd photo of the first colour", async () => {
+      const brand = await mkBrand();
+      const p = await create(brand, { mainPhotoField: "variantImage_0_1" }, ALL);
+      expect(p.mainImage).toBe(p.variants[0].images[1]);
+    });
+
+    it("a tick that points to no uploaded photo is ignored (falls back to the first photo)", async () => {
+      const brand = await mkBrand();
+      const p = await create(brand, { mainPhotoField: "variantImage_9_9" }, ALL);
+      expect(p.mainImage).toBe(p.variants[0].images[0]);
+    });
+
+    it("editing: tick another SAVED photo (its link) and the front photo changes", async () => {
+      const brand = await mkBrand();
+      const p = await create(brand, {}, ALL);
+      const wanted = p.variants[1].images[0];                     // first Black photo
+      const saved = p.variants.map((v) => ({ ...v, _id: undefined }));
+      const res = await put(seller, p._id, mobileFields(brand, { variants: JSON.stringify(saved), mainImage: wanted }));
+      expect(res.status).toBe(200);
+      expect((await row(p._id)).mainImage).toBe(wanted);
+    });
+
+    it("editing: add a NEW photo and tick it as the front photo", async () => {
+      const brand = await mkBrand();
+      const p = await create(brand, {}, ALL);
+      const saved = p.variants.map((v) => ({ ...v, _id: undefined }));
+      const req = put(seller, p._id, mobileFields(brand, { variants: JSON.stringify(saved), mainImage: undefined, mainPhotoField: "variantImage_1_0" }));
+      const res = await withPhotos(req, ["variantImage_1_0"]);
+      expect(res.status).toBe(200);
+      const after = await row(p._id);
+      expect(after.variants[1].images).toHaveLength(3);           // 2 saved + 1 new
+      expect(after.mainImage).toBe(after.variants[1].images[2]);  // the new one, last in the list
+    });
+
+    it("editing without touching the tick keeps the front photo", async () => {
+      const brand = await mkBrand();
+      const p = await create(brand, { mainPhotoField: "variantImage_1_1" }, ALL);
+      const res = await put(seller, p._id, { description: "Updated text" });
+      expect(res.status).toBe(200);
+      expect((await row(p._id)).mainImage).toBe(p.mainImage);
+    });
+  });
 });

@@ -1260,6 +1260,10 @@ export const createProduct = async (req, res) => {
     // Handle multipart files (mainImage, image, galleryImages, and variantImage_*)
     const files = req.files || [];
     const variantImagesMap = {};
+    // the seller ticked one NEW variant photo to be the front photo (home / product list): its field name
+    const frontPhotoField = String(productData.mainPhotoField || "").trim();
+    delete productData.mainPhotoField;
+    let frontPhotoUrl = null;
     let uploadedMainImage = null;
     let uploadFailed = false;
     const uploadedGalleryImages = [];
@@ -1282,6 +1286,7 @@ export const createProduct = async (req, res) => {
               variantImagesMap[vIndex] = [];
             }
             variantImagesMap[vIndex].push(url);
+            if (frontPhotoField && file.fieldname === frontPhotoField) frontPhotoUrl = url;
           } else if (file.fieldname === "mainImage" || file.fieldname === "image" || file.fieldname === "mainImageFile") {
             uploadedMainImage = await uploadToCloudinary(file.buffer, "products", {
               mimeType: file.mimetype,
@@ -1308,6 +1313,10 @@ export const createProduct = async (req, res) => {
 
     if (uploadedMainImage) {
       productData.mainImage = uploadedMainImage;
+    }
+    // a ticked variant photo becomes the front photo (an uploaded main image file still wins)
+    if (frontPhotoUrl && !uploadedMainImage) {
+      productData.mainImage = frontPhotoUrl;
     }
     if (uploadedGalleryImages.length > 0) {
       productData.galleryImages = [
@@ -1655,6 +1664,10 @@ export const updateProduct = async (req, res) => {
     // Handle multipart files (mainImage, image, galleryImages, and variantImage_*)
     const files = req.files || [];
     const variantImagesMap = {};
+    // the seller ticked one NEW variant photo to be the front photo (home / product list): its field name
+    const frontPhotoField = String(productData.mainPhotoField || "").trim();
+    delete productData.mainPhotoField;
+    let frontPhotoUrl = null;
     let uploadedMainImage = null;
     const uploadedGalleryImages = [];
 
@@ -1676,6 +1689,7 @@ export const updateProduct = async (req, res) => {
               variantImagesMap[vIndex] = [];
             }
             variantImagesMap[vIndex].push(url);
+            if (frontPhotoField && file.fieldname === frontPhotoField) frontPhotoUrl = url;
           } else if (file.fieldname === "mainImage" || file.fieldname === "image" || file.fieldname === "mainImageFile") {
             uploadedMainImage = await uploadToCloudinary(file.buffer, "products", {
               mimeType: file.mimetype,
@@ -1701,6 +1715,10 @@ export const updateProduct = async (req, res) => {
 
     if (uploadedMainImage) {
       productData.mainImage = uploadedMainImage;
+    }
+    // a ticked variant photo becomes the front photo (an uploaded main image file still wins)
+    if (frontPhotoUrl && !uploadedMainImage) {
+      productData.mainImage = frontPhotoUrl;
     }
     if (uploadedGalleryImages.length > 0) {
       productData.galleryImages = [

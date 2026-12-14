@@ -228,6 +228,52 @@ export function groupFilesToFields(axes, variants, groupFiles = {}) {
   return out;
 }
 
+const filesOf = (groupFiles, colour) => {
+  const hit = Object.keys(groupFiles || {}).find((k) => keyOf(k) === keyOf(colour));
+  return hit === undefined ? [] : groupFiles[hit] || [];
+};
+const isSavedUrl = (u) => typeof u === "string" && /^https?:/i.test(u);
+
+/**
+ * The ONE photo that is shown on the front (home screen / product list) - the seller ticks it.
+ * Returns { kind: "saved", url } | { kind: "fresh", colour, n } | null.
+ *   1. the new photo the seller just ticked (mainPhoto = { colour, n }),
+ *   2. else the saved main image, when it is one of the variant photos,
+ *   3. else, when there is no main image yet, the first photo of the first variant that has one
+ *      (the same photo the server picks on its own).
+ */
+export function resolveFrontPhoto({ axes, variants = [], groupFiles = {}, mainImage = "", mainPhoto = null } = {}) {
+  const axis = imageAxisOf(axes);
+  if (!axis) return null;
+  const colourOf = (v) => clean(v?.options?.[axis.name]);
+  const saved = new Set();
+  for (const v of variants) for (const u of v.images || []) if (isSavedUrl(u)) saved.add(u);
+
+  if (mainPhoto && clean(mainPhoto.colour) !== "") {
+    const stillThere = variants.some((v) => keyOf(colourOf(v)) === keyOf(mainPhoto.colour));
+    if (stillThere && filesOf(groupFiles, mainPhoto.colour)[mainPhoto.n]) {
+      return { kind: "fresh", colour: mainPhoto.colour, n: mainPhoto.n };
+    }
+  }
+  const main = clean(mainImage);
+  if (main) return saved.has(main) ? { kind: "saved", url: main } : null;
+  for (const v of variants) {
+    const url = (v.images || []).find(isSavedUrl);
+    if (url) return { kind: "saved", url };
+    const c = colourOf(v);
+    if (c && filesOf(groupFiles, c).length) return { kind: "fresh", colour: c, n: 0 };
+  }
+  return null;
+}
+
+/** Upload field name of the ticked NEW photo ("variantImage_<row>_<n>"), "" when the front photo is not a new one. */
+export function frontPhotoField(args = {}) {
+  const front = resolveFrontPhoto(args);
+  if (!front || front.kind !== "fresh") return "";
+  const group = imageGroups(args.axes, args.variants || []).find((g) => keyOf(g.value) === keyOf(front.colour));
+  return group ? `variantImage_${group.indexes[0]}_${front.n}` : "";
+}
+
 /** Variant rows as sent to the server (builds the label, keeps only saved photo URLs). */
 export function variantsForSubmit(axes, variants) {
   return variants.map((v) => ({
@@ -292,9 +338,17 @@ export function resolveVariant(product, selection = {}) {
   return matchingVariants(product, selection)[0] || null;
 }
 
-/** First variant to show: the first one that is in stock (else the first). */
+/**
+ * First variant to show: the one whose photo is the front photo (when in stock), else the first one in
+ * stock (else the first). So the card / page opens on the colour of the photo the seller chose.
+ */
 export function defaultVariant(product) {
   const list = product?.variants || [];
+  const front = clean(product?.mainImage);
+  if (front) {
+    const ofFront = list.find((v) => variantInStock(v) && (v.images || []).includes(front));
+    if (ofFront) return ofFront;
+  }
   return list.find(variantInStock) || list[0] || null;
 }
 

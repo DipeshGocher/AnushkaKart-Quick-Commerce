@@ -50,6 +50,9 @@ export default function VariantMatrixEditor({
   onChange,
   groupFiles,
   setGroupFiles,
+  mainImage = "", // saved front photo (URL) - the mobile cards let the seller tick it
+  mainPhoto = null, // a NEW photo ticked as the front photo: { colour, n }
+  onFrontChange,
   onSwitchToSimple,
   locked = false, // the options are fixed (a mobile: RAM / Storage / Color), only values and prices are filled
   priceLabel = "Price",
@@ -216,7 +219,7 @@ export default function VariantMatrixEditor({
       </div>
 
       {locked && (
-        <MobileVariantRows axes={committed} variants={variants} onChange={onChange} groupFiles={groupFiles} setGroupFiles={setGroupFiles} priceLabel={priceLabel} saleLabel={saleLabel} />
+        <MobileVariantRows axes={committed} variants={variants} onChange={onChange} groupFiles={groupFiles} setGroupFiles={setGroupFiles} mainImage={mainImage} mainPhoto={mainPhoto} onFrontChange={onFrontChange} priceLabel={priceLabel} saleLabel={saleLabel} />
       )}
 
       {!locked && (
