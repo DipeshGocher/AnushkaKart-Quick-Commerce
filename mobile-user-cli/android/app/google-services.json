@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "560099038662",
+    "project_id": "anushkastore-3850b",
+    "storage_bucket": "anushkastore-3850b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:560099038662:android:9b461325ee3ec6801ccec7",
+        "android_client_info": {
+          "package_name": "com.anushkastore.delivery"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7bBE3JrwXd2pKpc3jQjO77YCutG1Wiqc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:560099038662:android:bb5ae35f1de5147f1ccec7",
+        "android_client_info": {
+          "package_name": "com.anushkastore.seller"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7bBE3JrwXd2pKpc3jQjO77YCutG1Wiqc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:560099038662:android:2d4e0887f18912d11ccec7",
+        "android_client_info": {
+          "package_name": "com.anushkastore.user"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA7bBE3JrwXd2pKpc3jQjO77YCutG1Wiqc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,25 @@
+module.exports = {
+  root: true,
+  extends: '@react-native',
+  globals: { globalThis: 'readonly' },
+  rules: {
+    // the screens use inline styles and small helper components on purpose (ported 1:1 from the web layout)
+    'react-native/no-inline-styles': 'off',
+    'react-native/no-color-literals': 'off',
+    'no-bitwise': 'off',
+    'no-shadow': 'off',
+    'react/no-unstable-nested-components': 'off',
+    'react-hooks/exhaustive-deps': 'warn',
+    'prettier/prettier': 'off',
+    quotes: 'off',
+    'comma-dangle': 'off',
+    'jsx-quotes': 'off',
+    'eol-last': 'off',
+    'no-trailing-spaces': 'off',
+    curly: 'off',
+    'react/self-closing-comp': 'off',
+    'no-void': 'off',
+    'no-catch-shadow': 'off',
+    'no-useless-escape': 'off',
+  },
+};

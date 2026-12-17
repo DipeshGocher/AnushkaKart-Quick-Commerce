@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { View, Text, ScrollView, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { Image } from "../Img";
+import { customerApi } from "../../api/customerApi";
+import ProductCard from "../ProductCard";
+import CategoryIcon from "../CategoryIcon";
+import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
+import { colors, fonts } from "../../theme";
+
+// "For You" tabs + endless product grid (web components/home/ForYouProductsSection.jsx).
+const forYouIcon = require("../../../assets/for_you_flipkart_icon.png");
+const CACHE_TTL = 180000;
+const cache = new Map();
+const cacheKey = (tabId, lat, lng) => {
+  const la = Number(lat);
+  const lo = Number(lng);
+  return `${tabId}:${Number.isFinite(la) && Number.isFinite(lo) ? `${la.toFixed(5)}:${lo.toFixed(5)}` : "no-loc"}`;
+};
+const shuffle = (arr) => {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+};
+const truncateName = (name, max = 12) => {
+  if (!name || typeof name !== "string") return "";
+  const t = name.trim();
+  if (t.length > max) {
+    const limit = t.toLowerCase().startsWith("home appli") ? 10 : max - 1;
+    return `${t.slice(0, limit).trimEnd()}...`;
+  }
+  return t;
+};
+
+// loadMoreSignal: the Home screen raises this number when the customer scrolls near the end of the page.
+export default function ForYouSection({ headers, latitude, longitude, loadMoreSignal }) {
+  const [activeTab, setActiveTab] = useState("for_you");
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const state = useRef({ page: 1, hasMore: true, busy: false, seen: new Set(), tab: "for_you" });
+
+  const headerList = (headers || [])
+    .filter((c) => (c.type === "header" || !c.type) && String(c.slug || "").toLowerCase() !== "all" && String(c.name || "").toLowerCase() !== "all" && c.id !== "all" && c._id !== "all")
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+
+  // the active tab was deleted: back to "For You"
+  useEffect(() => {
+    if (activeTab !== "for_you" && headerList.length > 0 && !headerList.some((c) => String(c._id || c.id) === activeTab)) setActiveTab("for_you");
+  }, [headerList, activeTab]);
+
+  const fetchPage = useCallback(
+    async (pageNum, initial, tabId) => {
+      const s = state.current;
+      if (s.busy) return;
+      s.busy = true;
+      const key = cacheKey(tabId, latitude, longitude);
+      if (initial) setLoading(true);
+      else setLoadingMore(true);
+      try {
+        const params = { page: pageNum, limit: 20, allProducts: "true" };
+        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+          params.lat = latitude;
+          params.lng = longitude;
+        }
+        if (tabId !== "for_you") params.headerId = tabId;
+        const res = await customerApi.getProducts(params);
+        if (s.tab !== tabId) return; // the customer moved to another tab meanwhile
+        const data = res.data?.result || res.data || {};
+        const newItems = data.items || data.results || (Array.isArray(data) ? data : []);
+        const pages = Number(data.totalPages) || 1;
+        const unique = [];
+        newItems.forEach((item) => {
+          const id = String(item._id || item.id);
+          if (id && !s.seen.has(id)) {
+            s.seen.add(id);
+            unique.push(item);
+          }
+        });
+        const processed = tabId === "for_you" && initial ? shuffle(unique) : unique;
+        s.hasMore = pageNum < pages && newItems.length > 0;
+        s.page = pageNum;
+        setProducts((prev) => {
+          const updated = initial ? processed : [...prev, ...processed];
+          cache.set(key, { products: updated, page: pageNum, hasMore: s.hasMore, seen: Array.from(s.seen), timestamp: Date.now() });
+          return updated;
+        });
+      } catch {
+        s.hasMore = false;
+      } finally {
+        s.busy = false;
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [latitude, longitude],
+  );
+
+  // tab / location changed: use the saved page when it is fresh, else load page 1
+  useEffect(() => {
+    const s = state.current;
+    s.tab = activeTab;
+    s.busy = false;
+    const cached = cache.get(cacheKey(activeTab, latitude, longitude));
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
+      s.seen = new Set(cached.seen);
+      s.page = cached.page;
+      s.hasMore = cached.hasMore;
+      setProducts(cached.products);
+      setLoading(false);
+    } else {
+      s.seen = new Set();
+      s.page = 1;
+      s.hasMore = true;
+      setProducts([]);
+      fetchPage(1, true, activeTab);
+    }
+  }, [activeTab, latitude, longitude, fetchPage]);
+
+  // near the end of the page: next page
+  useEffect(() => {
+    const s = state.current;
+    if (!loadMoreSignal || !s.hasMore || s.busy) return;
+    fetchPage(s.page + 1, false, s.tab);
+  }, [loadMoreSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const renderTab = (id, label, iconEl) => {
+    const active = activeTab === id;
+    return (
+      <Pressable key={id} onPress={() => setActiveTab(id)} style={styles.tab}>
+        <View style={styles.tabIconBox}>{iconEl(active)}</View>
+        <Text style={[styles.tabLabel, active ? { fontFamily: fonts.bold, color: "#1f2937" } : { fontFamily: fonts.medium, color: "#64748B" }]}>{label}</Text>
+        <View style={[styles.tabBar, active && { backgroundColor: "#2874f0" }]} />
+      </Pressable>
+    );
+  };
+
+  const rows = [];
+  for (let i = 0; i < products.length; i += 2) rows.push(products.slice(i, i + 2));
+
+  return (
+    <View style={{ width: "100%", marginTop: 8, marginBottom: 16 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 16 }}>
+        {renderTab("for_you", "For You", (active) => (
+          <Image source={forYouIcon} style={[{ width: "100%", height: "100%" }, active ? { transform: [{ scale: 1.05 }] } : { opacity: 0.9 }]} contentFit="contain" />
+        ))}
+        {headerList.map((cat) => {
+          const catId = String(cat._id || cat.id);
+          return renderTab(catId, truncateName(cat.name, 12), (active) => (
+            <View style={[styles.pill, active ? styles.pillActive : styles.pillIdle]}>
+              {cat.iconImage || (cat.image && !String(cat.image).includes("placeholder")) ? (
+                <Image source={{ uri: applyCloudinaryTransform(cat.iconImage || cat.image, IMAGE_PRESETS.ICON) }} style={{ width: 34, height: 34 }} contentFit="contain" />
+              ) : (
+                <CategoryIcon iconId={cat.iconId} size={28} color="#334155" />
+              )}
+            </View>
+          ));
+        })}
+      </ScrollView>
+      <View style={{ height: 1, backgroundColor: "rgba(226,232,240,0.9)", marginTop: -1, marginBottom: 16 }} />
+
+      {loading && products.length === 0 && (
+        <View style={styles.grid}>
+          {[...Array(6)].map((_, i) => (
+            <View key={i} style={styles.cell}>
+              <View style={{ width: "100%", aspectRatio: 0.88, borderRadius: 12, backgroundColor: "#F0F0F0", marginBottom: 10 }} />
+              <View style={{ height: 16, width: "75%", backgroundColor: "#F1F5F9", borderRadius: 4, marginBottom: 8 }} />
+              <View style={{ height: 20, width: "50%", backgroundColor: "#F1F5F9", borderRadius: 4 }} />
+            </View>
+          ))}
+        </View>
+      )}
+
+      {!loading && products.length === 0 && (
+        <View style={{ alignItems: "center", paddingVertical: 48, paddingHorizontal: 16 }}>
+          <Text style={{ fontSize: 14, fontFamily: fonts.semibold, color: "#334155" }}>No products found in this category</Text>
+          <Text style={{ fontSize: 12, fontFamily: fonts.regular, color: "#94A3B8", marginTop: 4 }}>Check back soon for new arrivals!</Text>
+        </View>
+      )}
+
+      {products.length > 0 && (
+        <View style={{ paddingHorizontal: 14, rowGap: 16 }}>
+          {rows.map((row, i) => (
+            <View key={i} style={{ flexDirection: "row", columnGap: 12 }}>
+              {row.map((item) => (
+                <ProductCard key={item._id || item.id} product={item} style={{ flex: 1 }} />
+              ))}
+              {row.length === 1 && <View style={{ flex: 1 }} />}
+            </View>
+          ))}
+        </View>
+      )}
+
+      <View style={{ height: 24, alignItems: "center", justifyContent: "center", marginVertical: 12 }}>
+        {loadingMore && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={{ fontSize: 12, fontFamily: fonts.medium, color: "#9CA3AF" }}>Loading more products...</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  tab: { alignItems: "center", paddingTop: 4 },
+  tabIconBox: { width: 64, height: 50, alignItems: "center", justifyContent: "center" },
+  tabLabel: { fontSize: 12, letterSpacing: -0.2, marginTop: 4 },
+  tabBar: { width: 60, height: 3.5, borderTopLeftRadius: 3, borderTopRightRadius: 3, marginTop: 8, backgroundColor: "transparent" },
+  pill: { width: 58, height: 44, borderRadius: 16, alignItems: "center", justifyContent: "center", borderWidth: 1, overflow: "hidden" },
+  pillActive: { backgroundColor: "#fff", borderWidth: 2, borderColor: "#2874f0" },
+  pillIdle: { backgroundColor: "#F8F9FA", borderColor: "rgba(226,232,240,0.9)" },
+  grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 14, columnGap: 12, rowGap: 16 },
+  cell: { width: "47%" },
+});
