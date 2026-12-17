@@ -1,9 +1,9 @@
 import express from "express";
-import { geocodeAddressController, reverseGeocodeController } from "../controller/mapsController.js";
+import { geocodeAddressController, reverseGeocodeController, autocompleteController, placeDetailsController } from "../controller/mapsController.js";
 import { verifyToken } from "../middleware/authMiddleware.js";
 import { mapsRateLimit } from "../middleware/mapsRateLimit.js";
 import { validate } from "../middleware/validate.js";
-import { geocodeQuerySchema, reverseGeocodeQuerySchema } from "../validation/mapsValidation.js";
+import { geocodeQuerySchema, reverseGeocodeQuerySchema, autocompleteQuerySchema, placeQuerySchema } from "../validation/mapsValidation.js";
 
 const router = express.Router();
 
@@ -24,6 +24,21 @@ router.get(
     mapsRateLimit,
     validate(reverseGeocodeQuerySchema, "query"),
     reverseGeocodeController,
+);
+
+// Address suggestions + place details for the native customer app (the web calls Google straight from the browser).
+// Public like reverse-geocode (guests can pick a delivery area), rate limited to protect Google billing.
+router.get(
+    "/autocomplete",
+    mapsRateLimit,
+    validate(autocompleteQuerySchema, "query"),
+    autocompleteController,
+);
+router.get(
+    "/place",
+    mapsRateLimit,
+    validate(placeQuerySchema, "query"),
+    placeDetailsController,
 );
 
 export default router;

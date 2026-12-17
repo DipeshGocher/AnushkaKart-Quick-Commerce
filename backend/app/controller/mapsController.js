@@ -1,5 +1,5 @@
 import handleResponse from "../utils/helper.js";
-import { geocodeAddress, geocodePlaceId, reverseGeocodeCoords } from "../services/mapsGeocodeService.js";
+import { geocodeAddress, geocodePlaceId, reverseGeocodeCoords, autocompletePlaces, placeDetails } from "../services/mapsGeocodeService.js";
 
 export const geocodeAddressController = async (req, res) => {
   try {
@@ -59,3 +59,37 @@ export const reverseGeocodeController = async (req, res) => {
   }
 };
 
+
+// Address suggestions (native customer app). Public like reverse-geocode, rate limited by mapsRateLimit.
+export const autocompleteController = async (req, res) => {
+  try {
+    const lat = req.query.lat !== undefined ? Number(req.query.lat) : undefined;
+    const lng = req.query.lng !== undefined ? Number(req.query.lng) : undefined;
+    const radius = req.query.radius !== undefined ? Number(req.query.radius) : undefined;
+    const predictions = await autocompletePlaces(req.query.input, {
+      lat,
+      lng,
+      radius,
+      geocodeOnly: req.query.types === "geocode",
+    });
+    return handleResponse(res, 200, "Suggestions", { predictions });
+  } catch (e) {
+    const status = e.statusCode || 500;
+    return handleResponse(res, status, e.message || "Search failed", {
+      error: { code: e.code || "PLACES_FAILED", message: e.message || "Search failed" },
+    });
+  }
+};
+
+// One suggestion -> coordinates + city / state / pincode (native customer app).
+export const placeDetailsController = async (req, res) => {
+  try {
+    const result = await placeDetails(req.query.placeId);
+    return handleResponse(res, 200, "Place", result);
+  } catch (e) {
+    const status = e.statusCode || 500;
+    return handleResponse(res, status, e.message || "Place lookup failed", {
+      error: { code: e.code || "PLACE_FAILED", message: e.message || "Place lookup failed" },
+    });
+  }
+};

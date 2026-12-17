@@ -410,3 +410,98 @@ export async function reverseGeocodeCoords(lat, lng) {
 
   return result;
 }
+
+/**
+ * Address suggestions while the customer types (Google Places Autocomplete, server key).
+ * Added for the native customer app: the web app calls Google Places straight from the browser with its own
+ * client key; the app must not carry a Google key, so the server does the call. Not cached (every keystroke differs).
+ * Returns [{ place_id, description, structured_formatting: { main_text, secondary_text } }] (same shape the web uses).
+ */
+export async function autocompletePlaces(input, { lat, lng, radius, geocodeOnly } = {}) {
+  const text = String(input || "").trim();
+  if (text.length < 2) {
+    const err = new Error("input is required");
+    err.statusCode = 400;
+    throw err;
+  }
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    const err = new Error("Google Maps API key missing. Set GOOGLE_MAPS_API_KEY (Places API).");
+    err.statusCode = 500;
+    err.code = "MAPS_KEY_MISSING";
+    throw err;
+  }
+  const params = { input: text, key: apiKey, components: ["country:in"] };
+  if (geocodeOnly) params.types = "geocode";
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.location = { lat, lng };
+    params.radius = Number.isFinite(radius) ? radius : 30000;
+  }
+  const resp = await client.placeAutocomplete({ params, timeout: 10000 });
+  const status = resp.data?.status;
+  if (status === "ZERO_RESULTS") return [];
+  if (status && status !== "OK") {
+    const err = new Error(`Places search failed: ${resp.data?.error_message || status}`);
+    err.statusCode = 502;
+    err.code = status;
+    throw err;
+  }
+  return (resp.data?.predictions || []).slice(0, 8).map((p) => ({
+    place_id: p.place_id,
+    description: p.description,
+    structured_formatting: {
+      main_text: p.structured_formatting?.main_text || p.description,
+      secondary_text: p.structured_formatting?.secondary_text || "",
+    },
+  }));
+}
+
+const pickComponent = (components, types) =>
+  (components || []).find((c) => types.some((t) => (c.types || []).includes(t)))?.long_name || "";
+
+/**
+ * Details of one suggestion: coordinates plus city / state / pincode / area (what the web reads from the browser
+ * Geocoder after the customer taps a suggestion). Added for the native customer app.
+ */
+export async function placeDetails(placeId) {
+  const pid = String(placeId || "").trim();
+  if (pid.length < 5) {
+    const err = new Error("placeId is required");
+    err.statusCode = 400;
+    throw err;
+  }
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    const err = new Error("Google Maps API key missing. Set GOOGLE_MAPS_API_KEY (Geocoding API).");
+    err.statusCode = 500;
+    err.code = "MAPS_KEY_MISSING";
+    throw err;
+  }
+  const resp = await client.geocode({ params: { place_id: pid, key: apiKey }, timeout: 10000 });
+  const status = resp.data?.status;
+  if (status && status !== "OK") {
+    const err = new Error(`Geocoding failed: ${resp.data?.error_message || status}`);
+    err.statusCode = status === "ZERO_RESULTS" ? 404 : 502;
+    err.code = status;
+    throw err;
+  }
+  const first = resp.data?.results?.[0];
+  const loc = first?.geometry?.location;
+  if (!first || !loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") {
+    const err = new Error("Geocoding returned no coordinates");
+    err.statusCode = 404;
+    err.code = "ZERO_RESULTS";
+    throw err;
+  }
+  const comps = first.address_components || [];
+  return {
+    lat: loc.lat,
+    lng: loc.lng,
+    placeId: first.place_id || pid,
+    formattedAddress: first.formatted_address || "",
+    city: pickComponent(comps, ["locality"]) || pickComponent(comps, ["administrative_area_level_2"]) || pickComponent(comps, ["sublocality_level_1"]),
+    state: pickComponent(comps, ["administrative_area_level_1"]),
+    pincode: pickComponent(comps, ["postal_code"]),
+    area: pickComponent(comps, ["sublocality_level_1"]) || pickComponent(comps, ["sublocality"]) || pickComponent(comps, ["neighborhood"]),
+  };
+}

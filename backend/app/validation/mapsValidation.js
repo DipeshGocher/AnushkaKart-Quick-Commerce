@@ -41,3 +41,17 @@ export const routeRequestSchema = Joi.object({
     .valid("driving", "walking", "bicycling", "transit")
     .optional(),
 });
+
+/** Query schema for `/maps/autocomplete` (native customer app). */
+export const autocompleteQuerySchema = Joi.object({
+  input: trimmedString.min(2).max(200).required(),
+  lat: latitude.optional(),
+  lng: longitude.optional(),
+  radius: Joi.number().min(100).max(100000).optional(),
+  types: trimmedString.valid("geocode").optional(),
+});
+
+/** Query schema for `/maps/place` (native customer app). */
+export const placeQuerySchema = Joi.object({
+  placeId: trimmedString.min(5).max(200).required(),
+});
