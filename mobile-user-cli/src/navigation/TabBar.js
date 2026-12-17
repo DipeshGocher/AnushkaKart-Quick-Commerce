@@ -54,12 +54,13 @@ export default function TabBar({ state, navigation }) {
                 <LinearGradient colors={["rgba(255,255,255,0.45)", "rgba(255,255,255,0.08)", "rgba(0,0,0,0.1)"]} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
                 <CartGlyph />
                 <Text style={styles.fabText}>CART</Text>
-                {cartCount > 0 && (
-                  <View style={styles.count}>
-                    <Text style={styles.countText}>{cartCount > 99 ? "99+" : cartCount}</Text>
-                  </View>
-                )}
               </LinearGradient>
+              {/* Outside the gradient: the round button clips (overflow hidden), which cut the badge in half. */}
+              {cartCount > 0 && (
+                <View style={styles.count} pointerEvents="none">
+                  <Text style={styles.countText}>{cartCount > 99 ? "99+" : cartCount}</Text>
+                </View>
+              )}
             </Pressable>
           );
         }
@@ -91,6 +92,6 @@ const styles = StyleSheet.create({
   middleWrap: { paddingHorizontal: 8, alignItems: "center", justifyContent: "center", marginTop: -20 },
   fab: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: "#6D28D9", shadowOpacity: 0.38, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   fabText: { fontFamily: fonts.black, fontSize: 9, letterSpacing: 0.9, color: "#FFFFFF", marginTop: 2 },
-  count: { position: "absolute", top: -4, right: -4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  countText: { fontFamily: fonts.black, fontSize: 9, color: "#6D28D9" },
+  count: { position: "absolute", top: -6, right: 2, minWidth: 22, height: 22, borderRadius: 11, backgroundColor: "#EF4444", borderWidth: 2, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", paddingHorizontal: 4, zIndex: 5, elevation: 10 },
+  countText: { fontFamily: fonts.black, fontSize: 11, lineHeight: 14, color: "#FFFFFF", includeFontPadding: false },
 });

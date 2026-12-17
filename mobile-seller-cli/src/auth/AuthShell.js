@@ -10,7 +10,7 @@ export default function AuthShell({ title, subtitle, footer, children }) {
   const { settings } = useSettings();
   const logo = settings?.logoUrl ? { uri: settings.logoUrl } : require("../../assets/icon.png");
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.root} behavior="padding">
       <ScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"

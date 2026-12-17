@@ -270,7 +270,7 @@ export default function ChatScreen() {
   const canSend = !!String(inputText || "").trim() && !isSending;
 
   return (
-    <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
       <View style={styles.header}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Pressable onPress={goBack} hitSlop={6} style={styles.back} accessibilityLabel="Back">

@@ -42,7 +42,7 @@ export default function EditProfileScreen() {
   const control = (key, extra) => [styles.control, focus === key && styles.controlFocus, extra];
 
   return (
-    <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
       <View style={styles.header}>
         <Pressable onPress={goProfile} hitSlop={6} style={styles.back} accessibilityLabel="Back">
           <ArrowLeft size={22} color="#0F172A" />

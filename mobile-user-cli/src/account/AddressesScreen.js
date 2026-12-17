@@ -267,7 +267,7 @@ export default function AddressesScreen() {
       <AddAddressModal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} onAddressSaved={fetchAddresses} />
 
       <Modal visible={isEditOpen} transparent animationType="fade" onRequestClose={() => !updating && setIsEditOpen(false)} statusBarTranslucent>
-        <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={styles.overlay} behavior="padding">
           <View style={styles.dialog}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 16 }}>
               <View>

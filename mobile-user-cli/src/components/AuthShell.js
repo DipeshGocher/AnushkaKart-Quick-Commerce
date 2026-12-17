@@ -8,7 +8,7 @@ import { colors, fonts } from "../theme";
 export default function AuthShell({ title, subtitle, onClose, footer, children }) {
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <KeyboardAvoidingView style={styles.root} behavior="padding">
       <Pressable onPress={onClose} accessibilityLabel="Close" style={[styles.close, { top: insets.top + 12 }]}>
         <X size={20} color={colors.slate800} strokeWidth={2.2} />
       </Pressable>

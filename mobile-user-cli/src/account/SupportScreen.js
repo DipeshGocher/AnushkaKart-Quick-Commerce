@@ -158,7 +158,7 @@ export default function SupportScreen() {
       </ScrollView>
 
       <Modal visible={ticketOpen} transparent animationType="fade" onRequestClose={() => (priorityOpen ? setPriorityOpen(false) : !ticketLoading && setTicketOpen(false))} statusBarTranslucent>
-        <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={styles.overlay} behavior="padding">
           <View style={styles.dialog}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>

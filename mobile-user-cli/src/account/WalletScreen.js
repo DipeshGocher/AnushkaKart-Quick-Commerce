@@ -179,7 +179,7 @@ export default function WalletScreen() {
       </ScrollView>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => !submitting && setOpen(false)} statusBarTranslucent>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <Pressable style={styles.backdrop} onPress={() => !submitting && setOpen(false)} />
           <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16 }}>

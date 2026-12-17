@@ -22,7 +22,8 @@ export default function WishlistScreen() {
   }, [isFullDataFetched]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cardWidth = (width - 24 - 12) / 2;
-  const renderItem = useCallback(({ item }) => <ProductCard product={item} style={{ width: cardWidth }} />, [cardWidth]);
+  // White bordered card on the grey page (the web card sits on the same grey page); width is fixed so the 2 columns line up.
+  const renderItem = useCallback(({ item }) => <ProductCard product={item} style={[styles.wishCard, { width: cardWidth }]} />, [cardWidth]);
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const showSkeleton = loading && !isFullDataFetched;
@@ -70,8 +71,8 @@ export default function WishlistScreen() {
           keyExtractor={(item) => String(item.id || item._id)}
           renderItem={renderItem}
           numColumns={2}
-          columnWrapperStyle={{ gap: 12, paddingHorizontal: 12, marginBottom: 20 }}
-          contentContainerStyle={{ paddingTop: 16, paddingBottom: 24 }}
+          columnWrapperStyle={{ gap: 12, paddingHorizontal: 12, marginBottom: 12 }}
+          contentContainerStyle={{ paddingTop: 12, paddingBottom: 24 }}
           initialNumToRender={6}
           windowSize={7}
         />
@@ -100,6 +101,7 @@ const styles = StyleSheet.create({
   sub: { fontSize: 12, fontFamily: fonts.semibold, color: "#64748B" },
   clear: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12 },
   clearText: { fontSize: 12, fontFamily: fonts.bold, color: "#64748B" },
+  wishCard: { padding: 8, paddingBottom: 12, borderRadius: 16, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#FFFFFF" },
   skelGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16 },
   skelCard: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 12, borderWidth: 1, borderColor: "rgba(226,232,240,0.8)" },
   // flexGrow (not flex:1): centred while the card fits, scrolls instead of being pushed under the bottom bar when it does not.
