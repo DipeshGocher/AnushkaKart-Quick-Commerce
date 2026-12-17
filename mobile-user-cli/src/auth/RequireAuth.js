@@ -23,6 +23,14 @@ export default function RequireAuth({ children }) {
       </View>
     );
   }
-  if (!isAuthenticated) return <Redirect href={{ pathname: "/login", params: { from: withQuery(pathname, search) } }} />;
+  if (!isAuthenticated) {
+    // Spinner (not a blank page) while the login screen opens.
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF" }}>
+        <ActivityIndicator size="large" color="#6666FF" />
+        <Redirect href={{ pathname: "/login", params: { from: withQuery(pathname, search) } }} />
+      </View>
+    );
+  }
   return children;
 }

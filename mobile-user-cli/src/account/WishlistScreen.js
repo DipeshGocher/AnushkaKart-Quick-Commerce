@@ -1,5 +1,5 @@
 import { useEffect, useCallback } from "react";
-import { View, Text, Pressable, FlatList, StyleSheet, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, FlatList, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
 import { Image } from "../components/Img";
 import { useRouter } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -76,7 +76,7 @@ export default function WishlistScreen() {
           windowSize={7}
         />
       ) : (
-        <View style={styles.emptyWrap}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.emptyWrap} showsVerticalScrollIndicator={false}>
           <View style={styles.emptyCard}>
             <Image source={require("../../assets/empty-wishlist-box.jpg")} style={{ width: 176, height: 176, marginBottom: 16 }} contentFit="contain" />
             <Text style={styles.emptyTitle}>Your Wishlist is Empty</Text>
@@ -86,7 +86,7 @@ export default function WishlistScreen() {
               <ArrowRight size={16} color="#FFFFFF" />
             </Pressable>
           </View>
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -102,7 +102,8 @@ const styles = StyleSheet.create({
   clearText: { fontSize: 12, fontFamily: fonts.bold, color: "#64748B" },
   skelGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16 },
   skelCard: { backgroundColor: "#FFFFFF", borderRadius: 16, padding: 12, borderWidth: 1, borderColor: "rgba(226,232,240,0.8)" },
-  emptyWrap: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 12, paddingBottom: 32 },
+  // flexGrow (not flex:1): centred while the card fits, scrolls instead of being pushed under the bottom bar when it does not.
+  emptyWrap: { flexGrow: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 12, paddingVertical: 24 },
   emptyCard: { width: "100%", maxWidth: 420, padding: 28, backgroundColor: "#FFFFFF", borderRadius: 24, borderWidth: 1, borderColor: "rgba(226,232,240,0.8)", alignItems: "center" },
   emptyTitle: { fontSize: 20, fontFamily: fonts.extrabold, color: "#1E293B", marginBottom: 6 },
   emptyText: { fontSize: 12, fontFamily: fonts.semibold, color: "#64748B", textAlign: "center", lineHeight: 19, marginBottom: 24, maxWidth: 280 },

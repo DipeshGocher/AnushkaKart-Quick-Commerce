@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { CommonActions, StackActions, createNavigationContainerRef, useFocusEffect, useRoute } from "@react-navigation/native";
 import { ROUTES } from "./routes";
 
@@ -207,11 +207,15 @@ export const router = {
 
 export const useRouter = () => useMemo(() => router, []);
 
+// Runs every time the screen comes into focus, not only on first mount: bottom-tab screens stay mounted, so a guest
+// who taps Profile a second time would otherwise see a blank page (the redirect had already run once).
 export function Redirect({ href }) {
-  useEffect(() => {
-    router.replace(href);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      router.replace(href);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [JSON.stringify(href)]),
+  );
   return null;
 }
 

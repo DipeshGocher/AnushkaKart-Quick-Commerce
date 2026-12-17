@@ -4,7 +4,7 @@ import { Image } from "../components/Img";
 import { useRouter } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ChevronLeft, ChevronRight, CalendarCheck, CreditCard, Wallet, MapPinned, Heart, LifeBuoy, ShieldCheck, Info, LogOut, AlertTriangle,
+  ChevronLeft, ChevronRight, LogOut, AlertTriangle,
 } from "lucide-react-native";
 import { useAuth } from "../auth/AuthContext";
 import { useSettings } from "../settings/SettingsContext";
@@ -22,28 +22,14 @@ const formatIndiaPhone = (value) => {
   return raw;
 };
 
-const TONES = {
-  blue: { bg: "#EFF6FF", border: "#DBEAFE", color: "#2563EB" },
-  orange: { bg: "#FFF7ED", border: "#FFEDD5", color: "#EA580C" },
-  sky: { bg: "#F0F9FF", border: "#E0F2FE", color: "#0284C7" },
-  amber: { bg: "#FFFBEB", border: "#FEF3C7", color: "#D97706" },
-  rose: { bg: "#FFF1F2", border: "#FFE4E6", color: "#E11D48" },
-};
-
-function MenuItem({ icon: Icon, label, sub, path, tone, last, onPress }) {
-  const c = TONES[tone];
+function MenuItem({ label, sub, last, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.item, !last && styles.itemLine, pressed && { backgroundColor: "#F8FAFC" }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 16, flex: 1 }}>
-        <View style={[styles.badge, { backgroundColor: c.bg, borderColor: c.border }]}>
-          <Icon size={18} color={c.color} strokeWidth={2.5} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.itemLabel}>{label}</Text>
-          {!!sub && <Text style={styles.itemSub}>{sub}</Text>}
-        </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.itemLabel}>{label}</Text>
+        {!!sub && <Text style={styles.itemSub}>{sub}</Text>}
       </View>
-      <ChevronRight size={16} color="#94A3B8" />
+      <ChevronRight size={19} color="#9AA1AC" />
     </Pressable>
   );
 }
@@ -108,12 +94,12 @@ export default function ProfileScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Pressable onPress={goBack} hitSlop={6} style={styles.back} accessibilityLabel="Back">
-          <ChevronLeft size={18} color="#334155" />
+          <ChevronLeft size={18} color="#2875E8" />
         </Pressable>
         <Text style={styles.title}>{t("myProfile")}</Text>
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         <View style={styles.identity}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 14, flex: 1 }}>
             <View style={styles.avatarRing}>
@@ -139,16 +125,17 @@ export default function ProfileScreen() {
           <View style={styles.groupHead}>
             <Text style={styles.groupTitle}>{t("personalAccount")}</Text>
           </View>
-          <MenuItem icon={CalendarCheck} label={t("yourOrders")} sub={t("trackReturn")} tone="blue" onPress={go("/orders")} />
-          <MenuItem icon={CreditCard} label={t("transactions") || "Order Transactions"} sub={t("viewPayments")} tone="orange" onPress={go("/transactions")} />
-          <MenuItem icon={Wallet} label={t("wallet")} sub={t("balanceRefunds")} tone="sky" onPress={go("/wallet")} />
-          <MenuItem icon={MapPinned} label={t("savedAddresses")} sub={t("manageLocations")} tone="amber" onPress={go("/addresses")} />
-          <MenuItem icon={Heart} label={t("wishlist")} sub={t("savedItems")} tone="rose" onPress={go("/wishlist")} />
-          <MenuItem icon={LifeBuoy} label={t("helpSupport")} tone="orange" onPress={go("/help")} />
-          <MenuItem icon={ShieldCheck} label={t("privacy")} tone="blue" onPress={go("/privacy")} />
-          <MenuItem icon={Info} label={t("aboutUs")} tone="orange" last onPress={go("/about")} />
+          <MenuItem label={t("yourOrders")} sub={t("trackReturn")} onPress={go("/orders")} />
+          <MenuItem label={t("transactions") || "Order Transactions"} sub={t("viewPayments")} onPress={go("/transactions")} />
+          <MenuItem label={t("wallet")} sub={t("balanceRefunds")} onPress={go("/wallet")} />
+          <MenuItem label={t("savedAddresses")} sub={t("manageLocations")} onPress={go("/addresses")} />
+          <MenuItem label={t("wishlist")} sub={t("savedItems")} onPress={go("/wishlist")} />
+          <MenuItem label={t("helpSupport")} onPress={go("/help")} />
+          <MenuItem label={t("privacy")} onPress={go("/privacy")} />
+          <MenuItem label={t("aboutUs")} last onPress={go("/about")} />
         </View>
 
+        <View style={{ paddingHorizontal: 16 }}>
         <Pressable onPress={() => setShowLogout(true)} style={styles.logoutBtn}>
           <LogOut size={18} color="#475569" />
           <Text style={styles.logoutText}>{t("signOut")}</Text>
@@ -160,6 +147,7 @@ export default function ProfileScreen() {
         </Pressable>
 
         <Text style={styles.version}>VERSION 2.4.0 • {String(appName).toUpperCase()}</Text>
+        </View>
       </ScrollView>
 
       <ConfirmModal
@@ -191,32 +179,32 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#F1F4F8" },
+  // Matches the live web profile page (ProfilePage.jsx + the .customer-profile-page rules in customer-theme.css).
+  root: { flex: 1, backgroundColor: "#fff" },
   header: {
-    flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#fff", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12,
-    borderBottomWidth: 1, borderBottomColor: "#F1F5F9",
+    flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#fff", paddingHorizontal: 16, minHeight: 56,
+    borderBottomWidth: 1, borderBottomColor: "#EDF0F3",
   },
-  back: { padding: 6, marginLeft: -4, borderRadius: 12, backgroundColor: "#F1F5F9" },
-  title: { fontFamily: fonts.bold, fontSize: 20, color: "#0F172A", letterSpacing: -0.3 },
+  back: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: "#E2E8F0", alignItems: "center", justifyContent: "center" },
+  title: { fontFamily: fonts.bold, fontSize: 17.6, color: "#0F172A" },
   identity: {
-    backgroundColor: "#fff", borderRadius: 16, padding: 16, borderWidth: 1, borderColor: "#F1F5F9",
-    flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16,
+    backgroundColor: "#fff", minHeight: 132, paddingVertical: 22, paddingHorizontal: 22, borderBottomWidth: 1, borderBottomColor: "#ECEEF1",
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
   },
-  avatarRing: { width: 56, height: 56, borderRadius: 28, backgroundColor: "#F97316", padding: 2, borderWidth: 2, borderColor: "#FDBA74" },
-  avatarInner: { flex: 1, borderRadius: 28, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  avatarLetter: { fontFamily: fonts.bold, fontSize: 18, color: "#0F172A" },
-  name: { fontFamily: fonts.bold, fontSize: 16, color: "#0F172A" },
-  phone: { fontFamily: fonts.semibold, fontSize: 12, color: "#64748B", marginTop: 4 },
-  editBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: "#FFF7ED", borderWidth: 1, borderColor: "#FFEDD5" },
-  editText: { fontFamily: fonts.semibold, fontSize: 14, color: "#EA580C" },
-  group: { backgroundColor: "#fff", borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: "#F1F5F9" },
-  groupHead: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: "#F8FAFC", borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
-  groupTitle: { fontFamily: fonts.bold, fontSize: 11, color: "#64748B", textTransform: "uppercase", letterSpacing: 0.8 },
-  item: { paddingHorizontal: 16, paddingVertical: 14, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  itemLine: { borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
-  badge: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  itemLabel: { fontFamily: fonts.bold, fontSize: 14, color: "#1E293B" },
-  itemSub: { fontFamily: fonts.medium, fontSize: 11, color: "#64748B", marginTop: 2 },
+  avatarRing: { width: 72, height: 72, borderRadius: 36, backgroundColor: "#2875E8" },
+  avatarInner: { flex: 1, borderRadius: 36, backgroundColor: "#2875E8", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  avatarLetter: { fontFamily: fonts.bold, fontSize: 28, color: "#fff" },
+  name: { fontFamily: fonts.bold, fontSize: 19, color: "#111827" },
+  phone: { fontFamily: fonts.regular, fontSize: 13, color: "#7B818B", marginTop: 4 },
+  editBtn: { paddingHorizontal: 10, paddingVertical: 10 },
+  editText: { fontFamily: fonts.bold, fontSize: 15, color: "#2875E8" },
+  group: { backgroundColor: "#fff" },
+  groupHead: { paddingHorizontal: 22, paddingVertical: 8, backgroundColor: "#fff", borderBottomWidth: 1, borderBottomColor: "#ECEEF1" },
+  groupTitle: { fontFamily: fonts.bold, fontSize: 10, color: "#667085", textTransform: "uppercase", letterSpacing: 0.6 },
+  item: { minHeight: 72, paddingHorizontal: 22, paddingVertical: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  itemLine: { borderBottomWidth: 1, borderBottomColor: "#ECEEF1" },
+  itemLabel: { fontFamily: fonts.semibold, fontSize: 15, color: "#171B25" },
+  itemSub: { fontFamily: fonts.regular, fontSize: 13, color: "#68707D", marginTop: 3 },
   logoutBtn: {
     marginTop: 16, paddingVertical: 14, borderRadius: 16, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#fff",
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
