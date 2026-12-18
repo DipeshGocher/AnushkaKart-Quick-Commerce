@@ -24,6 +24,8 @@ import { getCachedProduct, cacheProduct } from "./openProduct";
 import { cleanDescription, reviewDate, trustIcon, resolveTrustBadges } from "./productDetailUtils";
 import { BrandStoreLink, RefurbishedInfo } from "./BrandStoreLink";
 import VariantOptionPicker from "./VariantOptionPicker";
+import DeliveryDetailsCard from "./DeliveryDetailsCard";
+import { useSettings } from "../settings/SettingsContext";
 import PhoneVariantPicker from "./PhoneVariantPicker";
 import ProductCard from "../components/ProductCard";
 import ImageLightbox from "../components/ImageLightbox";
@@ -68,6 +70,7 @@ export default function ProductDetail() {
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { isAuthenticated } = useAuth();
   const { currentLocation } = useLocation();
+  const { settings } = useSettings();
 
   const cached = getCachedProduct(idParam);
   const [extendedProduct, setExtendedProduct] = useState(() => extendedProductMemoryCache.get(idParam) || null);
@@ -465,7 +468,11 @@ export default function ProductDetail() {
     return list;
   }, [activeProduct, selectedProduct, selectedVariant]);
 
-  const resolvedTrustBadges = useMemo(() => resolveTrustBadges(activeProduct), [activeProduct]);
+  // The real return rule is in the Delivery details box, so a fixed "7-Day Return / Replacement" badge must not contradict it.
+  const resolvedTrustBadges = useMemo(
+    () => resolveTrustBadges(activeProduct).filter((b) => !/return|replace/i.test(String(b?.title || "")) && String(b?.icon || "") !== "return"),
+    [activeProduct],
+  );
 
   const approvedReviews = useMemo(() => (reviews || []).filter((r) => r.status === "approved" || r.status === undefined), [reviews]);
   const reviewCount = approvedReviews.length;
@@ -714,6 +721,14 @@ export default function ProductDetail() {
           )}
 
           <View style={styles.divider} />
+
+          <DeliveryDetailsCard
+            product={activeProduct}
+            settings={settings}
+            isShiprocket={fulfillmentType === "SHIPROCKET"}
+            shopName={typeof storeSel === "object" ? String(storeSel?.shopName || "").trim() : ""}
+            onOpenStore={openStore}
+          />
 
           {showFinanceButton && (
             <Pressable onPress={() => setShowFinance(true)} style={styles.financeCard}>

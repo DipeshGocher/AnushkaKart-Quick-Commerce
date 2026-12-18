@@ -6,6 +6,7 @@ import { generateOTP, useRealSMS } from "../utils/otp.js";
 import { uploadToCloudinary } from "../services/mediaService.js";
 import { clearRiderPresence } from "../services/firebaseService.js";
 import { getErrorStatus } from "../utils/httpError.js";
+import { approvalBlock, effectiveApplicationStatus } from "../utils/deliveryApproval.js";
 
 const generateToken = (delivery) =>
     jwt.sign(
@@ -15,7 +16,7 @@ const generateToken = (delivery) =>
     );
 
 /* ===============================
-   SIGNUP – Send OTP
+   SIGNUP – submit the application for admin approval (no OTP, no login)
 ================================ */
 export const signupDelivery = async (req, res) => {
     try {
@@ -32,13 +33,9 @@ export const signupDelivery = async (req, res) => {
 
         let delivery = await Delivery.findOne({ phone });
 
-        if (delivery && delivery.isVerified) {
-            return handleResponse(res, 400, "Delivery partner already exists");
-        }
-
-        let otp = generateOTP();
-        if (phone === "8982292201" || phone === "+918982292201" || phone === "6268423925" || phone === "+916268423925" || phone === "9111966732" || phone === "+919111966732") {
-            otp = "1234";
+        // An approved partner already has an account: log in instead. A pending or rejected application can be sent again.
+        if (delivery && effectiveApplicationStatus(delivery) === "approved" && delivery.isVerified) {
+            return handleResponse(res, 400, "Delivery partner already exists. Please log in.");
         }
 
         let aadharUrl = delivery?.documents?.aadhar || "";
@@ -90,8 +87,11 @@ export const signupDelivery = async (req, res) => {
                 pan: panUrl,
                 drivingLicense: dlUrl,
             },
-            otp,
-            otpExpiry: Date.now() + 5 * 60 * 1000,
+            // The admin decides. Nothing here lets the applicant log in.
+            applicationStatus: "pending",
+            isVerified: false,
+            isOnline: false,
+            rejectionReason: "",
         };
 
         if (!delivery) {
@@ -101,12 +101,11 @@ export const signupDelivery = async (req, res) => {
             await delivery.save();
         }
 
-        if (useRealSMS()) {
-            await sendSmsIndiaHubOtp({ phone, otp });
-            return handleResponse(res, 200, "OTP sent successfully");
-        }
-
-        return handleResponse(res, 200, "OTP sent successfully", { otp });
+        // No OTP and no token: the application waits for the admin (Delivery Drivers > Waiting for Review).
+        return handleResponse(res, 201, "Application submitted. Please wait for admin approval.", {
+            applicationStatus: "pending",
+            requiresApproval: true,
+        });
     } catch (error) {
         return handleResponse(res, getErrorStatus(error), error.message);
     }
@@ -125,8 +124,14 @@ export const loginDelivery = async (req, res) => {
 
         const delivery = await Delivery.findOne({ phone });
 
-        if (!delivery || !delivery.isVerified) {
+        if (!delivery) {
             return handleResponse(res, 404, "Delivery partner not found");
+        }
+
+        // Waiting for the admin, or rejected: say so instead of sending a code.
+        const blocked = approvalBlock(delivery);
+        if (blocked) {
+            return handleResponse(res, 403, blocked.message, { applicationStatus: blocked.applicationStatus });
         }
 
         if (delivery.isActive === false) {
@@ -180,7 +185,12 @@ export const verifyDeliveryOTP = async (req, res) => {
             return handleResponse(res, 403, "Aapka account admin dwara deactivate kar diya gaya hai. Kripya support se sampark karein.");
         }
 
-        delivery.isVerified = true;
+        // A code alone never approves anybody: only the admin does (isVerified is set by the approve action).
+        const blocked = approvalBlock(delivery);
+        if (blocked) {
+            return handleResponse(res, 403, blocked.message, { applicationStatus: blocked.applicationStatus });
+        }
+
         delivery.isOnline = true; // Auto-activate delivery boy on login
         delivery.otp = undefined;
         delivery.otpExpiry = undefined;

@@ -210,8 +210,16 @@ const DeliveryAuth = () => {
         if (panFile) formData.append("pan", panFile);
         if (dlFile) formData.append("dl", dlFile);
 
-        const res = await deliveryApi.sendSignupOtp(formData);
-        toast.success(res.data?.message || "OTP sent!");
+        // The application goes to the admin: no code is sent and nobody is logged in until it is approved.
+        await deliveryApi.sendSignupOtp(formData);
+        try {
+          Object.keys(sessionStorage).forEach((key) => {
+            if (key.startsWith("delivery_")) sessionStorage.removeItem(key);
+          });
+        } catch (e) {}
+        switchMode("login");
+        toast.success("Application submitted. Please wait for admin approval. You can log in after it is approved.", { duration: 8000 });
+        return;
       }
       setOtp(["", "", "", ""]);
       setTimer(30);

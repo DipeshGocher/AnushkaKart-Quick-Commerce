@@ -107,12 +107,15 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect(clean.code).toBe(200); // no orders, no money, no cash: allowed
   });
 
-  test("a rejected NEW application is removed, but an approved rider with history cannot be 'rejected' away", async () => {
+  test("a rejected NEW application is kept and marked rejected (so he sees the message at login), but an approved rider cannot be 'rejected' away", async () => {
     const applicant = await Delivery.create({ name: "New", phone: "9333300001", password: "Password@123", isVerified: false, isActive: false });
     const ok = await call(rejectDeliveryPartner, applicant._id);
     expect(ok.code).toBe(200);
-    expect(await Delivery.exists({ _id: applicant._id })).toBeNull();
+    const kept = await Delivery.findById(applicant._id);
+    expect(kept.applicationStatus).toBe("rejected");
+    expect(kept.isVerified).toBe(false);
 
+    await Delivery.updateOne({ _id: rider._id }, { isVerified: true });
     await makeOrder("ORD-R2");
     const blocked = await call(rejectDeliveryPartner, rider._id);
     expect(blocked.code).toBe(409);

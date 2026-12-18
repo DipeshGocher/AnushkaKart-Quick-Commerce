@@ -103,6 +103,21 @@ const deliverySchema = new mongoose.Schema(
             default: false,
         },
 
+        // Admin review of a new application. No default on purpose: riders created before this field
+        // existed have none, and are read as "approved" when isVerified is true (see deliveryApproval.js).
+        applicationStatus: {
+            type: String,
+            enum: ["pending", "approved", "rejected"],
+        },
+        rejectionReason: {
+            type: String,
+            trim: true,
+            default: "",
+        },
+        reviewedAt: {
+            type: Date,
+        },
+
 
 
         isOnline: {

@@ -1144,6 +1144,24 @@ export default function OrderDetailScreen() {
             )}
           </Card>
         )}
+
+        {/* The seller said "no return" for some product (Add Product > Return = No): say it plainly after delivery, with the seller's note. */}
+        {order.status === "delivered" && !hasReturn && Array.isArray(order.items) && order.items.some((i) => i.isReturnable === false || i.product?.isReturnable === false) && (
+          <Card style={{ padding: 20 }}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 16, color: colors.slate800, marginBottom: 10 }}>Return & Refund</Text>
+            {order.items
+              .filter((i) => i.isReturnable === false || i.product?.isReturnable === false)
+              .map((i, idx) => (
+                <View key={idx} style={{ marginTop: idx ? 10 : 0, padding: 12, borderRadius: 12, backgroundColor: "#FFF1F2", borderWidth: 1, borderColor: "#FECDD3" }}>
+                  <Text style={{ fontFamily: fonts.bold, fontSize: 13, color: "#9F1239" }} numberOfLines={2}>{i.name || i.product?.name}</Text>
+                  <Text style={{ marginTop: 2, fontFamily: fonts.bold, fontSize: 13, color: "#E11D48" }}>No return available</Text>
+                  {(i.returnPolicyNote || i.product?.returnPolicyNote) ? (
+                    <Text style={{ marginTop: 4, fontFamily: fonts.medium, fontSize: 12, color: "#9F1239" }}>{i.returnPolicyNote || i.product?.returnPolicyNote}</Text>
+                  ) : null}
+                </View>
+              ))}
+          </Card>
+        )}
       </ScrollView>
 
       <InvoiceModal isOpen={showInvoice} onClose={() => setShowInvoice(false)} order={order} />
