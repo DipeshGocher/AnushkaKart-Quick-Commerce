@@ -2,18 +2,13 @@ import Delivery from "../models/delivery.js";
 import Seller from "../models/seller.js";
 import { distanceMeters } from "../utils/geoUtils.js";
 
-/** When true, only verified riders receive broadcasts (stricter). Default: do not require. */
-const requireVerifiedForBroadcast = () =>
-  process.env.DELIVERY_BROADCAST_REQUIRE_VERIFIED === "true";
-
 const HAVERSINE_FALLBACK_LIMIT = () =>
   parseInt(process.env.DELIVERY_BROADCAST_HAVERSINE_LIMIT || "2000", 10);
 
 function buildDeliveryFilter() {
   const q = { isOnline: true };
-  if (requireVerifiedForBroadcast()) {
-    q.isVerified = true;
-  }
+  // Only partners the admin approved get order alerts (a new application is isVerified false until then).
+  q.isVerified = true;
   return q;
 }
 

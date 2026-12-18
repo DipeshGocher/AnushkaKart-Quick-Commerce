@@ -39,10 +39,13 @@ export const getDeliveryPartners = async (req, res) => {
       query._id = { $in: await getRiderIdsHoldingCash() };
     }
 
-    if (verified === "true") {
-      query.isVerified = true;
-    } else if (verified === "false") {
+    // "All Drivers" lists only approved partners. verified=false is the "Waiting for Review" page:
+    // applications still pending (a rejected one is not waiting any more).
+    if (verified === "false") {
       query.isVerified = false;
+      query.applicationStatus = { $ne: "rejected" };
+    } else {
+      query.isVerified = true;
     }
 
     const { page, limit, skip } = getPagination(req, {
@@ -99,10 +102,10 @@ export const getDeliveryPartners = async (req, res) => {
 
     // The numbers at the top of the page: over ALL riders, whatever filter or search is on screen.
     const [countAll, countAvailable, countOffline, countDeactivated, cashHolders] = await Promise.all([
-      Delivery.countDocuments({}),
-      Delivery.countDocuments({ isOnline: true, isActive: { $ne: false } }),
-      Delivery.countDocuments({ isOnline: false, isActive: { $ne: false } }),
-      Delivery.countDocuments({ isActive: false }),
+      Delivery.countDocuments({ isVerified: true }),
+      Delivery.countDocuments({ isVerified: true, isOnline: true, isActive: { $ne: false } }),
+      Delivery.countDocuments({ isVerified: true, isOnline: false, isActive: { $ne: false } }),
+      Delivery.countDocuments({ isVerified: true, isActive: false }),
       getRiderIdsHoldingCash(),
     ]);
 
@@ -198,7 +201,7 @@ export const approveDeliveryPartner = async (req, res) => {
     const { id } = req.params;
     const rider = await Delivery.findByIdAndUpdate(
       id,
-      { isVerified: true, isActive: true },
+      { isVerified: true, isActive: true, applicationStatus: "approved", rejectionReason: "", reviewedAt: new Date() },
       { new: true },
     );
 
@@ -215,26 +218,27 @@ export const approveDeliveryPartner = async (req, res) => {
 export const rejectDeliveryPartner = async (req, res) => {
   try {
     const { id } = req.params;
-    if (!(await Delivery.exists({ _id: id }))) {
+    const rider = await Delivery.findById(id);
+    if (!rider) {
       return handleResponse(res, 404, "Rider not found");
     }
 
-    // Rejecting a new application removes it. A rider who already worked has history and cannot be removed.
-    const blockers = await getRiderDeletionBlockers(id);
-    if (!blockers.canDelete) {
-      return handleResponse(res, 409, deletionRefusal(blockers), blockers);
+    // Only a new application can be rejected. A partner who is already approved is blocked from the
+    // Deactivate button instead (his orders, wallet and cash stay on record).
+    if (rider.isVerified === true) {
+      return handleResponse(res, 409, "This partner is already approved. Use Deactivate to stop him.");
     }
 
-    await Delivery.findByIdAndDelete(id);
-    try {
-      await clearRiderPresence(id);
-    } catch (err) {}
+    // The record stays (marked rejected) so that the person sees "Admin has rejected your application" when
+    // he tries to log in. Sending the form again makes it pending again.
+    rider.applicationStatus = "rejected";
+    rider.isVerified = false;
+    rider.isOnline = false;
+    rider.rejectionReason = String(req.body?.reason || "").trim().slice(0, 300);
+    rider.reviewedAt = new Date();
+    await rider.save();
 
-    return handleResponse(
-      res,
-      200,
-      "Rider application rejected and removed",
-    );
+    return handleResponse(res, 200, "Rider application rejected");
   } catch (error) {
     return handleResponse(res, getErrorStatus(error), error.message);
   }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "../navigation/router";
-import { Bike, Camera, FileText, Mail, Phone, ShieldCheck, User } from "lucide-react-native";
+import { Bike, Camera, Clock3, FileText, Mail, Phone, ShieldAlert, ShieldCheck, User } from "lucide-react-native";
 import { Image } from "../components/Img";
 import { deliveryApi } from "../api/deliveryApi";
 import { apiErrorMessage } from "../api/client";
@@ -40,7 +40,9 @@ export default function DeliveryAuth() {
   const { login } = useAuth();
 
   const [mode, setMode] = useState("login"); // login | signup
-  const [step, setStep] = useState("form"); // form | otp
+  const [step, setStep] = useState("form"); // form | otp | status
+  // After "Register", or when a login is refused: the admin has not approved yet / has rejected the application.
+  const [review, setReview] = useState({ status: "pending", message: "" });
   const [signupStep, setSignupStep] = useState(1);
   const [touched, setTouched] = useState({});
   const touch = (name) => setTouched((p) => ({ ...p, [name]: true }));
@@ -123,14 +125,23 @@ export default function DeliveryAuth() {
         if (aadharFile) fd.append("aadhar", fileField(aadharFile));
         if (panFile) fd.append("pan", fileField(panFile));
         if (dlFile) fd.append("dl", fileField(dlFile));
-        const res = await deliveryApi.sendSignupOtp(fd);
-        toast.success(res.data?.message || "OTP sent!");
+        // The application goes to the admin. No code is sent and nobody is logged in until the admin approves.
+        await deliveryApi.sendSignupOtp(fd);
+        setReview({ status: "pending", message: "" });
+        setStep("status");
+        return;
       }
       setOtp(EMPTY_OTP);
       setTimer(30);
       setStep("otp");
     } catch (error) {
-      toast.error(apiErrorMessage(error, "Failed to send OTP"));
+      const applicationStatus = error?.response?.data?.result?.applicationStatus;
+      if (mode === "login" && error?.response?.status === 403 && (applicationStatus === "pending" || applicationStatus === "rejected")) {
+        setReview({ status: applicationStatus, message: error.response.data?.message || "" });
+        setStep("status");
+      } else {
+        toast.error(apiErrorMessage(error, "Failed to send OTP"));
+      }
     } finally {
       busy.current = false;
       setLoading(false);
@@ -170,6 +181,10 @@ export default function DeliveryAuth() {
     setAgreed(false);
     setSignupAgreed(false);
     setProfileImage(null);
+  };
+
+  const backToLogin = () => {
+    switchMode("login");
   };
 
   const photoFromCamera = async () => {
@@ -237,8 +252,9 @@ export default function DeliveryAuth() {
     setSignupStep(4);
   };
 
-  const title = step === "form" ? (mode === "login" ? "Welcome Back" : `Delivery Partner Registration (${signupStep}/4)`) : "Verify Security Code";
-  const subtitle = step === "form" ? (mode === "login" ? "Login to access your orders & deliveries" : `Step ${signupStep} of 4`) : `Sent code to +91 ${mode === "login" ? loginPhone : f.phone}`;
+  const rejected = review.status === "rejected";
+  const title = step === "status" ? (rejected ? "Application Rejected" : "Waiting for Approval") : step === "form" ? (mode === "login" ? "Welcome Back" : `Delivery Partner Registration (${signupStep}/4)`) : "Verify Security Code";
+  const subtitle = step === "status" ? (rejected ? "Admin has rejected your application." : "Your application has been submitted.") : step === "form" ? (mode === "login" ? "Login to access your orders & deliveries" : `Step ${signupStep} of 4`) : `Sent code to +91 ${mode === "login" ? loginPhone : f.phone}`;
 
   const footer =
     step === "form" ? (
@@ -256,7 +272,20 @@ export default function DeliveryAuth() {
 
   return (
     <AuthShell title={title} subtitle={subtitle} footer={footer}>
-      {step === "otp" ? (
+      {step === "status" ? (
+        <View style={{ gap: 20 }}>
+          <View style={[s.reviewBox, rejected ? s.reviewBad : s.reviewWait]}>
+            {rejected ? <ShieldAlert size={28} color="#E11D48" /> : <Clock3 size={28} color="#D97706" />}
+            <Text style={[s.reviewTitle, { color: rejected ? "#9F1239" : "#92400E" }]}>{rejected ? "Admin has rejected your application." : "Your application is waiting for admin approval."}</Text>
+            <Text style={s.reviewText}>
+              {rejected
+                ? review.message || "Please contact support. You cannot log in with this number."
+                : "Our team will check your documents. You can log in with your phone number only after the admin approves it. Please try again later."}
+            </Text>
+          </View>
+          <Button title="Back to Login" onPress={backToLogin} />
+        </View>
+      ) : step === "otp" ? (
         <View style={{ gap: 20 }}>
           <View style={{ gap: 8, alignItems: "center" }}>
             <Text style={s.label}>Enter Security Code</Text>
@@ -464,6 +493,11 @@ const s = StyleSheet.create({
   resend: { fontFamily: fonts.black, fontSize: 14, color: colors.brand600, textTransform: "uppercase" },
   back: { textAlign: "center", fontFamily: fonts.bold, fontSize: 14, color: colors.slate400, paddingVertical: 6 },
   verifyNote: { fontFamily: fonts.regular, fontSize: 10, fontStyle: "italic", color: colors.slate400, paddingHorizontal: 4 },
+  reviewBox: { borderRadius: radius.xl, borderWidth: 1, padding: 20, gap: 10, alignItems: "center" },
+  reviewWait: { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" },
+  reviewBad: { backgroundColor: "#FFF1F2", borderColor: "#FECDD3" },
+  reviewTitle: { fontFamily: fonts.bold, fontSize: 16, textAlign: "center" },
+  reviewText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 19, color: colors.slate600, textAlign: "center" },
   opt: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: radius.lg, backgroundColor: colors.slate50 },
   optText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.slate800 },
 });
