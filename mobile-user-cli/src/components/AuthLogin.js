@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { View, Text, TextInput, StyleSheet, Keyboard } from "react-native";
+import { View, Text, StyleSheet, Keyboard } from "react-native";
+import TextInput from "./TextInput";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
 import { User, Phone, CheckCircle2 } from "lucide-react-native";
 import AuthShell from "./AuthShell";

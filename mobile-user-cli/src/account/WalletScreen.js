@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, Pressable, ScrollView, Modal, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import TextInput from "../components/TextInput";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowRight, Landmark, X, Clock } from "lucide-react-native";
 import AccountHeader from "./AccountHeader";
 import { customerApi } from "../api/customerApi";
 import { toast } from "../utils/toast";
 import { fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 import {
   accountPayload, accountProblem, accountSummary, amountProblem, cleanAmountInput, emptyAccountForm, formatRupees, historyBadge, MIN_WITHDRAWAL,
 } from "../utils/walletWithdraw";
@@ -178,7 +180,7 @@ export default function WalletScreen() {
         </View>
       </ScrollView>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => !submitting && setOpen(false)} statusBarTranslucent>
+      <SlideModal dim="rgba(0,0,0,0.4)" visible={open} transparent onRequestClose={() => !submitting && setOpen(false)} statusBarTranslucent>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <Pressable style={styles.backdrop} onPress={() => !submitting && setOpen(false)} />
           <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
@@ -245,7 +247,7 @@ export default function WalletScreen() {
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
-      </Modal>
+      </SlideModal>
     </View>
   );
 }
@@ -275,7 +277,7 @@ const styles = StyleSheet.create({
   txAmount: { fontFamily: fonts.bold, fontSize: 14, color: "#0F172A" },
   badge: { alignSelf: "flex-start", marginTop: 6, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
   badgeText: { fontFamily: fonts.extrabold, fontSize: 10 },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)" },
+  backdrop: { flex: 1, backgroundColor: "transparent" },
   sheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "92%" },
   sheetTitle: { fontFamily: fonts.black, fontSize: 18, color: "#0F172A" },
   fieldLabel: { fontFamily: fonts.bold, fontSize: 12, color: "#475569" },

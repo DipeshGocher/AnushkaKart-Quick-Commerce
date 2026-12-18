@@ -1,13 +1,15 @@
-import { View, Text, Pressable, ScrollView, TextInput, Modal, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, Pressable, ScrollView, Modal, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
+import TextInput from "../components/TextInput";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Tag, Check, Search } from "lucide-react-native";
 import { fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 // Port of checkout/components/CheckoutCouponSection.jsx (the "Apply Coupon" dialog becomes a bottom sheet).
 export default function CouponSheet({ coupons, selectedCoupon, manualCode, onApplyCoupon, onManualCodeChange, isOpen, onOpenChange, onApplyManualCode }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={isOpen} transparent animationType="slide" onRequestClose={() => onOpenChange(false)} statusBarTranslucent>
+    <SlideModal dim="rgba(0,0,0,0.5)" visible={isOpen} transparent onRequestClose={() => onOpenChange(false)} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
         <Pressable style={styles.backdrop} onPress={() => onOpenChange(false)}>
           <Pressable style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} onPress={() => {}}>
@@ -61,12 +63,12 @@ export default function CouponSheet({ coupons, selectedCoupon, manualCode, onApp
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
-    </Modal>
+    </SlideModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
+  backdrop: { flex: 1, backgroundColor: "transparent", justifyContent: "flex-end" },
   sheet: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   title: { fontSize: 18, fontFamily: fonts.semibold, color: "#0F172A" },
   desc: { fontSize: 14, fontFamily: fonts.regular, color: "#64748B", marginTop: 2 },

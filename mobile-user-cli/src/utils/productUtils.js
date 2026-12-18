@@ -136,3 +136,17 @@ export const resolveVariantStock = (product, variantSku = "") => {
   }
   return Math.max(0, Number(product?.availableStock ?? product?.stock ?? 0));
 };
+
+/**
+ * Picture shown for a cart / buy-now line: the product main photo. The photo of the chosen variant is used only when the
+ * variants really have different photos (e.g. colours); a product with one variant, or the same photo on every variant,
+ * keeps its main photo.
+ */
+export const lineImageFor = (product, variant) => {
+  const first = (v) => (Array.isArray(v?.images) && v.images.length > 0 ? v.images[0] : v?.image || "");
+  const main = product?.mainImage || product?.image || (Array.isArray(product?.images) ? product.images[0] : "") || "";
+  const variants = Array.isArray(product?.variants) ? product.variants : [];
+  const distinct = new Set(variants.map(first).filter(Boolean));
+  const own = first(variant);
+  return distinct.size > 1 && own ? own : main || own;
+};

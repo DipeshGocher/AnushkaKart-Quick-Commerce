@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import { View, Text, Pressable, ScrollView, Modal, TextInput, BackHandler, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, Pressable, ScrollView, Modal, BackHandler, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import TextInput from "../components/TextInput";
 import { useRouter, useFocusEffect } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "../native/clipboard";
@@ -89,6 +90,8 @@ export default function PaymentScreen() {
     [checkoutData, settings, fulfillmentType],
   );
   const [openAccordion, setOpenAccordion] = useState(null);
+  // The option the customer picked (open) gets the green border; the others a light grey one (same width, so nothing jumps).
+  const cardBorder = (key) => ({ borderWidth: 2, borderColor: openAccordion === key ? "#10B981" : "rgba(226,232,240,0.9)" });
   const accordionTouched = useRef(false);
   useEffect(() => {
     if (accordionTouched.current || !checkoutData) return;
@@ -476,7 +479,7 @@ export default function PaymentScreen() {
 
         {/* Pay With QR */}
         {paymentModes.upiQr && (
-          <View style={[styles.card, { borderWidth: 2, borderColor: "rgba(16,185,129,0.3)" }]}>
+          <View style={[styles.card, cardBorder("upi_qr")]}>
             <Pressable onPress={() => toggleAccordion("upi_qr")} style={styles.cardHead}>
               <View style={[styles.iconBox, { backgroundColor: "#ECFDF5", borderWidth: 1, borderColor: "#A7F3D0" }]}>
                 <QrCode size={22} color="#047857" strokeWidth={2.2} />
@@ -494,7 +497,7 @@ export default function PaymentScreen() {
 
         {/* Pay online */}
         {paymentModes.online && (
-          <View style={[styles.card, { borderWidth: 1, borderColor: "rgba(226,232,240,0.9)" }]}>
+          <View style={[styles.card, cardBorder("online")]}>
             <Pressable onPress={() => toggleAccordion("online")} style={[styles.cardHead, { alignItems: "flex-start" }]}>
               <View style={[styles.iconBox, { backgroundColor: colors.slate100, marginTop: 2 }]}>
                 <CreditCard size={20} color={colors.slate800} strokeWidth={2.2} />
@@ -518,7 +521,7 @@ export default function PaymentScreen() {
 
         {/* Cash on delivery */}
         {paymentModes.cod && (
-          <View style={[styles.card, { borderWidth: 1, borderColor: "rgba(226,232,240,0.9)" }]}>
+          <View style={[styles.card, cardBorder("cod")]}>
             <Pressable onPress={() => toggleAccordion("cod")} style={styles.cardHead}>
               <View style={[styles.iconBox, { backgroundColor: colors.slate100 }]}>
                 <Banknote size={20} color={colors.slate800} strokeWidth={2.2} />
@@ -548,7 +551,7 @@ export default function PaymentScreen() {
         )}
 
         {/* Contact for finance */}
-        <View style={[styles.card, { borderWidth: 1, borderColor: "rgba(226,232,240,0.9)" }]}>
+        <View style={[styles.card, cardBorder("emi")]}>
           <Pressable onPress={() => toggleAccordion("emi")} style={styles.cardHead}>
             <View style={[styles.iconBox, { backgroundColor: colors.slate100 }]}>
               <Calendar size={20} color={colors.slate800} strokeWidth={2.2} />

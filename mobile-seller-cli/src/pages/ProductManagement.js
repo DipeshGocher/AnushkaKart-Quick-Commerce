@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { useLocalSearchParams, useRouter } from "../navigation/router";
 import { Image } from "../components/Img";
 import { Archive, Box, CheckCircle2, Filter, Pencil, Plus, Trash2, AlertCircle, Check } from "lucide-react-native";

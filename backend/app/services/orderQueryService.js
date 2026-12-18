@@ -40,6 +40,16 @@ export const UNAPPROVED_UPI_ORDER = Object.freeze({
   status: { $ne: "cancelled" },
 });
 
+/**
+ * Online (card / UPI / netbanking) orders whose money has not arrived: the customer opened the payment window and left,
+ * or the payment failed. The customer still sees "Payment pending" on their own order page, but it is NOT an order for
+ * the admin or the seller until the payment is done. (Paid ones have paymentStatus PAID and show up normally.)
+ */
+export const UNPAID_ONLINE_ORDER = Object.freeze({
+  paymentMode: "ONLINE",
+  paymentStatus: { $in: ["CREATED", "FAILED"] },
+});
+
 function isUpiPendingFilter(statusParam) {
   return String(statusParam || "").toLowerCase().trim().replace(/_/g, "-") === "upi-pending";
 }
@@ -156,8 +166,9 @@ export function buildSellerOrdersQuery({
   };
   // Unapproved UPI orders are not real orders yet: a seller never sees them, and the admin sees them only
   // on the Pending UPI Approvals page.
+  withStatus.$nor = [{ ...UNPAID_ONLINE_ORDER }];
   if (role !== "admin" || !isUpiPendingFilter(statusParam)) {
-    withStatus.$nor = [{ ...UNAPPROVED_UPI_ORDER }];
+    withStatus.$nor.push({ ...UNAPPROVED_UPI_ORDER });
   }
   return appendDateRange(withStatus, { startDate, endDate });
 }
@@ -184,7 +195,7 @@ export async function fetchSellerOrdersPage({
   const baseScope = role === "admin" ? {} : { seller: targetId };
   // Admin totals count approved orders only; unapproved UPI orders are reported as `upiPending`.
   const summaryQuery = appendDateRange(
-    { ...baseScope, $nor: [{ ...UNAPPROVED_UPI_ORDER }] },
+    { ...baseScope, $nor: [{ ...UNAPPROVED_UPI_ORDER }, { ...UNPAID_ONLINE_ORDER }] },
     { startDate, endDate },
   );
 
@@ -956,7 +967,7 @@ export async function getSellerReturns({
  *   returns = return requests to approve + items waiting for QC + open disputes
  */
 export async function getAdminNavCounts() {
-  const notUnapprovedUpi = { $nor: [{ ...UNAPPROVED_UPI_ORDER }] };
+  const notUnapprovedUpi = { $nor: [{ ...UNAPPROVED_UPI_ORDER }, { ...UNPAID_ONLINE_ORDER }] };
   const [upiPending, newOrders, activeOrders, activeReturns, returnRequests, qcWaiting, openDisputes] = await Promise.all([
     Order.countDocuments({ ...UNAPPROVED_UPI_ORDER }),
     Order.countDocuments({ status: "pending", ...notUnapprovedUpi }),

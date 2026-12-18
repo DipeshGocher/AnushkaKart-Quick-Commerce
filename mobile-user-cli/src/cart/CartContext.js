@@ -4,7 +4,7 @@ import { customerApi } from "../api/customerApi";
 import { useAuth } from "../auth/AuthContext";
 import { useLocation } from "../location/LocationContext";
 import { toast } from "../utils/toast";
-import { isRefurbishedItem, resolveVariantStock } from "../utils/productUtils";
+import { isRefurbishedItem, resolveVariantStock, lineImageFor } from "../utils/productUtils";
 
 // Port of frontend/src/modules/customer/context/CartContext.jsx.
 // Signed-in customer: the server cart is the truth. Guest: the cart is kept on the phone (AsyncStorage "cart").
@@ -17,7 +17,7 @@ const lineKey = (item) => `${item.id || item._id}::${String(item.variantSku || "
 const resolveVariantPricing = (product, variantSku = "") => {
   const normalizedKey = String(variantSku || "").trim();
   if (!normalizedKey) {
-    return { price: Number(product?.price || 0), salePrice: Number(product?.salePrice || 0), variantName: "", variantImage: "" };
+    return { price: Number(product?.price || 0), salePrice: Number(product?.salePrice || 0), variantName: "", variantImage: lineImageFor(product, null) };
   }
   const variants = Array.isArray(product?.variants) ? product.variants : [];
   const hit = variants.find((v) => {
@@ -29,7 +29,7 @@ const resolveVariantPricing = (product, variantSku = "") => {
     price: Number(hit?.price || product?.price || 0),
     salePrice: Number(hit?.salePrice || 0),
     variantName: String(hit?.name || "").trim(),
-    variantImage: hit?.images && hit.images.length > 0 ? hit.images[0] : hit?.image || "",
+    variantImage: lineImageFor(product, hit),
   };
 };
 
@@ -224,7 +224,7 @@ export function CartProvider({ children }) {
             price,
             salePrice,
             quantity: defaultQuantity,
-            image: variantImage || product.image || product.mainImage,
+            image: variantImage || product.mainImage || product.image,
             ...(options.kitAddons ? { kitAddons: options.kitAddons } : {}),
           },
         ];

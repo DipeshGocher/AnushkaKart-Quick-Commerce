@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, FlatList, TextInput, ScrollView, Modal, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, FlatList, ScrollView, Modal, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
+import TextInput from "../components/TextInput";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft, Search, ShoppingCart, X, SlidersHorizontal, Check, RotateCcw } from "lucide-react-native";
@@ -8,6 +9,7 @@ import { useCart } from "../cart/CartContext";
 import ProductCard from "../components/ProductCard";
 import { extractItems } from "../utils/productUtils";
 import { fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 // Port of customer/pages/ProductsPage.jsx (phone layout): sky-blue header with search, header-category chips,
 // Sort sheet, two-column infinite product list.
@@ -230,8 +232,8 @@ export default function ProductsScreen() {
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+    <View style={styles.root}>
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={8} style={{ padding: 4, marginLeft: -4 }} accessibilityLabel="Back">
           <ArrowLeft size={22} color="#FFFFFF" strokeWidth={2.5} />
         </Pressable>
@@ -293,7 +295,7 @@ export default function ProductsScreen() {
         removeClippedSubviews
       />
 
-      <Modal visible={isSortOpen} transparent animationType="slide" onRequestClose={() => setIsSortOpen(false)} statusBarTranslucent>
+      <SlideModal dim="rgba(0,0,0,0.4)" visible={isSortOpen} transparent onRequestClose={() => setIsSortOpen(false)} statusBarTranslucent>
         <Pressable style={styles.backdrop} onPress={() => setIsSortOpen(false)}>
           <Pressable style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]} onPress={() => {}}>
             <View style={styles.sheetHead}>
@@ -319,7 +321,7 @@ export default function ProductsScreen() {
             </View>
           </Pressable>
         </Pressable>
-      </Modal>
+      </SlideModal>
     </View>
   );
 }
@@ -358,7 +360,7 @@ const styles = StyleSheet.create({
   resetText: { fontSize: 12, fontFamily: fonts.bold, color: "#FFFFFF" },
   footer: { paddingVertical: 24, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   footerText: { fontSize: 12, fontFamily: fonts.medium, color: "#94A3B8" },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+  backdrop: { flex: 1, backgroundColor: "transparent", justifyContent: "flex-end" },
   sheet: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
   sheetTitle: { fontSize: 16, fontFamily: fonts.bold, color: "#0F172A" },

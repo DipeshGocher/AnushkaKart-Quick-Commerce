@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { useLocalSearchParams, useRouter } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CheckCircle, IndianRupee, ShieldCheck } from "lucide-react-native";

@@ -9,6 +9,7 @@ import { useDeliveryEligibility } from "../utils/delivery";
 import { formatPrice } from "../utils/productUtils";
 import { toast } from "../utils/toast";
 import { colors, fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 // Web VariantSelectionContext + components/shared/VariantSelectionSheet.jsx: bottom sheet to pick the variants
 // (and quantities) of a product that has more than one variant, from a list card.
@@ -85,7 +86,7 @@ function VariantSelectionSheet() {
   const totalSelected = variants.reduce((sum, v) => sum + qtyOf(String(v?.sku || v?.name || "").trim()), 0);
 
   return (
-    <Modal visible={isOpen} transparent animationType="slide" onRequestClose={closeVariantSelection} statusBarTranslucent>
+    <SlideModal dim="rgba(0,0,0,0.5)" visible={isOpen} transparent onRequestClose={closeVariantSelection} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={closeVariantSelection} />
       <View style={[styles.sheet, { paddingBottom: Math.max(16, insets.bottom + 12) }]}>
         <View style={styles.handleWrap}>
@@ -175,12 +176,12 @@ function VariantSelectionSheet() {
           </Pressable>
         </View>
       </View>
-    </Modal>
+    </SlideModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { flex: 1, backgroundColor: "transparent" },
   sheet: { backgroundColor: "#fff", borderTopLeftRadius: 32, borderTopRightRadius: 32, maxHeight: "90%", overflow: "hidden" },
   handleWrap: { alignItems: "center", paddingTop: 12, paddingBottom: 8 },
   handle: { width: 48, height: 6, borderRadius: 3, backgroundColor: "rgba(203,213,225,0.8)" },

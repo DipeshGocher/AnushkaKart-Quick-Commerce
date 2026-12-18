@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import TextInput from "./TextInput";
 import { colors, fonts } from "../theme";
 
 // Four (or `length`) one-digit boxes: typing moves on, Backspace moves back, a pasted code fills all boxes.

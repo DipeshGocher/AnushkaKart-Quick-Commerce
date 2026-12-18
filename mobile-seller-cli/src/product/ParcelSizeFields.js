@@ -4,7 +4,7 @@ import Svg, { Polygon, Text as SvgText } from "react-native-svg";
 import { ChevronDown, ChevronUp, Scale } from "lucide-react-native";
 import { SelectField, TextField } from "../components/ui";
 import { colors, fonts, radius } from "../theme";
-import { PACKING_PRESETS, cmToInch, composeWeight, fmtKg, inchToCm, matchPreset, parcelAdvice, parcelSummary, parseWeightInput } from "../utils/parcel";
+import { PACKING_PRESETS, PHONE_PACKING_PRESETS, cmToInch, composeWeight, fmtKg, inchToCm, matchPreset, parcelAdvice, parcelSummary, parseWeightInput } from "../utils/parcel";
 
 const SIDES = [
   ["length", "Length"],
@@ -38,7 +38,8 @@ const UNITS = [
  *   - a live note says how many kg the courier will count
  * formData.weight stays one text value ("500 g").
  */
-export default function ParcelSizeFields({ formData, setFormData }) {
+export default function ParcelSizeFields({ formData, setFormData, phone = false }) {
+  const presets = phone ? PHONE_PACKING_PRESETS : PACKING_PRESETS;
   const initial = parseWeightInput(formData.weight);
   const [unit, setUnit] = useState(initial.unit);
   const { value } = parseWeightInput(formData.weight);
@@ -76,12 +77,12 @@ export default function ParcelSizeFields({ formData, setFormData }) {
     return String(sideUnit === "inch" ? cmToInch(cm) : cm);
   };
 
-  const chosen = matchPreset(formData);
+  const chosen = matchPreset(formData, presets);
   const filled = ["length", "breadth", "height"].some((k) => formData[k] !== "" && formData[k] != null);
   const summary = parcelSummary(formData);
   const advice = parcelAdvice(formData);
   const inInch = sideUnit === "inch";
-  const presetOptions = [{ value: "", label: filled ? "Your own size" : "Select your packing" }, ...PACKING_PRESETS.map((p) => ({ value: p.id, label: `${p.label} (${p.example})` }))];
+  const presetOptions = [{ value: "", label: filled ? "Your own size" : "Select your packing" }, ...presets.map((p) => ({ value: p.id, label: `${p.label} (${p.example})` }))];
 
   return (
     <View style={s.box}>
@@ -98,7 +99,7 @@ export default function ParcelSizeFields({ formData, setFormData }) {
           value={chosen?.id || ""}
           options={presetOptions}
           onChange={(id) => {
-            const p = PACKING_PRESETS.find((x) => x.id === id);
+            const p = presets.find((x) => x.id === id);
             if (p) pickPreset(p);
           }}
           placeholder="Select your packing"

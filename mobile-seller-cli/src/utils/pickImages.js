@@ -1,8 +1,13 @@
 import * as ImagePicker from "../native/imagePicker";
 
+// A sheet / dialog that was just closed needs a moment to leave the screen before the camera or gallery opens.
+// Opening the picker while a Modal is still closing can leave a dim, untouchable layer on top of the page.
+export const settle = (ms = 550) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // Replacement for <input type="file" accept="image/*" multiple>. The Android photo picker needs no permission.
 // Returns [{ uri, name, type, size }] (only images, each under maxBytes), or [].
 export async function pickImages({ limit = 5, maxBytes = 10 * 1024 * 1024 } = {}) {
+  await settle();
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsMultipleSelection: limit > 1,
@@ -32,6 +37,7 @@ export const fileField = (file) => ({ uri: file.uri, name: file.name, type: file
 // Replacement for <input type="file" accept="image/*" capture="environment">: open the camera (permission is asked
 // the first time). Returns one photo like pickImages, or null (cancelled, denied or too big).
 export async function takePhoto({ maxBytes = 10 * 1024 * 1024 } = {}) {
+  await settle();
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) {
     const err = new Error("camera-denied");

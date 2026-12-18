@@ -8,11 +8,14 @@ import notifee, { AndroidImportance as NotifeeImportance, EventType } from "@not
 export const DEFAULT_ACTION_IDENTIFIER = "default";
 export const AndroidImportance = { HIGH: NotifeeImportance.HIGH, DEFAULT: NotifeeImportance.DEFAULT };
 
-let channelId = "default";
+// Android keeps a channel's sound for good, so the loud order sound lives in a NEW channel id (the old "default" one stays unused).
+// "order_alert" is the raw resource android/app/src/main/res/raw/order_alert.mp3.
+let channelId = "order_alerts";
+const ORDER_SOUND = "order_alert";
 
-export async function setNotificationChannelAsync(id, { name, importance, vibrationPattern, lightColor } = {}) {
+export async function setNotificationChannelAsync(id, { name, importance, vibrationPattern, lightColor, sound } = {}) {
   channelId = id;
-  await notifee.createChannel({ id, name: name || id, importance, vibration: true, vibrationPattern: vibrationPattern?.length ? vibrationPattern.map((n) => Math.max(1, n)) : undefined, lightColor });
+  await notifee.createChannel({ id, name: name || id, importance, sound, bypassDnd: false, vibration: true, vibrationPattern: vibrationPattern?.length ? vibrationPattern.map((n) => Math.max(1, n)) : undefined, lightColor });
 }
 
 // While the app is open FCM does not draw a banner by itself: show one.
@@ -32,7 +35,7 @@ export async function showBanner(msg) {
   const body = msg?.notification?.body || msg?.data?.body || msg?.data?.message;
   if (!title && !body) return;
   // the channel may not exist yet when a message arrives before the first login (creating it again is harmless)
-  await notifee.createChannel({ id: channelId, name: "Orders & offers", importance: NotifeeImportance.HIGH });
+  await notifee.createChannel({ id: channelId, name: "Orders & offers", importance: NotifeeImportance.HIGH, sound: ORDER_SOUND, vibration: true });
   await notifee.displayNotification({
     id: msg?.messageId,
     title: title || undefined,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { Calendar, Eye, Inbox, RefreshCw, Truck } from "lucide-react-native";
 import { sellerApi } from "../api/sellerApi";

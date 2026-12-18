@@ -14,7 +14,7 @@ import { useDeliveryEligibility } from "../utils/delivery";
 import { customerApi } from "../api/customerApi";
 import { SITE_URL } from "../config";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
-import { formatPrice, resolveVariantStock } from "../utils/productUtils";
+import { formatPrice, resolveVariantStock, lineImageFor } from "../utils/productUtils";
 import { isMatrixProduct, defaultVariant, phoneAxes, phoneTitleSuffix } from "../utils/variantMatrix";
 import { iconForSpec } from "../utils/specIcons";
 import { loadEmiHeaders, isFinanceHeader } from "../utils/emiHeaders";
@@ -72,8 +72,14 @@ export default function ProductDetail() {
   const cached = getCachedProduct(idParam);
   const [extendedProduct, setExtendedProduct] = useState(() => extendedProductMemoryCache.get(idParam) || null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [fullFailed, setFullFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const selectedProduct = cached || extendedProduct; // known at once (list card) or after the full load
   const activeProduct = extendedProduct || selectedProduct;
+  // A short copy (wishlist, older list cards) has variants but not the variant options. Showing it would open the old
+  // "SELECT VARIANT" layout for a moment, so wait for the full product (one design only); if it cannot load, show what we have.
+  const summaryOnly = !extendedProduct && !!selectedProduct && Array.isArray(selectedProduct.variants) && selectedProduct.variants.length > 0 && !(Array.isArray(selectedProduct.variantOptions) && selectedProduct.variantOptions.length > 0);
+  const awaitingFull = summaryOnly; // (also when the full load failed: the old layout is never shown, a Try again card is)
 
   const [selectedVariant, setSelectedVariant] = useState(() => initialVariantOf(extendedProductMemoryCache.get(idParam) || cached));
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -101,9 +107,12 @@ export default function ProductDetail() {
     let alive = true;
     const loc = locRef.current;
     const hasLoc = Number.isFinite(loc?.latitude) && Number.isFinite(loc?.longitude);
-    customerApi
-      .getProductById(idParam, hasLoc ? { lat: loc.latitude, lng: loc.longitude } : {})
+    const load = () => customerApi.getProductById(idParam, hasLoc ? { lat: loc.latitude, lng: loc.longitude } : {});
+    // one quiet retry: a single failed request must not leave the short (old looking) copy on screen
+    load()
+      .catch(() => new Promise((resolve) => setTimeout(resolve, 1200)).then(() => (alive ? load() : null)))
       .then((res) => {
+        if (!res) return;
         if (!alive) return;
         if (res.data?.success && res.data.result) {
           const full = res.data.result;
@@ -116,17 +125,20 @@ export default function ProductDetail() {
               return full.variants.find((v) => sameVariant(v, prev)) || pickDefaultVariant(full);
             });
           }
-        } else if (!getCachedProduct(idParam)) {
-          setLoadFailed(true);
+        } else {
+          setFullFailed(true);
+          if (!getCachedProduct(idParam)) setLoadFailed(true);
         }
       })
       .catch(() => {
-        if (alive && !getCachedProduct(idParam) && !extendedProductMemoryCache.has(idParam)) setLoadFailed(true);
+        if (!alive) return;
+        setFullFailed(true);
+        if (!getCachedProduct(idParam) && !extendedProductMemoryCache.has(idParam)) setLoadFailed(true);
       });
     return () => {
       alive = false;
     };
-  }, [idParam]);
+  }, [idParam, reloadKey]);
 
   const productId = String(activeProduct?._id || activeProduct?.id || "");
 
@@ -333,7 +345,7 @@ export default function ProductDetail() {
   };
 
   const handleAddToCart = async () => {
-    if (busy) return;
+    if (busy || awaitingFull) return;
     if (!isAuthenticated) return goLogin();
     if (!canAddToCart) return toast.error(deliveryWarning || "This item is only delivered in local areas.");
     if (isSoldOut) return toast.error("This product is currently sold out.");
@@ -347,6 +359,7 @@ export default function ProductDetail() {
   };
 
   const handleBuyNow = () => {
+    if (awaitingFull) return;
     if (!isAuthenticated) return goLogin();
     if (!canAddToCart) return toast.error(deliveryWarning || "This item is only delivered in local areas.");
     if (isSoldOut) return toast.error("This product is currently sold out.");
@@ -357,7 +370,7 @@ export default function ProductDetail() {
       _id: t?.id || t?._id,
       name: t.name,
       title: t.name,
-      image: (selectedVariant?.images && selectedVariant.images[0]) || selectedVariant?.image || t.mainImage || (t.images && t.images[0]) || "",
+      image: lineImageFor(t, selectedVariant),
       price: resolvedSellingPrice,
       salePrice: resolvedSellingPrice,
       originalPrice: resolvedOriginalPrice > resolvedSellingPrice ? resolvedOriginalPrice : t.originalPrice || t.mrp || resolvedSellingPrice,
@@ -583,7 +596,7 @@ export default function ProductDetail() {
         </LinearGradient>
 
         {/* Thumbnail row (phones show colour photo cards instead) */}
-        {allImages.length > 1 && !phoneLayout && (
+        {allImages.length > 1 && !phoneLayout && !awaitingFull && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
             {allImages.map((img, i) => (
               <Pressable key={i} onPress={() => goToImage(i)} style={[styles.thumb, i === activeImageIndex ? { borderWidth: 3, borderColor: "#374151" } : { borderWidth: 2, borderColor: "#4B5563" }]}>
@@ -593,6 +606,26 @@ export default function ProductDetail() {
           </ScrollView>
         )}
 
+        {awaitingFull ? (
+          <View style={{ paddingVertical: 48, paddingHorizontal: 24, alignItems: "center", gap: 12 }}>
+            {fullFailed ? (
+              <>
+                <Text style={styles.notFoundText}>Could not load the product details. Check your internet and try again.</Text>
+                <Pressable
+                  onPress={() => {
+                    setFullFailed(false);
+                    setReloadKey((k) => k + 1);
+                  }}
+                  style={styles.notFoundBtn}
+                >
+                  <Text style={styles.notFoundBtnText}>Try again</Text>
+                </Pressable>
+              </>
+            ) : (
+              <ActivityIndicator color="#2875E8" size="large" />
+            )}
+          </View>
+        ) : (
         <View style={styles.info}>
           {phoneLayout && <PhoneVariantPicker product={activeProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />}
 
@@ -828,6 +861,7 @@ export default function ProductDetail() {
             </View>
           )}
         </View>
+        )}
       </ScrollView>
 
       {/* Sticky bottom bar */}

@@ -1,19 +1,11 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  KeyboardAvoidingView,
-  Platform,
-} from "react-native";
+import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, View, KeyboardAvoidingView, Platform } from "react-native";
+import TextInput from "./TextInput";
 import LinearGradient from "react-native-linear-gradient";
 import { AlertCircle, CheckCircle, ChevronDown, Eye, EyeOff, X, Check } from "lucide-react-native";
 import { colors, fonts, radius } from "../theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import SlideModal from "./SlideModal";
 
 // Small shared building blocks of the seller panel (the web app uses the same look through Tailwind classes).
 
@@ -157,11 +149,12 @@ export function ErrorState({ message, onRetry }) {
 
 // A sheet that slides from the bottom (Android back button closes it).
 export function Sheet({ visible, onClose, title, children, height, footer }) {
+  const insets = useSafeAreaInsets();
   return (
-    <Modal visible={!!visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <SlideModal dim="rgba(15,23,42,0.45)" visible={!!visible} transparent onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={s.backdrop} onPress={onClose} />
-        <View style={[s.sheet, height ? { height } : { maxHeight: "88%" }]}>
+        <View style={[s.sheet, height ? { height } : { maxHeight: "88%" }, { paddingBottom: 12 + insets.bottom }]}>
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} numberOfLines={1}>{title}</Text>
             <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close" style={s.sheetClose}>
@@ -172,7 +165,7 @@ export function Sheet({ visible, onClose, title, children, height, footer }) {
           {footer}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </SlideModal>
   );
 }
 
@@ -263,7 +256,7 @@ const s = StyleSheet.create({
   empty: { alignItems: "center", justifyContent: "center", padding: 32, gap: 8 },
   emptyTitle: { fontFamily: fonts.semibold, fontSize: 15, color: colors.slate700, textAlign: "center" },
   emptyText: { fontFamily: fonts.regular, fontSize: 13, color: colors.slate500, textAlign: "center" },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)" },
+  backdrop: { flex: 1, backgroundColor: "transparent" },
   sheet: { backgroundColor: colors.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 12 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 10 },
   sheetTitle: { fontFamily: fonts.bold, fontSize: 16, color: colors.slate900, flex: 1, paddingRight: 12 },

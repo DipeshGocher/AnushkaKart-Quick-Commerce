@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, TextInput, StyleSheet, FlatList, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, StyleSheet, FlatList, useWindowDimensions } from "react-native";
+import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

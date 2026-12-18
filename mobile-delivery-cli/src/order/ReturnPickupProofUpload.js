@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { AlertTriangle, Camera, CheckCircle, Package, X } from "lucide-react-native";
 import { deliveryApi } from "../api/deliveryApi";

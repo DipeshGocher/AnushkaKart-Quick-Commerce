@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, TextInput, Vibration, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, Vibration, View } from "react-native";
+import TextInput from "../../components/TextInput";
 import LinearGradient from "react-native-linear-gradient";
 import Svg, { Circle } from "react-native-svg";
 import { AlertTriangle, Ambulance, Flame, Headphones, Phone, PhoneCall, Shield, Trash2, UserPlus } from "lucide-react-native";

@@ -7,11 +7,18 @@ import { useRouter } from "../navigation/router";
 const productSummaryCache = new Map();
 
 export const getCachedProduct = (idOrSlug) => productSummaryCache.get(String(idOrSlug));
+const hasOptions = (p) => Array.isArray(p?.variantOptions) && p.variantOptions.length > 0;
 export const cacheProduct = (product) => {
   if (!product) return;
+  const put = (key) => {
+    const old = productSummaryCache.get(key);
+    // a short copy (wishlist) must not replace a full one that knows the variant options
+    if (old && hasOptions(old) && !hasOptions(product)) return;
+    productSummaryCache.set(key, product);
+  };
   const pid = product._id || product.id;
-  if (pid) productSummaryCache.set(String(pid), product);
-  if (product.slug) productSummaryCache.set(String(product.slug), product);
+  if (pid) put(String(pid));
+  if (product.slug) put(String(product.slug));
 };
 
 export function useOpenProduct() {

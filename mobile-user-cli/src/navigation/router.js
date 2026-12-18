@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { CommonActions, StackActions, createNavigationContainerRef, useFocusEffect, useRoute } from "@react-navigation/native";
 import { ROUTES } from "./routes";
 

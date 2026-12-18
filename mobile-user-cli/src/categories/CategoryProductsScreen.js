@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Pressable, FlatList, TextInput, ScrollView, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, FlatList, ScrollView, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
+import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -451,8 +452,8 @@ export default function CategoryProductsScreen() {
   );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.topBar}>
+    <View style={styles.root}>
+      <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
         <Pressable onPress={goBack} hitSlop={6} style={styles.topIcon} accessibilityLabel="Back to Categories">
           <ArrowLeft size={23} color="#FFFFFF" strokeWidth={2.4} />
         </Pressable>

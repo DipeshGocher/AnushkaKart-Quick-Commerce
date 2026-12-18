@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import TextInput from "../../components/TextInput";
 import { useRouter } from "../../navigation/router";
 import { Image } from "../../components/Img";
 import { AlertCircle, ArrowRight, CheckCircle2, ChevronLeft, Clock, IndianRupee, RotateCw, Wallet, XCircle } from "lucide-react-native";

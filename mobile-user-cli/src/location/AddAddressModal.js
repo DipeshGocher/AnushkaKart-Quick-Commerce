@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Modal, View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, BackHandler, StyleSheet } from "react-native";
+import { Modal, View, Text, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, BackHandler, StyleSheet } from "react-native";
+import TextInput from "../components/TextInput";
 import { X, Search, MapPin, Building2, Check, Home, Briefcase, ArrowLeft, Contact } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../auth/AuthContext";
@@ -9,6 +10,7 @@ import { apiErrorMessage } from "../api/client";
 import { usePlaceSearch, resolvePlace } from "./placeSearch";
 import { toast } from "../utils/toast";
 import { fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 // Distance between two coordinates in km / m (same helper as the web modal)
 function calculateDistance(lat1, lon1, lat2, lon2) {
@@ -83,9 +85,9 @@ export default function AddAddressModal({ isOpen, onClose, onAddressSaved, initi
       setLandmark(initialAddress.landmark || "");
       setAddressType((initialAddress.type || initialAddress.label || "home").toLowerCase());
     } else {
-      // "+ Add new address" -> everything empty
-      setReceiverName("");
-      setReceiverPhone("");
+      // "+ Add new address" -> empty form, but "Myself" starts already filled with the user's own name and phone
+      setReceiverName(user?.name || "");
+      setReceiverPhone((user?.phone || "").replace(/^\+91/, "").trim());
       setContactMode("myself");
       setCompleteAddress("");
       setLandmark("");
@@ -102,6 +104,13 @@ export default function AddAddressModal({ isOpen, onClose, onAddressSaved, initi
     setSearchQuery("");
     resetPredictions();
   }, [isOpen, initialAddress]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // If the profile finishes loading after the form opened, fill "Myself" then (only while the fields are still empty)
+  useEffect(() => {
+    if (!isOpen || initialAddress || contactMode !== "myself") return;
+    if (!receiverName && user?.name) setReceiverName(user.name);
+    if (!receiverPhone && user?.phone) setReceiverPhone(String(user.phone).replace(/^\+91/, "").trim());
+  }, [user?.name, user?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Android back closes the search sheet first, then the form
   useEffect(() => {
@@ -240,7 +249,7 @@ export default function AddAddressModal({ isOpen, onClose, onAddressSaved, initi
   };
 
   return (
-    <Modal visible={isOpen} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <SlideModal dim="rgba(0,0,0,0.6)" visible={isOpen} transparent onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => !saving && onClose()} />
         <View style={[styles.sheet, { maxHeight: "92%" }]}>
@@ -430,12 +439,12 @@ export default function AddAddressModal({ isOpen, onClose, onAddressSaved, initi
           )}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </SlideModal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.6)" },
+  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "transparent" },
   sheet: { backgroundColor: "#F8F9FB", borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden" },
   head: { backgroundColor: "#FFFFFF", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, borderBottomColor: "#F1F5F9", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   headBtn: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },

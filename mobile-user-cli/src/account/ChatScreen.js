@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, FlatList, Modal, StyleSheet, KeyboardAvoidingView, Platform, BackHandler, Linking } from "react-native";
+import { View, Text, Pressable, FlatList, Modal, StyleSheet, KeyboardAvoidingView, Platform, BackHandler, Linking } from "react-native";
+import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { useRouter } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

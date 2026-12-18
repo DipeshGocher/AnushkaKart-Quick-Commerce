@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
+import TextInput from "../components/TextInput";
 import { useRouter } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft, UserRound, Phone, Mail, FileText, Save, Lock } from "lucide-react-native";

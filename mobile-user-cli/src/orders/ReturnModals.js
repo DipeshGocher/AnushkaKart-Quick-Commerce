@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, Modal, ScrollView, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
+import { View, Text, Pressable, Modal, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
+import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { Camera, X, Check } from "lucide-react-native";
 import { customerApi } from "../api/customerApi";

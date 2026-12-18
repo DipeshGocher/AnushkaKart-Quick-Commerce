@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Modal, StyleSheet } from "react-native";
 import { useRouter } from "../navigation/router";
-import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "../native/speech";
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent, listenWithSystemDialog } from "../native/speech";
 import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing, cancelAnimation } from "react-native-reanimated";
 import { Mic, X, AlertCircle, Volume2, ArrowRight } from "lucide-react-native";
 import { fonts } from "../theme";
@@ -17,6 +17,7 @@ export default function VoiceSearchModal({ isOpen, onClose, onQuerySubmit }) {
   const [errorMessage, setErrorMessage] = useState("");
   const [isSupported, setIsSupported] = useState(true);
   const doneRef = useRef(false);
+  const fallbackRef = useRef(false); // the in-app recogniser failed on this phone: use the phone's own voice screen
   const timerRef = useRef(null);
   const closeTimerRef = useRef(null);
   const openRef = useRef(isOpen);
@@ -58,6 +59,26 @@ export default function VoiceSearchModal({ isOpen, onClose, onQuerySubmit }) {
     [onClose, onQuerySubmit, router, stopRecognition],
   );
 
+  const openSystemDialog = useCallback(async () => {
+    fallbackRef.current = true;
+    stopRecognition();
+    doneRef.current = false;
+    setErrorMessage("");
+    setIsSupported(true);
+    try {
+      const text = await listenWithSystemDialog("en-IN");
+      if (!openRef.current) return;
+      if (text) {
+        setTranscript(text);
+        handleSuccessResult(text);
+      } else {
+        setErrorMessage("Didn't catch that. Please speak clearly or tap to try again.");
+      }
+    } catch {
+      if (openRef.current) setIsSupported(false); // no voice input on this phone at all
+    }
+  }, [handleSuccessResult, stopRecognition]);
+
   useSpeechRecognitionEvent("start", () => {
     if (!openRef.current) return;
     setIsListening(true);
@@ -75,7 +96,9 @@ export default function VoiceSearchModal({ isOpen, onClose, onQuerySubmit }) {
     setIsListening(false);
     if (event.error === "not-allowed") setErrorMessage("Microphone access is blocked. Please enable it in the phone's app settings.");
     else if (event.error === "no-speech" || event.error === "speech-timeout") setErrorMessage("Didn't catch that. Please speak clearly or tap to try again.");
-    else if (event.error === "service-not-allowed" || event.error === "language-not-supported") setIsSupported(false);
+    else if (event.error === "service-not-allowed" || event.error === "language-not-supported" || event.error === "server" || event.error === "client") openSystemDialog();
+    else if (event.error === "network") setErrorMessage("Voice search could not connect. Check your internet and tap the mic to try again.");
+    else if (event.error === "busy") setErrorMessage("Voice search is busy. Please try again in a moment.");
     else setErrorMessage("Could not hear audio. Please try again.");
   });
 
@@ -85,8 +108,8 @@ export default function VoiceSearchModal({ isOpen, onClose, onQuerySubmit }) {
     setTranscript("");
     setErrorMessage("");
     try {
-      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
-        setIsSupported(false);
+      if (fallbackRef.current || !(await ExpoSpeechRecognitionModule.isRecognitionAvailable())) {
+        await openSystemDialog();
         return;
       }
       setIsSupported(true);
@@ -102,10 +125,11 @@ export default function VoiceSearchModal({ isOpen, onClose, onQuerySubmit }) {
       setIsListening(false);
       setErrorMessage("Failed to start voice search. Please try again.");
     }
-  }, [stopRecognition]);
+  }, [stopRecognition, openSystemDialog]);
 
   useEffect(() => {
     if (isOpen) {
+      fallbackRef.current = false;
       setTranscript("");
       setErrorMessage("");
       startRecognition();
@@ -134,7 +158,7 @@ export default function VoiceSearchModal({ isOpen, onClose, onQuerySubmit }) {
             <View style={{ paddingVertical: 24, gap: 16, alignSelf: "stretch" }}>
               <View style={styles.warn}>
                 <AlertCircle size={24} color="#D97706" />
-                <Text style={styles.warnText}>Voice search is not available on this phone. Please type in the search bar instead.</Text>
+                <Text style={styles.warnText}>Voice search is not available on this phone. Please type in the search bar (you can also use the microphone on your keyboard).</Text>
               </View>
               <Pressable
                 onPress={() => {

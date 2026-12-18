@@ -1,4 +1,4 @@
-import { View, Text, Pressable, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, Pressable, StyleSheet, ScrollView, KeyboardAvoidingView } from "react-native";
 import { Image } from "./Img";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { useLocalSearchParams, useRouter } from "../navigation/router";
 import { Image } from "../components/Img";
 import { ArrowLeft, Plus, RefreshCw, Trash2, X } from "lucide-react-native";
@@ -562,7 +563,7 @@ export default function AddProduct() {
 
   if (isEdit && (loadingProduct || loadError)) {
     return (
-      <Page noNavPadding>
+      <Page>
         <View style={{ alignItems: "center", paddingVertical: 64, gap: 16 }}>
           {loadError ? (
             <>
@@ -591,7 +592,7 @@ export default function AddProduct() {
   const savedGallery = formData.galleryImages || [];
 
   return (
-    <Page scrollRef={scrollRef} noNavPadding>
+    <Page scrollRef={scrollRef}>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
         <Pressable onPress={leave} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 }}>
           <ArrowLeft size={20} color={colors.slate700} />
@@ -993,22 +994,24 @@ export default function AddProduct() {
                 <Text style={s.h4}>Packing and delivery</Text>
                 <Text style={s.hint}>The size of the parcel decides the courier charge. Pick the closest box below.</Text>
               </View>
-              <ParcelSizeFields formData={formData} setFormData={setFormData} />
+              <ParcelSizeFields formData={formData} setFormData={setFormData} phone={isMobile} />
 
               <View style={s.policy}>
                 <View style={{ gap: 4 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <RefreshCw size={16} color={colors.primary} />
-                    <Text style={s.policyTitle}>Return Policy Settings (रिटर्न पॉलिसी सेटिंग्स)</Text>
+                    <Text style={s.policyTitle}>{isMobile ? "Return Policy" : "Return Policy Settings (रिटर्न पॉलिसी सेटिंग्स)"}</Text>
                   </View>
-                  <Text style={s.hint}>💡 Perishable (दूध, फल, ब्रेड) या Hygiene items के लिए रिटर्न बंद करें।</Text>
+                  {!isMobile ? <Text style={s.hint}>💡 Perishable (दूध, फल, ब्रेड) या Hygiene items के लिए रिटर्न बंद करें।</Text> : null}
                 </View>
-                <Field label="Is Product Returnable? (रिटर्न संभव है?)">
+                <Field label={isMobile ? "Can the customer return this phone?" : "Is Product Returnable? (रिटर्न संभव है?)"}>
                   <SelectField value={formData.isReturnable ? "true" : "false"} options={RETURNABLE} onChange={(v) => setFormData((prev) => ({ ...prev, isReturnable: v === "true" }))} label="Returnable" />
                 </Field>
-                <Field label="Policy Note (Reason if Non-returnable)">
-                  <TextField value={formData.returnPolicyNote} onChangeText={(t) => setFormData((prev) => ({ ...prev, returnPolicyNote: t }))} placeholder="e.g. Perishable dairy product" />
-                </Field>
+                {!isMobile || !formData.isReturnable ? (
+                  <Field label={isMobile ? "Note for the customer (why it cannot be returned)" : "Policy Note (Reason if Non-returnable)"}>
+                    <TextField value={formData.returnPolicyNote} onChangeText={(t) => setFormData((prev) => ({ ...prev, returnPolicyNote: t }))} placeholder={isMobile ? "e.g. Refurbished phone, no return" : "e.g. Perishable dairy product"} />
+                  </Field>
+                ) : null}
               </View>
 
               <View style={s.policy}>
@@ -1017,7 +1020,7 @@ export default function AddProduct() {
                   <Text style={s.engine}>Hybrid Rules Engine</Text>
                 </View>
                 <SelectField value={formData.deliveryMode || "inherit"} options={DELIVERY_MODES} onChange={(v) => setFormData((prev) => ({ ...prev, deliveryMode: v }))} label="Delivery Mode" />
-                <Text style={s.hint}>'Follow Category' uses the category's default delivery rule. Set 'Quick Only' for perishables (milk/veggies) and 'Both' for electronics/fashion.</Text>
+                {!isMobile ? <Text style={s.hint}>'Follow Category' uses the category's default delivery rule. Set 'Quick Only' for perishables (milk/veggies) and 'Both' for electronics/fashion.</Text> : null}
               </View>
 
               <Field label="About this item">

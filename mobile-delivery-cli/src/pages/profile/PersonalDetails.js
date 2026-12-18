@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import TextInput from "../../components/TextInput";
 import { Calendar, Droplet, Mail, MapPin, Phone, User } from "lucide-react-native";
 import Page from "../../components/Page";
 import SubHeader from "../../components/SubHeader";

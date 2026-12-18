@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { View, Text, Pressable, Modal, ScrollView, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
+import { View, Text, Pressable, Modal, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet } from "react-native";
+import TextInput from "../components/TextInput";
 import * as Clipboard from "../native/clipboard";
 import QRCode from "react-native-qrcode-svg";
 import { QrCode, X, Download, Copy, Check, CheckCircle } from "lucide-react-native";

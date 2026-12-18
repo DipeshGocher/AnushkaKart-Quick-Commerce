@@ -71,6 +71,14 @@ export const PACKING_PRESETS = Object.freeze([
   { id: "bottle", label: "Bottle / Jar", example: "tel, ghee, sauce", length: 8, breadth: 8, height: 22 },
 ]);
 
+/** Mobile form: only phone related packing (a seller of phones does not need a big box). */
+export const PHONE_PACKING_PRESETS = Object.freeze([
+  { id: "cover", label: "Phone cover / chhota accessory", example: "cover, cable, earphone, charger", length: 15, breadth: 10, height: 8 },
+  { id: "phone", label: "Phone ka dabba (1 phone)", example: "ek phone box ke saath", length: 18, breadth: 10, height: 7 },
+  { id: "phone_plus", label: "Phone + accessories box", example: "phone, charger aur cover saath me", length: 22, breadth: 14, height: 9 },
+  { id: "phones2", label: "2 phone / tablet ka box", example: "do phone ya ek chhota tablet", length: 28, breadth: 20, height: 10 },
+]);
+
 export const CM_PER_INCH = 2.54;
 
 /** inch -> cm, rounded UP to 1 decimal (a parcel is never declared smaller than it is): 12 in -> 30.5 cm */
@@ -88,11 +96,11 @@ export const cmToInch = (value) => {
 };
 
 /** The ready packing whose three sizes are exactly what is filled, or null. */
-export function matchPreset(f) {
+export function matchPreset(f, presets = PACKING_PRESETS) {
   const l = Number(f?.length);
   const b = Number(f?.breadth);
   const h = Number(f?.height);
-  return PACKING_PRESETS.find((p) => p.length === l && p.breadth === b && p.height === h) || null;
+  return presets.find((p) => p.length === l && p.breadth === b && p.height === h) || null;
 }
 
 const toKg = (weight) => {

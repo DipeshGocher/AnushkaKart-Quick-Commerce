@@ -7,7 +7,7 @@ import { deliveryApi } from "../api/deliveryApi";
 // platform "app" when it runs inside the old wrapper; this does the same with the real device token.
 // Tokens are never logged.
 const KEY = "push_fcm_token";
-const CHANNEL_ID = "default";
+const CHANNEL_ID = "order_alerts"; // must match default_notification_channel_id in AndroidManifest.xml
 
 // While the app is open, show the notification as a banner too.
 Notifications.setNotificationHandler({
@@ -21,7 +21,8 @@ async function ensureChannel() {
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: "Orders & offers",
     importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 250, 250, 250],
+    sound: "order_alert", // res/raw/order_alert.mp3: the order alert tone, also with the screen off
+    vibrationPattern: [0, 600, 300, 600, 300, 1000],
     lightColor: "#6666FF",
   });
 }

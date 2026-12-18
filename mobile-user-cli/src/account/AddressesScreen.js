@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, ScrollView, Modal, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, Pressable, ScrollView, Modal, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
+import TextInput from "../components/TextInput";
 import { useLocalSearchParams, useRouter } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Plus, Trash2, Edit2 } from "lucide-react-native";

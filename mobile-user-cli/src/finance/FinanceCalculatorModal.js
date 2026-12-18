@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Image as RNImage, StyleSheet } from "react-native";
+import { Modal, View, Text, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Image as RNImage, StyleSheet } from "react-native";
+import TextInput from "../components/TextInput";
 import * as Clipboard from "../native/clipboard";
 import { Calculator, ChevronDown, Download, MessageCircle, X } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +12,7 @@ import { emiMoney, emiDate, shareEmiPdf } from "./emiPdf";
 import { validateEmiForm, checkDownPayment, defaultDownPaymentAmount } from "./emiForm";
 import { openWhatsappChat } from "./whatsappLink";
 import { fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 /** 10 digit mobile number from the customer's account (it may be stored with +91). */
 const accountPhone = (u) => String(u?.phone || u?.mobile || u?.phoneNumber || "").replace(/\D/g, "").slice(-10);
@@ -173,7 +175,8 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
       const data = await ensureQuote();
       await shareEmiPdf({ quote: data.quote, print: data.print });
     } catch (err) {
-      toast.error(apiErrorMessage(err, "Could not create the PDF. Please try again."));
+      // only a failed request is a network problem; a PDF/share failure must not say "No internet"
+      toast.error(err?.isAxiosError ? apiErrorMessage(err, "Could not create the PDF. Please try again.") : "Could not create the PDF. Please try again.");
     } finally {
       setWorking(null);
     }
@@ -187,7 +190,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
+    <SlideModal dim="rgba(15,23,42,0.55)" visible transparent onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} />
         <View style={styles.sheet}>
@@ -393,12 +396,12 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
           )}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </SlideModal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(15,23,42,0.55)" },
+  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "transparent" },
   sheet: { maxHeight: "94%", backgroundColor: "#F5F7FA", borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
   headIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: "#EFF6FF", alignItems: "center", justifyContent: "center" },

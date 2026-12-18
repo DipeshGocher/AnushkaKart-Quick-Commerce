@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import TextInput from "./TextInput";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Calendar, ChevronLeft, ChevronRight, Search, X } from "lucide-react-native";
 import { colors, fonts, radius } from "../theme";

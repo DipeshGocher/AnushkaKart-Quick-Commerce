@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { useRouter } from "../navigation/router";
 import LinearGradient from "react-native-linear-gradient";
 import { AlertCircle, ArrowRight, Building2, CheckCircle2, ChevronLeft, Clock, IndianRupee, Receipt, RotateCw, ShieldCheck } from "lucide-react-native";

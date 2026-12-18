@@ -14,6 +14,7 @@ import { toast } from "../utils/toast";
 // Port of delivery/layout/DeliveryLayout.jsx (the logic part): the full-screen "new order request" alert, the
 // available-orders safety-net polling (socket -> poll -> notifications), the online location heartbeat, the ringtone.
 const VIBRATION = [0, 600, 300, 600, 300, 1000];
+let autoOnlineDone = false;
 
 /** Match server `deliverySearchExpiresAt` — progress bar + countdown stay aligned when the alert opens late. */
 export function secondsLeftUntilDeliveryExpiry(expiresAt) {
@@ -79,8 +80,24 @@ const DeliveryContext = createContext({
 
 export function DeliveryProvider({ children, pathname }) {
   const router = useRouter();
-  const { user, token } = useAuth();
+  const { user, token, refreshUser } = useAuth();
   const isOnline = Boolean(user?.isOnline);
+
+  // The rider is Online as soon as the app opens (once per app start): only online riders get the new-order push, so an
+  // Offline default would mean no alert at all when the screen is off. Going Offline later by hand is kept until the next start.
+  useEffect(() => {
+    if (!token) {
+      autoOnlineDone = false;
+      return;
+    }
+    if (!user || autoOnlineDone) return;
+    autoOnlineDone = true;
+    if (user.isOnline) return;
+    deliveryApi
+      .updateProfile({ isOnline: true })
+      .then(() => refreshUser?.())
+      .catch(() => {}); // not approved yet / no network: the rider can still switch on by hand
+  }, [token, user, refreshUser]);
 
   const [activeOrder, setActiveOrder] = useState(null);
   const [timeLeft, setTimeLeft] = useState(60);

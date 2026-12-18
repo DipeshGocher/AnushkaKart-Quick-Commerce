@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from "react-native";
+import { View, Text, StyleSheet, ScrollView, KeyboardAvoidingView } from "react-native";
 import { Image } from "../components/Img";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSettings } from "../settings/SettingsContext";

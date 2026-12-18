@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as DocumentPicker from "../native/documentPicker";
 import { Camera, CheckCircle, FileText, Image as ImageIcon, Upload } from "lucide-react-native";
 import { colors, fonts, radius } from "../theme";
-import { pickImages, takePhoto } from "../utils/pickImages";
+import { pickImages, takePhoto, settle } from "../utils/pickImages";
 import { toast } from "../utils/toast";
 import { FieldError, Sheet } from "./ui";
 
@@ -33,6 +33,7 @@ export default function DocBox({ label, required, hint, imageOnly, file, error, 
   };
   const fromPdf = async () => {
     setOpen(false);
+    await settle();
     try {
       const r = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
       if (r.canceled) return;

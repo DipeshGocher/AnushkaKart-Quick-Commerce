@@ -1,31 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Modal, View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, StyleSheet } from "react-native";
-import { X, Search, MapPin, Plus, Home, ChevronRight } from "lucide-react-native";
+import { Modal, View, Text, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, StyleSheet } from "react-native";
+import { X, MapPin, Plus, Home, ChevronRight } from "lucide-react-native";
 import { useLocation } from "./LocationContext";
 import { customerApi } from "../api/customerApi";
 import { getCachedGeocode, setCachedGeocode } from "../utils/geocodeCache";
-import { usePlaceSearch, resolvePlace } from "./placeSearch";
+import { openLocationSettings, LOCATION_OFF_MESSAGE } from "../native/location";
 import AddAddressModal from "./AddAddressModal";
 import { fonts } from "../theme";
-
-const MIN_QUERY_LENGTH = 4;
+import SlideModal from "../components/SlideModal";
 
 // Native port of customer/components/shared/LocationDrawer.jsx: "Select delivery location" bottom sheet.
 export default function LocationDrawer({ isOpen, onClose }) {
   const [isAddAddressModalOpen, setIsAddAddressModalOpen] = useState(false);
   const { currentLocation, savedAddresses, updateLocation, refreshLocation, isFetchingLocation, locationError } = useLocation();
-  const [searchQuery, setSearchQuery] = useState("");
   const addressSelectionRef = useRef(0);
-
-  const { predictions: placePredictions, searching: isSearchingPlaces, error: placesError, reset } = usePlaceSearch({
-    query: searchQuery,
-    enabled: isOpen,
-    minLength: MIN_QUERY_LENGTH,
-    debounceMs: 450,
-    location: currentLocation,
-    geocodeOnly: true,
-    max: 5,
-  });
 
   // Close the drawer when the location was fetched successfully
   const prevFetching = useRef(isFetchingLocation);
@@ -33,12 +21,6 @@ export default function LocationDrawer({ isOpen, onClose }) {
     if (prevFetching.current && !isFetchingLocation && !locationError) onClose();
     prevFetching.current = isFetchingLocation;
   }, [isFetchingLocation, locationError, onClose]);
-
-  useEffect(() => {
-    if (isOpen) return;
-    setSearchQuery("");
-    reset();
-  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSelectCurrentLocation = () => {
     if (isFetchingLocation) return;
@@ -113,35 +95,6 @@ export default function LocationDrawer({ isOpen, onClose }) {
       .catch(() => {});
   };
 
-  const handleSelectPlace = async (prediction) => {
-    try {
-      const r = await resolvePlace(prediction);
-      if (r.lat == null || r.lng == null) return;
-      const placeAddress = r.formatted || prediction.description;
-      updateLocation(
-        {
-          name: placeAddress,
-          address: placeAddress,
-          formattedAddress: placeAddress,
-          fullAddress: placeAddress,
-          time: "20-35 mins",
-          city: r.city || currentLocation.city,
-          state: r.state || currentLocation.state,
-          pincode: r.pincode || currentLocation.pincode,
-          latitude: r.lat,
-          longitude: r.lng,
-          location: { lat: r.lat, lng: r.lng },
-        },
-        { persist: true, updateSavedHome: false },
-      );
-      setSearchQuery("");
-      reset();
-      onClose();
-    } catch {
-      // the list stays so the customer can try another suggestion
-    }
-  };
-
   const isSelectedAddr = (addr, idx) => {
     if (currentLocation?.addressId) return addr.id === currentLocation.addressId;
     if (currentLocation?.name && addr.address) {
@@ -160,7 +113,7 @@ export default function LocationDrawer({ isOpen, onClose }) {
 
   return (
     <>
-      <Modal visible={isOpen} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <SlideModal dim="rgba(0,0,0,0.6)" visible={isOpen} transparent onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
         <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           <View style={styles.sheet}>
@@ -171,37 +124,9 @@ export default function LocationDrawer({ isOpen, onClose }) {
                   <X size={20} color="#1A1A1A" />
                 </Pressable>
               </View>
-              <View style={{ justifyContent: "center", marginTop: 16 }}>
-                <View style={styles.searchIcon} pointerEvents="none">
-                  <Search size={20} color="rgba(26,26,26,0.4)" />
-                </View>
-                <TextInput style={styles.searchInput} placeholder="Search for area, street name.." placeholderTextColor="rgba(26,26,26,0.4)" value={searchQuery} onChangeText={setSearchQuery} />
-              </View>
-              <Text style={styles.minHint}>Type at least 4 characters</Text>
             </View>
 
             <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32, rowGap: 12 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              {searchQuery.trim().length >= MIN_QUERY_LENGTH && (
-                <View style={styles.predBox}>
-                  {isSearchingPlaces && placePredictions.length === 0 && <Text style={styles.predInfo}>Searching with Google...</Text>}
-                  {placePredictions.map((p) => (
-                    <Pressable key={p.place_id} onPress={() => handleSelectPlace(p)} style={styles.predRow}>
-                      <MapPin size={16} color="#6666FF" style={{ marginTop: 2 }} />
-                      <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={styles.predMain}>
-                          {p.structured_formatting?.main_text || p.description}
-                        </Text>
-                        <Text numberOfLines={1} style={styles.predSub}>
-                          {p.structured_formatting?.secondary_text || p.description}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  ))}
-                  {!isSearchingPlaces && placePredictions.length === 0 && !placesError && <Text style={styles.predInfo}>No locations found</Text>}
-                  {!!placesError && <Text style={[styles.predInfo, { color: "#B45309", backgroundColor: "#FFFBEB" }]}>{placesError}</Text>}
-                </View>
-              )}
-
               {/* Current location */}
               <Pressable onPress={handleSelectCurrentLocation} style={styles.optionRow}>
                 <View style={styles.optionIcon}>{isFetchingLocation ? <ActivityIndicator size="small" color="#6666FF" /> : <MapPin size={24} color="#6666FF" />}</View>
@@ -211,7 +136,12 @@ export default function LocationDrawer({ isOpen, onClose }) {
                 </View>
                 <ChevronRight size={16} color="#CBD5E1" />
               </Pressable>
-              {!!locationError && !isFetchingLocation && <Text style={styles.locErr}>{locationError}</Text>}
+              {!!locationError && !isFetchingLocation && (
+                <Pressable onPress={locationError === LOCATION_OFF_MESSAGE ? openLocationSettings : undefined}>
+                  <Text style={styles.locErr}>{locationError}</Text>
+                  {locationError === LOCATION_OFF_MESSAGE && <Text style={[styles.locErr, { color: "#4F46E5", marginTop: 2 }]}>Open Location settings</Text>}
+                </Pressable>
+              )}
 
               {/* Add address */}
               <Pressable
@@ -259,7 +189,7 @@ export default function LocationDrawer({ isOpen, onClose }) {
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
-      </Modal>
+      </SlideModal>
 
       <AddAddressModal
         isOpen={isAddAddressModalOpen}
@@ -274,7 +204,7 @@ export default function LocationDrawer({ isOpen, onClose }) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.6)" },
+  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "transparent" },
   sheet: { maxHeight: "90%", backgroundColor: "#F3F4F6", borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: "hidden" },
   head: { backgroundColor: "#F3F4F6", paddingHorizontal: 24, paddingTop: 24, paddingBottom: 16 },
   title: { fontSize: 20, fontFamily: fonts.extrabold, color: "#1A1A1A" },

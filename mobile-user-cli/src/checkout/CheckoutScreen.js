@@ -20,6 +20,7 @@ import AddAddressModal from "../location/AddAddressModal";
 import LocationDrawer from "../location/LocationDrawer";
 import CouponSheet from "./CouponSheet";
 import { fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 // Port of customer/pages/CheckoutPage.jsx (phone layout): address, items with delivery estimate, coupons,
 // price preview from the server, and Continue to /payment.
@@ -690,7 +691,7 @@ export default function CheckoutScreen() {
         </View>
       </View>
 
-      <Modal visible={isAddressModalOpen} transparent animationType="slide" onRequestClose={() => setIsAddressModalOpen(false)} statusBarTranslucent>
+      <SlideModal dim="rgba(0,0,0,0.5)" visible={isAddressModalOpen} transparent onRequestClose={() => setIsAddressModalOpen(false)} statusBarTranslucent>
         <Pressable style={styles.backdrop} onPress={() => setIsAddressModalOpen(false)}>
           <Pressable style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} onPress={() => {}}>
             <Text style={styles.sheetTitle}>Select Delivery Address</Text>
@@ -740,7 +741,7 @@ export default function CheckoutScreen() {
             </View>
           </Pressable>
         </Pressable>
-      </Modal>
+      </SlideModal>
 
       <LocationDrawer isOpen={isLocationDrawerOpen} onClose={() => setIsLocationDrawerOpen(false)} />
       <AddAddressModal
@@ -843,7 +844,7 @@ const styles = StyleSheet.create({
   continueOn: { backgroundColor: "#FFC200", elevation: 3 },
   continueOff: { backgroundColor: "#E2E8F0" },
   continueText: { fontSize: 13.5, fontFamily: fonts.extrabold },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" },
+  backdrop: { flex: 1, backgroundColor: "transparent", justifyContent: "flex-end" },
   sheet: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   sheetTitle: { fontSize: 18, fontFamily: fonts.semibold, color: "#0F172A" },
   sheetDesc: { fontSize: 14, fontFamily: fonts.regular, color: "#64748B", marginTop: 2 },

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { useRouter } from "../navigation/router";
 import { AlertCircle, ArrowRight, ArrowUpRight, Building2, CheckCircle2, Clock, Download, History, Info, Wallet, XCircle } from "lucide-react-native";
 import { sellerApi } from "../api/sellerApi";

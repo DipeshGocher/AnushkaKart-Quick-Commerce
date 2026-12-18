@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, StyleSheet, Keyboard } from "react-native";
+import { View, Text, StyleSheet, Keyboard } from "react-native";
+import TextInput from "../components/TextInput";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
 import AuthShell from "../components/AuthShell";
 import PrimaryButton from "../components/PrimaryButton";

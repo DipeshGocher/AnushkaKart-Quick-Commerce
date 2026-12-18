@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import TextInput from "../../components/TextInput";
 import { useRouter } from "../../navigation/router";
 import { AlertCircle, ArrowLeft, ChevronDown, ChevronUp, Headphones, HelpCircle, MessageSquare, PhoneCall, RefreshCw, Search, Send, X } from "lucide-react-native";
 import Page from "../../components/Page";
@@ -12,6 +13,7 @@ import { joinTicketRoom, leaveTicketRoom, onTicketMessage } from "../../realtime
 import { toast } from "../../utils/toast";
 import { apiMessage } from "../../utils/format";
 import { colors, fonts } from "../../theme";
+import SlideModal from "../../components/SlideModal";
 
 const ISSUE_CATEGORIES = ["Order Delivery Issue", "Payout / Cash Query", "App or GPS Glitch", "Customer Dispute", "Accident / Safety Help", "Other Assistance"];
 
@@ -279,7 +281,7 @@ function TicketModal({ visible, onClose, tab, setTab, tickets, loading, active, 
   const closed = String(active?.status).toLowerCase() === "closed";
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => (active ? setActive(null) : onClose())} statusBarTranslucent>
+    <SlideModal dim="rgba(15,23,42,0.6)" visible={visible} transparent onRequestClose={() => (active ? setActive(null) : onClose())} statusBarTranslucent>
       <View style={m.back}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ width: "100%", maxHeight: "90%" }}>
           <View style={m.sheet}>
@@ -422,7 +424,7 @@ function TicketModal({ visible, onClose, tab, setTab, tickets, loading, active, 
           </View>
         </KeyboardAvoidingView>
       </View>
-    </Modal>
+    </SlideModal>
   );
 }
 
@@ -451,7 +453,7 @@ const s = StyleSheet.create({
 });
 
 const m = StyleSheet.create({
-  back: { flex: 1, backgroundColor: "rgba(15,23,42,0.6)", justifyContent: "flex-end" },
+  back: { flex: 1, backgroundColor: "transparent", justifyContent: "flex-end" },
   sheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: "hidden", maxHeight: "100%" },
   top: { padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
   hIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#EEF2FF", alignItems: "center", justifyContent: "center" },

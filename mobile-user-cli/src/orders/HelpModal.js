@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X, MessageCircle, Phone, ChevronRight, AlertCircle, PackageX, Truck, PlusCircle } from "lucide-react-native";
 import { useSettings } from "../settings/SettingsContext";
 import { colors, fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 // Port of customer/components/order/HelpModal.jsx (bottom sheet)
 const issues = [
@@ -26,7 +27,7 @@ export default function HelpModal({ isOpen, onClose }) {
   };
 
   return (
-    <Modal visible={Boolean(isOpen)} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+    <SlideModal dim="rgba(0,0,0,0.6)" visible={Boolean(isOpen)} transparent statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
@@ -73,12 +74,12 @@ export default function HelpModal({ isOpen, onClose }) {
           </View>
         </View>
       </View>
-    </Modal>
+    </SlideModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" },
+  backdrop: { flex: 1, backgroundColor: "transparent", justifyContent: "flex-end" },
   sheet: { backgroundColor: "#fff", borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24 },
   title: { fontFamily: fonts.black, fontSize: 20, color: colors.slate800 },
   sub: { fontFamily: fonts.medium, fontSize: 14, color: colors.slate500 },

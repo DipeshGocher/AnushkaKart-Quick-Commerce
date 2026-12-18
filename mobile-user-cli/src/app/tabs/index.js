@@ -19,6 +19,7 @@ import { handleBannerPress } from "../../utils/bannerLink";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { customerApi } from "../../api/customerApi";
 import { useAuth } from "../../auth/AuthContext";
+import useUnreadNotifications from "../../account/useUnreadNotifications";
 import { clearApiCache } from "../../api/dedupe";
 import { apiErrorMessage } from "../../api/client";
 import { colors, fonts } from "../../theme";
@@ -30,6 +31,7 @@ const ALL_CATEGORY = { id: "all", _id: "all", name: "All", slug: "all" };
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const unreadCount = useUnreadNotifications();
   const { settings } = useSettings();
   const { currentLocation } = useLocation();
   const { height: screenH } = useWindowDimensions();
@@ -150,7 +152,7 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.white }}>
-      <MainHeader categories={tabs} activeCategory={active} onCategorySelect={(c) => setActive(c)} />
+      <MainHeader categories={tabs} activeCategory={active} onCategorySelect={(c) => setActive(c)} unreadCount={unreadCount} />
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={colors.primary} />

@@ -9,7 +9,7 @@ import { Dialog, Sheet } from "../../components/ui";
 import { deliveryApi } from "../../api/deliveryApi";
 import { useAuth } from "../../auth/AuthContext";
 import { useSettings } from "../../settings/SettingsContext";
-import { fileField, pickImages, takePhoto } from "../../utils/pickImages";
+import { fileField, pickImages, takePhoto, settle } from "../../utils/pickImages";
 import { toast } from "../../utils/toast";
 import { apiMessage } from "../../utils/format";
 import { colors, fonts } from "../../theme";
@@ -76,6 +76,7 @@ export default function Documents() {
         if (list.tooBig?.length) return toast.error("File size must be less than 10MB");
         file = list[0] || null;
       } else {
+        await settle();
         const r = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true });
         if (r.canceled) return;
         const a = r.assets?.[0];

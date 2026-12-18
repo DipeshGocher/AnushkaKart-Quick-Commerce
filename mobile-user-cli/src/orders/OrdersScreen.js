@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { View, Text, Pressable, FlatList, TextInput, Modal, ScrollView, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, Pressable, FlatList, Modal, ScrollView, ActivityIndicator, StyleSheet } from "react-native";
+import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { useRouter, useFocusEffect } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,6 +11,7 @@ import { headerChips, matchesHeader, ratableItems } from "../utils/orderListHelp
 import { applyCloudinaryTransform } from "../utils/imageUtils";
 import ReviewSubmissionModal from "./ReviewSubmissionModal";
 import { colors, fonts } from "../theme";
+import SlideModal from "../components/SlideModal";
 
 // Port of customer/pages/OrdersPage.jsx (phone layout): search, header-category chips, Filters sheet, Flipkart style rows,
 // Rate & Review strip on delivered orders.
@@ -388,7 +390,7 @@ export default function OrdersScreen() {
         />
       )}
 
-      <Modal visible={filterOpen} transparent animationType="slide" statusBarTranslucent onRequestClose={() => setFilterOpen(false)}>
+      <SlideModal dim="rgba(0,0,0,0.4)" visible={filterOpen} transparent statusBarTranslucent onRequestClose={() => setFilterOpen(false)}>
         <View style={styles.sheetBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setFilterOpen(false)} />
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
@@ -439,7 +441,7 @@ export default function OrdersScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </SlideModal>
     </View>
   );
 }
@@ -474,7 +476,7 @@ const styles = StyleSheet.create({
   emptyText: { fontFamily: fonts.regular, fontSize: 12, color: colors.slate500, textAlign: "center", maxWidth: 280, marginBottom: 20 },
   emptyBtn: { paddingHorizontal: 24, paddingVertical: 10, borderRadius: 12, backgroundColor: "#000", flexDirection: "row", alignItems: "center", justifyContent: "center" },
   emptyBtnText: { fontFamily: fonts.bold, fontSize: 12, color: "#fff" },
-  sheetBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+  sheetBackdrop: { flex: 1, backgroundColor: "transparent", justifyContent: "flex-end" },
   sheet: { backgroundColor: "#fff", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: colors.slate100, marginBottom: 16 },
   sheetTitle: { fontFamily: fonts.bold, fontSize: 16, color: colors.slate900 },

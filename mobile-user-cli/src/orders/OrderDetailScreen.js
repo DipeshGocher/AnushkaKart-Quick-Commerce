@@ -600,6 +600,8 @@ export default function OrderDetailScreen() {
 
   const pay = getPaymentDisplay(order);
   const PayIcon = pay.icon;
+  // An invoice only exists once the money is paid (or the order is Cash on Delivery): not while payment is pending / verifying / failed.
+  const invoiceAllowed = pay.kind === "cod" || pay.tone === "success" || pay.statusLabel === "Refunded";
   const cleanWhatsappDigits = String(supportWhatsapp).replace(/\D/g, "");
   const whatsappPhone = cleanWhatsappDigits.length === 10 ? `91${cleanWhatsappDigits}` : cleanWhatsappDigits;
   const whatsappSupportUrl = whatsappPhone ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(`Hi Admin, my payment for Order #${order?.orderId} of ₹${order?.pricing?.total} was rejected. UTR: ${order?.utrNumber || "N/A"}. Please help verify.`)}` : "";
@@ -977,10 +979,12 @@ export default function OrderDetailScreen() {
         </Card>
 
         <View style={{ flexDirection: "row", gap: 12 }}>
-          <Pressable onPress={() => setShowInvoice(true)} style={styles.actionBtn}>
-            <Download size={18} color={colors.slate700} />
-            <Text style={styles.actionText}>Invoice</Text>
-          </Pressable>
+          {invoiceAllowed && (
+            <Pressable onPress={() => setShowInvoice(true)} style={styles.actionBtn}>
+              <Download size={18} color={colors.slate700} />
+              <Text style={styles.actionText}>Invoice</Text>
+            </Pressable>
+          )}
           <Pressable onPress={() => setShowHelp(true)} style={styles.actionBtn}>
             <HelpCircle size={18} color={colors.slate700} />
             <Text style={styles.actionText}>Help</Text>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import TextInput from "../components/TextInput";
 import { useRouter } from "../navigation/router";
 import { Calendar, ChevronRight, Clock, Filter, MapPin, Package, Search } from "lucide-react-native";
 import { GradientHeader } from "../components/Page";

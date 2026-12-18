@@ -88,6 +88,8 @@ export async function sendFCM(tokens = [], payload = {}) {
         ...(image ? { image } : {}),
       },
       data,
+      // high priority: Android delivers it at once even when the phone is idle / the screen is off
+      android: { priority: "high" },
       webpush: {
         headers: {
           Urgency: "high",
