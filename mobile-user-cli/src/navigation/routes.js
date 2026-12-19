@@ -39,6 +39,7 @@ import S36 from "../app/tabs/transactions";
 import S37 from "../app/tabs/wallet";
 import S38 from "../app/tabs/wishlist";
 import S39 from "../app/verify-otp";
+import S40 from "../app/order-updates/[id]";
 
 // tab: true = lives inside the bottom-tab group (the bottom bar stays visible); false = full-screen stack page.
 export const ROUTES = [
@@ -47,6 +48,7 @@ export const ROUTES = [
   { name: "checkout", path: "/checkout", tab: false, component: S2 },
   { name: "location", path: "/location", tab: false, component: S3 },
   { name: "login", path: "/login", tab: false, component: S4 },
+  { name: "order-updates/[id]", path: "/order-updates/[id]", tab: false, component: S40 },
   { name: "payment-pending/[orderId]", path: "/payment-pending/[orderId]", tab: false, component: S5 },
   { name: "payment-status", path: "/payment-status", tab: false, component: S6 },
   { name: "payment", path: "/payment", tab: false, component: S7 },

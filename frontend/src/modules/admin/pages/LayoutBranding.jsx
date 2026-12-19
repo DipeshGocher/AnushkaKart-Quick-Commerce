@@ -93,12 +93,15 @@ export default function LayoutBranding() {
     const logoInputRef = useRef(null);
     const faviconInputRef = useRef(null);
     const bannerFileInputRef = useRef(null);
+    const orderBannerInputRef = useRef(null);
+    const orderBannerIndexRef = useRef(null);
     const currentUploadIndexRef = useRef(null);
 
     // Upload states
     const [logoUploading, setLogoUploading] = useState(false);
     const [faviconUploading, setFaviconUploading] = useState(false);
     const [bannerUploadingIndex, setBannerUploadingIndex] = useState(null);
+    const [orderBannerUploadingIndex, setOrderBannerUploadingIndex] = useState(null);
 
     // Emoji picker states
     const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
@@ -119,6 +122,11 @@ export default function LayoutBranding() {
         deliveryBadgeBg: 'linear-gradient(135deg, #ff9f43 0%, #ff793f 100%)',
         deliveryBadgeEnabled: true,
         categoriesBanner: {
+            isVisible: true,
+            banners: []
+        },
+        // Banner on the customer app Order Details page (16:9)
+        orderStatusBanner: {
             isVisible: true,
             banners: []
         },
@@ -167,6 +175,10 @@ export default function LayoutBranding() {
                     categoriesBanner: {
                         isVisible: data.categoriesBanner?.isVisible !== undefined ? data.categoriesBanner.isVisible : true,
                         banners: Array.isArray(data.categoriesBanner?.banners) ? data.categoriesBanner.banners : []
+                    },
+                    orderStatusBanner: {
+                        isVisible: data.orderStatusBanner?.isVisible !== undefined ? data.orderStatusBanner.isVisible : true,
+                        banners: Array.isArray(data.orderStatusBanner?.banners) ? data.orderStatusBanner.banners : []
                     },
                     footerDescription: data.footerDescription ?? prev.footerDescription,
                     footerQuickLinksTitle: data.footerQuickLinksTitle ?? prev.footerQuickLinksTitle,
@@ -348,6 +360,43 @@ export default function LayoutBranding() {
         }
     };
 
+    // Order page banners (customer app > Order Details, 16:9)
+    const setOrderBanners = (updater) => {
+        setSettings(prev => {
+            const current = prev.orderStatusBanner?.banners || [];
+            return { ...prev, orderStatusBanner: { ...(prev.orderStatusBanner || {}), banners: updater(current) } };
+        });
+    };
+    const addOrderBanner = () => setOrderBanners(list => (list.length >= 10 ? list : [...list, { image: '', link: '' }]));
+    const removeOrderBanner = (index) => setOrderBanners(list => list.filter((_, i) => i !== index));
+    const changeOrderBanner = (index, field, value) => setOrderBanners(list => list.map((b, i) => (i === index ? { ...b, [field]: value } : b)));
+    const triggerOrderBannerUpload = (index) => {
+        orderBannerIndexRef.current = index;
+        orderBannerInputRef.current?.click();
+    };
+    const handleOrderBannerUpload = async (e) => {
+        const file = e.target.files?.[0];
+        const index = orderBannerIndexRef.current;
+        if (!file || index === null || index === undefined) return;
+        setOrderBannerUploadingIndex(index);
+        try {
+            const fd = new FormData();
+            fd.append('image', file);
+            const res = await adminApi.uploadSettingsImage(fd, 'orderbanner');
+            const url = res.data?.result?.url || res.data?.url;
+            if (url) {
+                changeOrderBanner(index, 'image', url);
+                showToast('Banner image uploaded successfully', 'success');
+            }
+        } catch (err) {
+            console.error(err);
+            showToast('Failed to upload banner image', 'error');
+        } finally {
+            setOrderBannerUploadingIndex(null);
+            e.target.value = '';
+        }
+    };
+
     // Save All
     const handleSave = async () => {
         setIsSaving(true);
@@ -374,6 +423,12 @@ export default function LayoutBranding() {
                 categoriesBanner: {
                     isVisible: settings.categoriesBanner?.isVisible !== false,
                     banners: cleanBanners
+                },
+                orderStatusBanner: {
+                    isVisible: settings.orderStatusBanner?.isVisible !== false,
+                    banners: (settings.orderStatusBanner?.banners || [])
+                        .filter(b => b.image)
+                        .map(b => ({ image: b.image, link: b.link || '' }))
                 },
                 footerMessage: settings.footerMessage,
                 footerEmoji: settings.footerEmoji,
@@ -511,6 +566,7 @@ export default function LayoutBranding() {
         { id: 'branding', label: 'Brand & Logos', icon: Palette, count: null },
         { id: 'deliveryBadge', label: '30-Min Delivery Badge', icon: Clock, count: settings.deliveryBadgeEnabled ? 'ON' : 'OFF' },
         { id: 'categoriesBanner', label: 'Category Promotional Banners', icon: ImageIcon, count: settings.categoriesBanner?.banners?.length || 0 },
+        { id: 'orderBanner', label: 'Order Page Banner', icon: ImageIcon, count: settings.orderStatusBanner?.banners?.length || 0 },
         { id: 'footer', label: 'Footer Customization', icon: PanelsTopLeft, count: settings.footerEnabled ? 'Active' : 'Off' },
     ];
 
@@ -531,6 +587,7 @@ export default function LayoutBranding() {
             <input type="file" ref={logoInputRef} accept="image/*" className="hidden" onChange={handleLogoUpload} />
             <input type="file" ref={faviconInputRef} accept="image/*" className="hidden" onChange={handleFaviconUpload} />
             <input type="file" ref={bannerFileInputRef} accept="image/*" className="hidden" onChange={handleBannerUpload} />
+            <input type="file" ref={orderBannerInputRef} accept="image/*" className="hidden" onChange={handleOrderBannerUpload} />
 
             {/* Header Section */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
@@ -1018,6 +1075,137 @@ export default function LayoutBranding() {
                                                         className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none"
                                                     />
                                                 </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </Card>
+                </div>
+            )}
+            {/* ORDER PAGE BANNER (customer app > Order Details) */}
+            {activeTab === 'orderBanner' && (
+                <div className="space-y-6">
+                    <Card className="p-6 md:p-8 bg-white border border-slate-100 rounded-2xl shadow-sm space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+                            <div>
+                                <h2 className="text-base font-black text-slate-900">Order Page Banner</h2>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Shown in the customer app on the Order Details page, right after the order status. Use 16:9 images (for example 1280 × 720 px). Add more than one banner and they slide.
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xs font-bold text-slate-600">
+                                        {settings.orderStatusBanner?.isVisible !== false ? 'Visible to Users' : 'Hidden'}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={settings.orderStatusBanner?.isVisible !== false}
+                                        onClick={() => setSettings(prev => ({ ...prev, orderStatusBanner: { ...(prev.orderStatusBanner || {}), isVisible: prev.orderStatusBanner?.isVisible === false } }))}
+                                        className={cn(
+                                            "relative inline-flex h-7 w-14 items-center rounded-full transition-colors duration-200 cursor-pointer",
+                                            settings.orderStatusBanner?.isVisible !== false ? "bg-emerald-500" : "bg-slate-300"
+                                        )}
+                                    >
+                                        <span
+                                            className={cn(
+                                                "inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform duration-200",
+                                                settings.orderStatusBanner?.isVisible !== false ? "translate-x-7" : "translate-x-1"
+                                            )}
+                                        />
+                                    </button>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={addOrderBanner}
+                                    className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Add Banner
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="space-y-6">
+                            {(settings.orderStatusBanner?.banners || []).length === 0 ? (
+                                <div className="text-center py-12 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                                    <ImageIcon className="h-10 w-10 text-slate-300 mx-auto mb-2" />
+                                    <p className="text-sm font-bold text-slate-700">No Order Page Banner Added</p>
+                                    <p className="text-xs text-slate-400 mt-1">Customers see no banner on the order page until you add one.</p>
+                                    <button
+                                        type="button"
+                                        onClick={addOrderBanner}
+                                        className="mt-4 px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all cursor-pointer inline-flex items-center gap-1.5"
+                                    >
+                                        <Plus className="h-3.5 w-3.5" />
+                                        Add First Banner
+                                    </button>
+                                </div>
+                            ) : (
+                                (settings.orderStatusBanner?.banners || []).map((banner, index) => (
+                                    <div key={index} className="p-6 bg-slate-50/70 border border-slate-200/80 rounded-2xl space-y-4">
+                                        <div className="flex items-center justify-between pb-3 border-b border-slate-200/60">
+                                            <span className="text-xs font-black text-slate-700 uppercase tracking-wider flex items-center gap-2">
+                                                <Layers className="h-3.5 w-3.5 text-indigo-600" />
+                                                Banner #{index + 1}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeOrderBanner(index)}
+                                                className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                                title="Delete Banner"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </button>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                                            <div className="md:col-span-6 space-y-2">
+                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center justify-between">
+                                                    <span>Banner Image (16:9)</span>
+                                                    <span className="text-[10px] text-slate-400 normal-case font-semibold">Recommended: 1280 × 720 px</span>
+                                                </label>
+                                                <div
+                                                    onClick={() => triggerOrderBannerUpload(index)}
+                                                    style={{ aspectRatio: '16 / 9' }}
+                                                    className={cn(
+                                                        "w-full rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 transition-all overflow-hidden cursor-pointer bg-white",
+                                                        banner.image ? "border-slate-200" : "border-slate-300 hover:border-indigo-500 hover:bg-indigo-50/10"
+                                                    )}
+                                                >
+                                                    {orderBannerUploadingIndex === index ? (
+                                                        <Loader2 className="h-6 w-6 text-indigo-600 animate-spin" />
+                                                    ) : banner.image ? (
+                                                        <img src={banner.image} alt={`Order banner ${index + 1}`} className="h-full w-full object-cover" />
+                                                    ) : (
+                                                        <>
+                                                            <Upload className="h-5 w-5 text-slate-400" />
+                                                            <span className="text-xs font-bold text-slate-400">Click to upload banner</span>
+                                                        </>
+                                                    )}
+                                                </div>
+                                                <input
+                                                    type="url"
+                                                    value={banner.image || ''}
+                                                    onChange={(e) => changeOrderBanner(index, 'image', e.target.value)}
+                                                    placeholder="Or paste direct image URL"
+                                                    className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg outline-none"
+                                                />
+                                            </div>
+                                            <div className="md:col-span-6 space-y-1.5">
+                                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                                    When customer taps it, open (optional)
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={banner.link || ''}
+                                                    onChange={(e) => changeOrderBanner(index, 'link', e.target.value)}
+                                                    placeholder="e.g. /offers or /category/... or https://..."
+                                                    className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none"
+                                                />
+                                                <p className="text-[11px] text-slate-400">Leave empty if the banner is only to look at.</p>
                                             </div>
                                         </div>
                                     </div>

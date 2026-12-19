@@ -77,6 +77,7 @@ const ALLOWED_KEYS = [
   "lowStockAlertsEnabled",
   "productApproval",
   "categoriesBanner",
+  "orderStatusBanner",
   "deliveryBadgeText",
   "deliveryBadgeImage",
   "deliveryBadgeBg",
@@ -222,6 +223,17 @@ const updateSettingsSchema = Joi.object({
       }).unknown(true)
     ).default([]),
   }).unknown(true),
+  orderStatusBanner: Joi.object({
+    _id: Joi.any(),
+    isVisible: Joi.boolean(),
+    banners: Joi.array().items(
+      Joi.object({
+        _id: Joi.any(),
+        image: Joi.string().allow("").max(2000),
+        link: Joi.string().allow("").max(500),
+      }).unknown(true)
+    ).max(10).default([]),
+  }).unknown(true),
   deliveryBadgeText: Joi.string().allow("").max(100),
   deliveryBadgeImage: Joi.string().allow("").max(2000),
   deliveryBadgeBg: Joi.string().allow("").max(500),
@@ -252,7 +264,7 @@ export const getPublicSettings = async (req, res) => {
       async () => {
         const existing = await Setting.findOne(filter)
           .select(
-            "appName supportEmail supportPhone whatsappNumber currencySymbol currencyCode timezone logoUrl faviconUrl primaryColor secondaryColor address facebook twitter instagram linkedin youtube playStoreLink appStoreLink footerMessage footerEmoji footerDescription footerQuickLinksTitle footerQuickLinks footerCategoriesTitle footerCategoriesLinks footerContactTitle footerCopyright footerPrivacyUrl footerTermsUrl footerBgColor footerEnabled returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled upiEnabled paymentModes returnWindows upiId upiDisplayName supportWhatsappNumber lowStockAlertsEnabled productApproval categoriesBanner deliveryBadgeText deliveryBadgeImage deliveryBadgeBg deliveryBadgeEnabled bestSellingTitle bestSellingCategoryIds categoryTopDeals createdAt",
+            "appName supportEmail supportPhone whatsappNumber currencySymbol currencyCode timezone logoUrl faviconUrl primaryColor secondaryColor address facebook twitter instagram linkedin youtube playStoreLink appStoreLink footerMessage footerEmoji footerDescription footerQuickLinksTitle footerQuickLinks footerCategoriesTitle footerCategoriesLinks footerContactTitle footerCopyright footerPrivacyUrl footerTermsUrl footerBgColor footerEnabled returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled upiEnabled paymentModes returnWindows upiId upiDisplayName supportWhatsappNumber lowStockAlertsEnabled productApproval categoriesBanner orderStatusBanner deliveryBadgeText deliveryBadgeImage deliveryBadgeBg deliveryBadgeEnabled bestSellingTitle bestSellingCategoryIds categoryTopDeals createdAt",
           )
           .lean();
         return existing || null;
@@ -333,6 +345,7 @@ export const updateSettings = async (req, res) => {
     const toSet = {};
     const directSetKeys = new Set([
       "categoriesBanner",
+      "orderStatusBanner",
       "productApproval",
       "footerQuickLinks",
       "footerCategoriesLinks",
@@ -439,8 +452,8 @@ export const updateReturnWindows = async (req, res) => {
 export const uploadSettingsImage = async (req, res) => {
   try {
     const type = (req.query.type || "logo").toLowerCase();
-    if (type !== "logo" && type !== "favicon" && type !== "categoriesbanner" && type !== "deliverybadge") {
-      return handleResponse(res, 400, "type must be logo, favicon, categoriesbanner, or deliverybadge");
+    if (type !== "logo" && type !== "favicon" && type !== "categoriesbanner" && type !== "deliverybadge" && type !== "orderbanner") {
+      return handleResponse(res, 400, "type must be logo, favicon, categoriesbanner, deliverybadge, or orderbanner");
     }
 
     if (req.file) {

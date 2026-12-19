@@ -562,6 +562,8 @@ const orderSchema = new mongoose.Schema(
       enum: ["customer", "seller", "admin", "system"],
     },
     cancelReason: String,
+    // When the order became cancelled (shown in the customer's order updates). Older cancelled orders have none: the app falls back to updatedAt.
+    cancelledAt: { type: Date, default: null },
     deviceType: {
       type: String,
       enum: ["Mobile", "Desktop", "Tablet"],
@@ -872,6 +874,9 @@ const MIRRORED_CORE_STATUSES = new Set([
 ]);
 
 orderSchema.pre('save', function(next) {
+  if (this.status === "cancelled" && !this.cancelledAt) {
+    this.cancelledAt = new Date();
+  }
   if (!this.orderStatus) {
     this.orderStatus = this.status || "pending";
   }

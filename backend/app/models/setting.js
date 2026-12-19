@@ -347,6 +347,16 @@ const settingSchema = new mongoose.Schema(
                 default: false,
             },
         },
+        // Banner shown on the customer app Order Details page (16:9), set from Admin > Layout & Branding.
+        orderStatusBanner: {
+            isVisible: { type: Boolean, default: true },
+            banners: [
+                {
+                    image: { type: String, default: "" },
+                    link: { type: String, default: "" },
+                },
+            ],
+        },
         categoriesBanner: {
             presetVersion: {
                 type: Number,
