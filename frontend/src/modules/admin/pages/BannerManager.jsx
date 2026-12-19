@@ -281,6 +281,13 @@ function AddBannersModal({ slots, onClose, onAdded }) {
         </div>
 
         <div className="p-5 overflow-auto space-y-3">
+          <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-indigo-50 border border-indigo-100 text-xs text-indigo-900">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-indigo-600" />
+            <div>
+              <p className="font-bold">For the best view use 1920 × 800 px (2.4:1)</p>
+              <p className="text-indigo-700 mt-0.5">A bigger picture such as 16:9 is also fine. It is shown fully and the sections below move down a little, nothing is cut.</p>
+            </div>
+          </div>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
