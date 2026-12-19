@@ -58,7 +58,7 @@ export default function HeroCarousel({ items, onPressItem }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: 6, marginBottom: 4 },
+  wrap: { marginTop: 12, marginBottom: 4 },
   card: { borderRadius: 16, overflow: "hidden", backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "rgba(226,232,240,0.8)" },
   dots: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: 8 },
   dot: { height: 6, width: 6, borderRadius: 3, backgroundColor: "#CBD5E1" },

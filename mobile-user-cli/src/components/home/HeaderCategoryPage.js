@@ -293,7 +293,7 @@ export default function HeaderCategoryPage({ headerCategory, categoryMap, subcat
       {cmsBanners.length > 1 ? (
         <HeroCarousel items={cmsBanners} onPressItem={(b) => handleBannerPress(b, { router, onSelectHeader })} />
       ) : (
-        <View style={{ marginBottom: 4, paddingHorizontal: 10 }}>
+        <View style={{ marginTop: 12, marginBottom: 4, paddingHorizontal: 10 }}>
           <SectionBanner source={banner.source} onPress={() => banner.link && handleBannerPress(banner.link, { router, onSelectHeader })} />
         </View>
       )}
