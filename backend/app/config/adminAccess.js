@@ -117,7 +117,7 @@ const RULES = [
   [READ, /^\/products\/moderation(\/|$)/, "products"],
   [["POST", "PUT", "PATCH", "DELETE"], /^\/products(\/|$)/, "products"],
   [["POST", "PUT", "PATCH", "DELETE"], /^\/attributes(\/|$)/, ["products", "categories"]],
-  [READ, /^\/admin\/categories(\/|$)/, ["categories", "products"]],
+  [READ, /^\/admin\/categories(\/|$)/, ["categories", "products", "hero_banners"]],
   ["*", /^\/admin\/categories(\/|$)/, "categories"],
   [READ, /^\/admin\/brands(\/|$)/, ["brands", "products", "categories"]],
   ["*", /^\/admin\/brands(\/|$)/, "brands"],

@@ -220,6 +220,7 @@ const updateSettingsSchema = Joi.object({
         title: Joi.string().allow("").max(500),
         buttonText: Joi.string().allow("").max(100),
         buttonLink: Joi.string().allow("").max(500),
+        status: Joi.string().valid("active", "inactive"),
       }).unknown(true)
     ).default([]),
   }).unknown(true),
@@ -231,6 +232,7 @@ const updateSettingsSchema = Joi.object({
         _id: Joi.any(),
         image: Joi.string().allow("").max(2000),
         link: Joi.string().allow("").max(500),
+        status: Joi.string().valid("active", "inactive"),
       }).unknown(true)
     ).max(10).default([]),
   }).unknown(true),

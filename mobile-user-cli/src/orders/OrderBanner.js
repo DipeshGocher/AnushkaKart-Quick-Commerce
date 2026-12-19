@@ -12,7 +12,7 @@ export default function OrderBanner({ horizontalPadding = 16 }) {
   const { width: screenWidth } = useWindowDimensions();
   const { settings } = useSettings();
   const cfg = settings?.orderStatusBanner;
-  const banners = (Array.isArray(cfg?.banners) ? cfg.banners : []).filter((b) => b?.image);
+  const banners = (Array.isArray(cfg?.banners) ? cfg.banners : []).filter((b) => b?.image && b.status !== "inactive");
   const visible = cfg?.isVisible !== false && banners.length > 0;
 
   const width = screenWidth - horizontalPadding * 2;

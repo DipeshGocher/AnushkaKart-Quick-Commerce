@@ -49,7 +49,7 @@ export function getHeaderCategoryConfig(headerName = "", headerSlug = "", header
 
 // One banner of a section (web ExperienceBannerCarousel, single banner, full width, no dots).
 export function SectionBanner({ source, onPress }) {
-  const [ratio, setRatio] = useState(2.85);
+  const [ratio, setRatio] = useState(16 / 9);
   return (
     <Pressable onPress={onPress} style={[styles.banner, { aspectRatio: ratio }]}>
       <Image

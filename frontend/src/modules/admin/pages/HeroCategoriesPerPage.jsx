@@ -142,7 +142,7 @@ export default function HeroCategoriesPerPage() {
 
   // Active page selector ('home' or headerId)
   const [selectedPageId, setSelectedPageId] = useState("home");
-  const [activeTab, setActiveTab] = useState("heroBanners");
+  const [activeTab, setActiveTab] = useState("greetingCategories");
   const [editingRow, setEditingRow] = useState(null);
 
   // Form states
@@ -525,7 +525,9 @@ export default function HeroCategoriesPerPage() {
       loadConfigIntoState(row);
       // Reset active tab if current tab is not applicable to target page
       if (row.pageType !== "home" && (activeTab === "greetingCategories" || activeTab === "sectionBanners" || activeTab === "bestSelling")) {
-        setActiveTab("heroBanners");
+        setActiveTab("curatedDeals");
+      } else if (row.pageType === "home" && (activeTab === "topDeals")) {
+        setActiveTab("greetingCategories");
       }
     }
   };
@@ -671,19 +673,6 @@ export default function HeroCategoriesPerPage() {
   const handleSave = async () => {
     if (!editingRow) return;
 
-    const rawBanners =
-      editingRow.pageType === "home" ? formBanners : formBanners.slice(0, 1);
-    const items = rawBanners
-      .filter((b) => b && b.imageUrl && !b.isDefault)
-      .map((b) => ({
-        imageUrl: b.imageUrl,
-        title: b.title || "",
-        subtitle: b.subtitle || "",
-        linkType: b.linkType || "none",
-        linkValue: b.linkValue || "",
-        status: b.status || "active",
-      }));
-
     setSaving(true);
     try {
       const cleanedSectionBanners =
@@ -715,7 +704,6 @@ export default function HeroCategoriesPerPage() {
       await adminApi.setHeroConfig({
         pageType: editingRow.pageType,
         headerId: editingRow.headerId || undefined,
-        banners: { items },
         categoryIds: formCategoryIds,
         greetingSection:
           editingRow.pageType === "home"
@@ -805,12 +793,6 @@ export default function HeroCategoriesPerPage() {
           p.id === editingRow.id
             ? {
                 ...p,
-                bannerCount:
-                  editingRow.pageType === "home"
-                    ? items.length > 0
-                      ? items.length
-                      : getDefaultHomeHeroBanners().length
-                    : items.length,
                 customTitle:
                   editingRow.pageType === "home"
                     ? formBestSellingTitle
@@ -927,12 +909,6 @@ export default function HeroCategoriesPerPage() {
     if (!editingRow || editingRow.pageType === "home") {
       return [
         {
-          id: "heroBanners",
-          label: "Top Banners",
-          icon: HiOutlinePhoto,
-          count: formBanners.filter((b) => b && b.imageUrl).length,
-        },
-        {
           id: "greetingCategories",
           label: "Welcome & Categories",
           icon: HiOutlineSun,
@@ -959,12 +935,6 @@ export default function HeroCategoriesPerPage() {
       ];
     } else {
       return [
-        {
-          id: "heroBanners",
-          label: "Top Banner",
-          icon: HiOutlinePhoto,
-          count: formBanners[0]?.imageUrl ? 1 : 0,
-        },
         {
           id: "curatedDeals",
           label: "Deal Cards",
@@ -1013,10 +983,10 @@ export default function HeroCategoriesPerPage() {
             </div>
             <div>
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                Hero & Page Banners
+                Page Content (Hero)
               </h1>
               <p className="text-xs text-slate-500 font-medium">
-                Choose a page, then decide what customers see on it: banners, welcome box, deal cards and products. Only what you select is shown.
+                Choose a page, then decide what customers see on it: welcome box, deal cards, best selling and products. Slider and strip banners are in <a href="/admin/banner-manager" className="font-bold text-indigo-600 underline">Banner Manager</a>.
               </p>
             </div>
           </div>
@@ -1124,187 +1094,7 @@ export default function HeroCategoriesPerPage() {
         })}
       </div>
 
-      {/* ── 4. TAB 1: HERO BANNERS ── */}
-      {activeTab === "heroBanners" && editingRow && (
-        <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-base font-black text-slate-900">
-                {editingRow.pageType === "home" ? "Top Banners (slider)" : `Top Banner (${editingRow.label} page)`}
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {editingRow.pageType === "home"
-                  ? "These banners slide at the top of the Home page. Add as many as you want. A banner set to Hide is not shown."
-                  : `One banner at the top of the ${editingRow.label} page.`}
-              </p>
-            </div>
-            {editingRow.pageType === "home" && (
-              <button
-                type="button"
-                onClick={addBannerItem}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer shadow-2xs self-start"
-              >
-                <HiOutlinePlus className="h-4 w-4" />
-                <span>Add Banner</span>
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            {formBanners.map((item, idx) => (
-              <div
-                key={idx}
-                className="p-5 bg-slate-50/70 border border-slate-200/80 rounded-2xl relative group hover:border-slate-300 transition-all"
-              >
-                <div className="flex flex-col md:flex-row items-start md:items-center gap-5">
-                  {/* Banner Image Preview / Thumbnail */}
-                  <div className="w-full md:w-56 h-28 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0 shadow-2xs relative">
-                    {item.imageUrl ? (
-                      <img
-                        src={item.imageUrl}
-                        alt={item.title || `Banner ${idx + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex flex-col items-center justify-center text-slate-300">
-                        <HiOutlinePhoto className="h-8 w-8" />
-                        <span className="text-[10px] font-bold mt-1">No Image</span>
-                      </div>
-                    )}
-                    {item.isUploading && (
-                      <div className="absolute inset-0 bg-white/80 backdrop-blur-xs flex items-center justify-center">
-                        <HiOutlineArrowPath className="h-6 w-6 text-indigo-600 animate-spin" />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions & Inputs */}
-                  <div className="flex-1 min-w-0 space-y-3 w-full">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        id={`hero-banner-file-${idx}`}
-                        onChange={(e) =>
-                          handleBannerFileChange(idx, e.target.files?.[0])
-                        }
-                      />
-                      <label
-                        htmlFor={`hero-banner-file-${idx}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold cursor-pointer hover:bg-indigo-700 shadow-2xs active:scale-95 transition-all"
-                      >
-                        {item.imageUrl ? "Replace Image" : "Upload Banner"}
-                      </label>
-                      {editingRow.pageType !== "home" &&
-                        !item.isDefault &&
-                        getDefaultCategoryHeroBanner(editingRow.label, editingRow.label) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const def = getDefaultCategoryHeroBanner(
-                                editingRow.label,
-                                editingRow.label
-                              );
-                              updateBannerItem(idx, {
-                                imageUrl: def,
-                                isDefault: true,
-                              });
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
-                          >
-                            Reset to Default
-                          </button>
-                        )}
-                      <span className="text-[11px] font-medium text-slate-400">
-                        {editingRow.pageType !== "home" && item.isDefault
-                          ? "(Default Category Banner)"
-                          : "Best size 1920 × 500 px"}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      <input
-                        value={item.imageUrl || ""}
-                        onChange={(e) =>
-                          updateBannerItem(idx, {
-                            imageUrl: e.target.value,
-                            isDefault: false,
-                          })
-                        }
-                        className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                        placeholder="Picture link (or press Upload Banner)"
-                      />
-                      <input
-                        value={item.linkValue || ""}
-                        onChange={(e) =>
-                          updateBannerItem(idx, { linkValue: e.target.value })
-                        }
-                        className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                        placeholder="Where it opens, e.g. /category/electronics"
-                      />
-                    </div>
-
-                    {item.imageUrl && !item.isDefault ? (
-                      <div className="flex items-center gap-2.5 max-w-xs">
-                        <span className="text-[11px] font-bold text-slate-600 shrink-0">On the app</span>
-                        <ThemedSelect
-                          value={item.status === "inactive" ? "inactive" : "active"}
-                          onChange={(e) => updateBannerItem(idx, { status: e.target.value })}
-                          data-testid={"hero-banner-status-" + idx}
-                          className={showHideCls}
-                        >
-                          <option value="active">Show</option>
-                          <option value="inactive">Hide</option>
-                        </ThemedSelect>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Remove Button for Carousel items */}
-                  {editingRow.pageType === "home" && formBanners.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeBannerItem(idx)}
-                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-all cursor-pointer self-start md:self-center"
-                      title="Remove banner"
-                    >
-                      <HiOutlineTrash className="w-5 h-5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Bottom Save Action Bar */}
-          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 font-medium">
-              Press Save to show these banners on the {editingRow.label} page.
-            </span>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
-            >
-              {saving ? (
-                <>
-                  <HiOutlineArrowPath className="h-4 w-4 animate-spin" />
-                  <span>Saving Changes...</span>
-                </>
-              ) : (
-                <>
-                  <HiOutlineCheck className="h-4 w-4 stroke-[2.5]" />
-                  <span>Save Configuration</span>
-                </>
-              )}
-            </button>
-          </div>
-        </Card>
-      )}
-
-      {/* ── 5. TAB 2 (HOME ONLY): GREETING & CATEGORIES SECTION ── */}
+      {/* Slider banners moved to Admin CMS > Banner Manager */}
       {activeTab === "greetingCategories" && editingRow?.pageType === "home" && (
         <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">

@@ -11,6 +11,7 @@ import { useOpenProduct } from "../../product/openProduct";
 import ProductCard from "../ProductCard";
 import CuratedDeals from "./CuratedDeals";
 import { SectionBanner } from "./HeaderCategorySections";
+import HeroCarousel from "./HeroCarousel";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { slugify } from "../../utils/slug";
 import { getProductPriceInfo } from "../../utils/productUtils";
@@ -220,12 +221,14 @@ export default function HeaderCategoryPage({ headerCategory, categoryMap, subcat
     return items;
   }, [subCategories, topDealsProducts.length]);
 
+  // the banners of the page, in the order the admin set them (Banner Manager)
+  const cmsBanners = useMemo(() => (heroConfig?.banners?.items || []).filter((b) => b && b.imageUrl && b.status !== "inactive"), [heroConfig]);
   // one banner: the CMS one, else the default picture of the category
   const banner = useMemo(() => {
-    const cms = (heroConfig?.banners?.items || []).filter((b) => b && b.imageUrl && b.status !== "inactive");
+    const cms = cmsBanners;
     if (cms.length > 0) return { source: { uri: applyCloudinaryTransform(cms[0].imageUrl, IMAGE_PRESETS.BANNER) }, link: cms[0] };
     return { source: defaultBanner(headerCategory?.name, headerCategory?.slug), link: null };
-  }, [heroConfig, headerCategory]);
+  }, [cmsBanners, headerCategory]);
 
   // promo banner of Layout & Branding aimed at this category
   const promoBanner = useMemo(() => {
@@ -235,7 +238,7 @@ export default function HeaderCategoryPage({ headerCategory, categoryMap, subcat
     const curName = String(headerCategory?.name || "").trim().toLowerCase();
     return (
       (settings?.categoriesBanner?.banners || []).find((b) => {
-        if (!b || !b.image) return false;
+        if (!b || !b.image || b.status === "inactive") return false;
         const target = String(b.headerCategoryId || "").trim().toLowerCase();
         if (!target || target === "all") return false;
         return target === curId || target === curSlug || target === curName;
@@ -287,9 +290,13 @@ export default function HeaderCategoryPage({ headerCategory, categoryMap, subcat
 
   return (
     <View style={{ width: "100%", paddingBottom: 80 }} onLayout={(e) => (rootY.current = e.nativeEvent.layout.y)}>
-      <View style={{ marginBottom: 4, paddingHorizontal: 10 }}>
-        <SectionBanner source={banner.source} onPress={() => banner.link && handleBannerPress(banner.link, { router, onSelectHeader })} />
-      </View>
+      {cmsBanners.length > 1 ? (
+        <HeroCarousel items={cmsBanners} onPressItem={(b) => handleBannerPress(b, { router, onSelectHeader })} />
+      ) : (
+        <View style={{ marginBottom: 4, paddingHorizontal: 10 }}>
+          <SectionBanner source={banner.source} onPress={() => banner.link && handleBannerPress(banner.link, { router, onSelectHeader })} />
+        </View>
+      )}
 
       {mainCategories.length > 0 && (
         <View style={{ marginTop: 8, marginBottom: 8 }}>
@@ -415,12 +422,10 @@ export default function HeaderCategoryPage({ headerCategory, categoryMap, subcat
 
       {promoBanner && (
         <View style={{ marginVertical: 10, paddingHorizontal: 12 }}>
-          <Pressable
+          <SectionBanner
+            source={{ uri: applyCloudinaryTransform(promoBanner.image, IMAGE_PRESETS.BANNER) }}
             onPress={() => handleBannerPress({ link: promoBanner.buttonLink || promoBanner.link }, { router, onSelectHeader })}
-            style={{ borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: "rgba(226,232,240,0.9)", backgroundColor: "#fff" }}
-          >
-            <Image source={{ uri: applyCloudinaryTransform(promoBanner.image, IMAGE_PRESETS.BANNER) }} style={{ width: "100%", aspectRatio: 2.4, maxHeight: 160 }} contentFit="cover" />
-          </Pressable>
+          />
         </View>
       )}
 

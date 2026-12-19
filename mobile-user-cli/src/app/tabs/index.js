@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, ScrollView, RefreshControl, ActivityIndicator, Text, Pressable, useWindowDimensions } from "react-native";
-import { Image } from "../../components/Img";
+
 import { useRouter } from "../../navigation/router";
 import MainHeader from "../../components/home/MainHeader";
 import HeroCarousel from "../../components/home/HeroCarousel";
 import GreetingSection from "../../components/home/GreetingSection";
 import CuratedDeals from "../../components/home/CuratedDeals";
 import BestSellingCategories from "../../components/home/BestSellingCategories";
-import HeaderCategorySections from "../../components/home/HeaderCategorySections";
+import HeaderCategorySections, { SectionBanner } from "../../components/home/HeaderCategorySections";
 import NewArrivals from "../../components/home/NewArrivals";
 import HeaderCategoryPage from "../../components/home/HeaderCategoryPage";
 import ForYouSection from "../../components/home/ForYouSection";
@@ -126,7 +126,7 @@ export default function HomeScreen() {
     const cfg = settings?.categoriesBanner;
     if (cfg?.isVisible === false) return null;
     const hit = (cfg?.banners || []).find((b) => {
-      if (!b || !b.image) return false;
+      if (!b || !b.image || b.status === "inactive") return false;
       const target = String(b.headerCategoryId || "").trim().toLowerCase();
       return !target || target === "all";
     });
@@ -192,12 +192,9 @@ export default function HomeScreen() {
             </DeferredSection>
           )}
           {isAll && categoriesBanner && (
-            <Pressable
-              onPress={() => handleBannerPress({ link: categoriesBanner.link }, { router, onSelectHeader: selectHeader })}
-              style={{ marginHorizontal: 10, marginVertical: 8, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: "rgba(241,245,249,0.8)", backgroundColor: "#fff" }}
-            >
-              <Image source={categoriesBanner.source} style={{ width: "100%", aspectRatio: 2.4, maxHeight: 220 }} contentFit="cover" />
-            </Pressable>
+            <View style={{ marginHorizontal: 10, marginVertical: 8 }}>
+              <SectionBanner source={categoriesBanner.source} onPress={() => handleBannerPress({ link: categoriesBanner.link }, { router, onSelectHeader: selectHeader })} />
+            </View>
           )}
           {isAll && (
             <DeferredSection id="home-for-you" minHeight={500}>

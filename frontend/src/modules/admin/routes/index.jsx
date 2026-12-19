@@ -94,6 +94,7 @@ const ReviewModeration = React.lazy(() => import("../pages/ReviewModeration"));
 const CouponManagement = React.lazy(() => import("../pages/CouponManagement"));
 const HeroCategoriesPerPage = React.lazy(() => import("../pages/HeroCategoriesPerPage"));
 const StoreBannerManager = React.lazy(() => import("../pages/StoreBannerManager"));
+const BannerManager = lazyWithRetry(() => import("../pages/BannerManager"));
 const NotificationComposer = React.lazy(
   () => import("../pages/NotificationComposer"),
 );
@@ -277,7 +278,14 @@ const navItems = [
 
   // ── CMS PAGES (Banners, new banners, texts & content) ──
   {
-    label: "Hero & Page Banners",
+    label: "Banner Manager",
+    module: "hero_banners",
+    path: "/admin/banner-manager",
+    icon: ImageIcon,
+    color: "violet",
+  },
+  {
+    label: "Page Content (Hero)",
     module: "hero_banners",
     path: "/admin/hero-categories",
     icon: ImageIcon,
@@ -336,6 +344,7 @@ export const adminRoutes = [
   { path: "content/festival-deals", element: <Navigate to="/admin" replace /> },
   { path: "experience-studio", element: <Navigate to="/admin/hero-categories" replace /> },
   { path: "hero-categories", element: <HeroCategoriesPerPage /> },
+  { path: "banner-manager", element: <BannerManager /> },
   { path: "store-banners", element: <StoreBannerManager /> },
   { path: "notifications", element: <NotificationComposer /> },
   { path: "offers", element: <OffersManagement /> },

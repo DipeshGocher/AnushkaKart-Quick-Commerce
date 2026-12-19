@@ -546,11 +546,11 @@ const HeaderCategoryPageView = ({
 
   // Dynamic category hero banner from CMS HeroConfig or single default category banner
   const categoryBanners = useMemo(() => {
-    // 1. From CMS HeroConfig (single banner only)
+    // 1. From CMS HeroConfig (Banner Manager): one or several, in the order the admin set
     const cmsBanners = (categoryHeroConfig?.banners?.items || []).filter(
       (b) => b && b.imageUrl && b.status !== 'inactive'
     );
-    if (cmsBanners.length > 0) return [cmsBanners[0]];
+    if (cmsBanners.length > 0) return cmsBanners;
 
     // 2. Single default banner for each category page
     const text = `${headerCategory?.name || ''} ${headerCategory?.slug || ''}`.toLowerCase();
@@ -586,7 +586,7 @@ const HeaderCategoryPageView = ({
     const curName = String(headerCategory?.name || '').trim().toLowerCase();
 
     const matched = (settings?.categoriesBanner?.banners || []).find((b) => {
-      if (!b || !b.image) return false;
+      if (!b || !b.image || b.status === 'inactive') return false;
       const target = String(b.headerCategoryId || '').trim().toLowerCase();
       // Only match category-specific target; 'all' is reserved for Home Page Quick Commerce banner
       if (!target || target === 'all') return false;
@@ -616,13 +616,13 @@ const HeaderCategoryPageView = ({
         <div className="w-full relative overflow-hidden select-none mt-0 sm:mt-1 mb-1 px-2.5 sm:px-3 md:px-0">
           <ExperienceBannerCarousel
             section={{ title: "" }}
-            items={categoryBanners.slice(0, 1)}
+            items={categoryBanners}
             fullWidth
             edgeToEdge={false}
-            peekNext={false}
-            stretchSingle={true}
+            peekNext={categoryBanners.length > 1}
+            stretchSingle={categoryBanners.length === 1}
             autoPlayInterval={0}
-            showDots={false}
+            showDots={categoryBanners.length > 1}
             showContentOverlay={false}
           />
         </div>
@@ -953,7 +953,7 @@ const HeaderCategoryPageView = ({
           <div
             onClick={() => handlePromoBannerClick(categoryPromotionalBanner)}
             className={cn(
-              "w-full overflow-hidden rounded-xl sm:rounded-2xl shadow-xs border border-slate-200/90 bg-white transition-all duration-200",
+              "w-full max-w-[720px] mx-auto overflow-hidden rounded-xl sm:rounded-2xl shadow-xs border border-slate-200/90 bg-white transition-all duration-200",
               (categoryPromotionalBanner.buttonLink || categoryPromotionalBanner.link) &&
                 "cursor-pointer hover:shadow-md hover:border-slate-300 active:scale-[0.99]"
             )}
@@ -968,7 +968,7 @@ const HeaderCategoryPageView = ({
                 e.currentTarget.onerror = null;
                 e.currentTarget.classList.add("opacity-40");
               }}
-              className="w-full h-auto max-h-[160px] sm:max-h-[200px] md:max-h-[240px] lg:max-h-[260px] object-cover block"
+              className="w-full h-auto block"
             />
           </div>
         </section>

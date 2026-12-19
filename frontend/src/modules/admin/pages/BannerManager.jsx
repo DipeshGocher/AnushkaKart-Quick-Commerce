@@ -1,0 +1,667 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Image as ImageIcon, Plus, Trash2, ArrowUp, ArrowDown, Eye, EyeOff, X, Loader2, Save, UploadCloud, AlertTriangle, CheckCircle2, Search } from "lucide-react";
+import { toast } from "sonner";
+import Card from "@shared/components/ui/Card";
+import { cn } from "@/lib/utils";
+import { clearAllCache, invalidateCache } from "@core/api/dedupe";
+import { adminApi } from "../services/adminApi";
+
+/**
+ * Banner Manager: every banner of the customer web + apps in ONE place, page by page.
+ *   Home page      -> Top slider, Banner strip
+ *   Category page  -> Top slider, Banner strip   (one page per category)
+ *   Order page     -> Order details banner
+ * Each banner: small picture (16:9), where it opens, Show / Hide, and its place in the order (up / down).
+ * The data stays where it always was (HeroConfig for sliders, Settings for strips + order banner), so the
+ * customer side keeps working as before.
+ */
+
+const MAX_SLIDER = 10;
+const RATIO = 16 / 9;
+const RATIO_TOLERANCE = 0.06;
+const isSixteenNine = (w, h) => w > 0 && h > 0 && Math.abs(w / h - RATIO) <= RATIO_TOLERANCE;
+
+const uid = () => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+const norm = (v) => String(v ?? "").trim().toLowerCase();
+
+const FIXED_PAGES = [
+  { kind: "route", label: "Home page", path: "/" },
+  { kind: "route", label: "Offers page", path: "/offers" },
+  { kind: "route", label: "My orders", path: "/orders" },
+  { kind: "route", label: "Wishlist", path: "/wishlist" },
+  { kind: "route", label: "Cart", path: "/cart" },
+];
+
+// ---- link <-> text --------------------------------------------------------
+// The picker keeps one string: "" (no link), a path ("/offers", "/product/<id>"), a full https link, or "header:<id>"
+// (a category tab: the customer apps open that tab). Saving turns it into what each place stores.
+function linkKind(link) {
+  if (!link) return "none";
+  if (link.startsWith("header:")) return "category";
+  if (FIXED_PAGES.some((p) => p.path === link)) return `route:${link}`;
+  if (link.startsWith("/product/")) return "product";
+  if (link === "__legacy") return "legacy";
+  return "custom";
+}
+
+function LinkPicker({ item, headers, onChange }) {
+  const link = item.link || "";
+  const kind = item.legacy && !item.legacyCleared ? "legacy" : linkKind(link);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const debounce = useRef(null);
+
+  const search = (q) => {
+    setQuery(q);
+    clearTimeout(debounce.current);
+    if (q.trim().length < 2) return setResults([]);
+    debounce.current = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await adminApi.getProducts({ search: q.trim(), limit: 8 });
+        const raw = res.data?.results || res.data?.result?.items || res.data?.result || [];
+        setResults(Array.isArray(raw) ? raw.slice(0, 8) : []);
+      } catch {
+        setResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 300);
+  };
+
+  const onKind = (v) => {
+    if (v === "none") onChange({ link: "", legacyCleared: true });
+    else if (v.startsWith("route:")) onChange({ link: v.slice(6), legacyCleared: true });
+    else if (v === "category") onChange({ link: headers[0] ? `header:${headers[0]._id}` : "", legacyCleared: true });
+    else if (v === "product") onChange({ link: "", productPick: true, legacyCleared: true });
+    else if (v === "custom") onChange({ link: "https://", legacyCleared: true });
+    // "legacy" = keep the old link: nothing to change
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5 min-w-0">
+      <select
+        value={item.productPick && !link ? "product" : kind}
+        onChange={(e) => onKind(e.target.value)}
+        className="w-full max-w-[260px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none cursor-pointer"
+        aria-label="When tapped, open"
+      >
+        {item.legacy && !item.legacyCleared && <option value="legacy">Old link (keep)</option>}
+        <option value="none">No link</option>
+        {FIXED_PAGES.map((p) => (
+          <option key={p.path} value={`route:${p.path}`}>{p.label}</option>
+        ))}
+        <option value="category">A category page…</option>
+        <option value="product">A product…</option>
+        <option value="custom">Other link…</option>
+      </select>
+
+      {kind === "category" && (
+        <select
+          value={link.slice(7)}
+          onChange={(e) => onChange({ link: `header:${e.target.value}` })}
+          className="w-full max-w-[260px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 outline-none cursor-pointer"
+        >
+          {headers.map((h) => (
+            <option key={h._id} value={h._id}>{h.name}</option>
+          ))}
+        </select>
+      )}
+
+      {(kind === "product" || (item.productPick && !link)) && (
+        <div className="relative w-full max-w-[260px]">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg">
+            <Search className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <input
+              value={query}
+              onChange={(e) => search(e.target.value)}
+              placeholder={link.startsWith("/product/") ? (item.linkLabel || "Change product…") : "Search product name"}
+              className="w-full text-xs outline-none bg-transparent"
+            />
+            {searching && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
+          </div>
+          {results.length > 0 && (
+            <div className="absolute z-20 mt-1 w-full bg-white border border-slate-200 rounded-lg shadow-lg max-h-48 overflow-auto">
+              {results.map((p) => (
+                <button
+                  key={p._id}
+                  type="button"
+                  onClick={() => {
+                    onChange({ link: `/product/${p._id}`, linkLabel: p.name, productPick: false });
+                    setResults([]);
+                    setQuery("");
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 text-xs hover:bg-slate-50 truncate cursor-pointer"
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {kind === "custom" && (
+        <input
+          value={link}
+          onChange={(e) => onChange({ link: e.target.value })}
+          placeholder="/offers or https://…"
+          className="w-full max-w-[260px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none"
+        />
+      )}
+
+      {kind === "legacy" && (
+        <span className="text-[11px] text-slate-400 truncate max-w-[260px]">{item.legacy.linkType}: {item.legacy.linkValue}</span>
+      )}
+    </div>
+  );
+}
+
+// ---- one banner row (small) -----------------------------------------------
+function BannerRow({ item, index, total, headers, onChange, onMove, onRemove }) {
+  const [wrongRatio, setWrongRatio] = useState(false);
+  return (
+    <div className={cn("flex items-center gap-3 p-2 rounded-xl border bg-white", item.status === "inactive" ? "border-slate-200 opacity-60" : "border-slate-200")}>
+      <div className="flex flex-col items-center gap-0.5 shrink-0">
+        <button type="button" disabled={index === 0} onClick={() => onMove(index, -1)} className="p-1 rounded-md text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer disabled:cursor-default" aria-label="Move up (show earlier)">
+          <ArrowUp className="h-3.5 w-3.5" />
+        </button>
+        <span className="text-[10px] font-black text-slate-400 leading-none">{index + 1}</span>
+        <button type="button" disabled={index === total - 1} onClick={() => onMove(index, 1)} className="p-1 rounded-md text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer disabled:cursor-default" aria-label="Move down (show later)">
+          <ArrowDown className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="relative shrink-0 w-[112px] rounded-lg overflow-hidden bg-slate-100 border border-slate-200" style={{ aspectRatio: "16 / 9" }}>
+        <img
+          src={item.image}
+          alt={`Banner ${index + 1}`}
+          className="w-full h-full object-contain"
+          onLoad={(e) => setWrongRatio(!isSixteenNine(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
+        />
+        {wrongRatio && (
+          <span title="This picture is not 16:9. Customers still see all of it, but with empty bars. Replace it with a 16:9 picture." className="absolute bottom-0.5 left-0.5 flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">
+            <AlertTriangle className="h-2.5 w-2.5" /> Not 16:9
+          </span>
+        )}
+      </div>
+
+      <div className="flex-1 min-w-0">
+        <LinkPicker item={item} headers={headers} onChange={(patch) => onChange(index, patch)} />
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => onChange(index, { status: item.status === "inactive" ? "active" : "inactive" })}
+          className={cn("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer", item.status === "inactive" ? "bg-slate-100 text-slate-500" : "bg-emerald-50 text-emerald-700")}
+          title={item.status === "inactive" ? "Hidden from customers. Click to show." : "Shown to customers. Click to hide."}
+        >
+          {item.status === "inactive" ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          {item.status === "inactive" ? "Hidden" : "Shown"}
+        </button>
+        <button type="button" onClick={() => onRemove(index)} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer" aria-label="Delete banner">
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---- add banners form (several pictures at once) ---------------------------
+function AddBannersModal({ slots, onClose, onAdded }) {
+  const [files, setFiles] = useState([]); // { id, file, preview, w, h, ok }
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+
+  useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const readSize = (file) =>
+    new Promise((resolve) => {
+      const preview = URL.createObjectURL(file);
+      const img = new window.Image();
+      img.onload = () => resolve({ id: uid(), file, preview, w: img.naturalWidth, h: img.naturalHeight, ok: isSixteenNine(img.naturalWidth, img.naturalHeight) });
+      img.onerror = () => resolve({ id: uid(), file, preview, w: 0, h: 0, ok: false, broken: true });
+      img.src = preview;
+    });
+
+  const pick = async (list) => {
+    const chosen = Array.from(list || []).filter((f) => /^image\//.test(f.type));
+    if (!chosen.length) return;
+    const read = await Promise.all(chosen.map(readSize));
+    setFiles((prev) => [...prev, ...read]);
+  };
+
+  const good = files.filter((f) => f.ok);
+  const toUpload = good.slice(0, slots);
+
+  const upload = async () => {
+    if (!toUpload.length) return;
+    setBusy(true);
+    const done = [];
+    const failedFiles = [];
+    for (const f of toUpload) {
+      try {
+        const fd = new FormData();
+        fd.append("image", f.file);
+        const res = await adminApi.uploadExperienceBanner(fd);
+        const url = res.data?.result?.url || res.data?.url;
+        if (url) done.push(url);
+        else failedFiles.push(f);
+      } catch {
+        failedFiles.push(f);
+      }
+    }
+    setBusy(false);
+    if (done.length) onAdded(done);
+    if (failedFiles.length) {
+      toast.error(`${failedFiles.length} picture${failedFiles.length > 1 ? "s" : ""} could not be uploaded. Please try again.`);
+      // keep only the ones that failed (and the ones not tried yet), so one press of the button retries them
+      setFiles((prev) => prev.filter((x) => !toUpload.includes(x) || failedFiles.includes(x)));
+    } else {
+      onClose();
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !busy && onClose()}>
+      <div className="bg-white rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div>
+            <h3 className="text-base font-black text-slate-900">Upload banners</h3>
+            <p className="text-xs text-slate-500">Choose one or more pictures. Each must be 16:9 (for example 1920 × 1080 px). {slots} more can be added here.</p>
+          </div>
+          <button type="button" disabled={busy} onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer" aria-label="Close"><X className="h-4 w-4" /></button>
+        </div>
+
+        <div className="p-5 overflow-auto space-y-3">
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files); }}
+            className="w-full flex flex-col items-center justify-center gap-1 py-6 border-2 border-dashed border-slate-300 rounded-xl text-slate-500 hover:border-indigo-400 hover:bg-indigo-50/30 cursor-pointer"
+          >
+            <UploadCloud className="h-6 w-6" />
+            <span className="text-sm font-bold">Click to choose pictures</span>
+            <span className="text-[11px]">or drag them here (you can pick many)</span>
+          </button>
+          <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+
+          {files.length > 0 && (
+            <div className="space-y-1.5">
+              {files.map((f) => (
+                <div key={f.id} className="flex items-center gap-2.5 p-1.5 rounded-lg border border-slate-200">
+                  <div className="w-[72px] shrink-0 rounded overflow-hidden bg-slate-100" style={{ aspectRatio: "16 / 9" }}>
+                    <img src={f.preview} alt="" className="w-full h-full object-contain" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-semibold text-slate-800 truncate">{f.file.name}</p>
+                    {f.broken ? (
+                      <p className="text-[11px] text-rose-600">Could not read this picture</p>
+                    ) : f.ok ? (
+                      <p className="text-[11px] text-emerald-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> {f.w} × {f.h} · 16:9 ✓</p>
+                    ) : (
+                      <p className="text-[11px] text-rose-600">{f.w} × {f.h} is not 16:9. Please use a 16:9 picture (e.g. 1920 × 1080).</p>
+                    )}
+                  </div>
+                  <button type="button" disabled={busy} onClick={() => { URL.revokeObjectURL(f.preview); setFiles((prev) => prev.filter((x) => x.id !== f.id)); }} className="p-1 rounded hover:bg-slate-100 cursor-pointer" aria-label="Remove"><X className="h-3.5 w-3.5 text-slate-500" /></button>
+                </div>
+              ))}
+              {good.length > slots && <p className="text-[11px] text-amber-600">Only {slots} more banner{slots === 1 ? "" : "s"} fit here. The first {slots} will be uploaded.</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-100">
+          <button type="button" disabled={busy} onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
+          <button type="button" disabled={busy || toUpload.length === 0} onClick={upload} className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer disabled:cursor-default">
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+            {busy ? "Uploading…" : `Add ${toUpload.length || ""} banner${toUpload.length === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---- page ------------------------------------------------------------------
+export default function BannerManager() {
+  const [headers, setHeaders] = useState([]);
+  const [settings, setSettings] = useState(null);
+  const [pageId, setPageId] = useState("home");
+  const [spotId, setSpotId] = useState("top");
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingSpot, setLoadingSpot] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [turnOnStrips, setTurnOnStrips] = useState(false);
+  const loadSeq = useRef(0);
+
+  const header = useMemo(() => (pageId.startsWith("cat:") ? headers.find((h) => String(h._id) === pageId.slice(4)) : null), [pageId, headers]);
+
+  const pages = useMemo(
+    () => [
+      { id: "home", label: "Home page" },
+      ...headers.map((h) => ({ id: `cat:${h._id}`, label: `${h.name} (category page)` })),
+      { id: "order", label: "Order details page" },
+    ],
+    [headers],
+  );
+
+  const spots = useMemo(() => {
+    if (pageId === "order") return [{ id: "main", label: "Banner on order page", max: MAX_SLIDER, store: "order" }];
+    return [
+      { id: "top", label: "Top slider", max: MAX_SLIDER, store: "hero" },
+      { id: "strip", label: "Banner strip", max: 1, store: "strip" },
+    ];
+  }, [pageId]);
+  const spot = spots.find((s) => s.id === spotId) || spots[0];
+
+  // which strip entries belong to this page
+  const stripTargetMatches = useCallback(
+    (b) => {
+      const t = norm(b.headerCategoryId);
+      if (pageId === "home") return !t || t === "all";
+      if (!header) return false;
+      return t === norm(header._id) || t === norm(header.slug) || t === norm(header.name);
+    },
+    [pageId, header],
+  );
+
+  const legacyLinkText = (b) => (b.linkType && b.linkType !== "none" && b.linkValue ? { linkType: b.linkType, linkValue: b.linkValue } : null);
+
+  const slugOf = (id) => headers.find((h) => String(h._id) === String(id))?.slug || "";
+
+  // --- load categories + settings once
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [treeRes, setRes] = await Promise.all([adminApi.getCategoryTree(), adminApi.getSettings()]);
+        if (!alive) return;
+        const tree = treeRes.data?.results || treeRes.data?.result || [];
+        setHeaders((Array.isArray(tree) ? tree : []).filter((h) => norm(h.name) !== "all" && norm(h.slug) !== "all"));
+        setSettings(setRes.data?.result || setRes.data || {});
+      } catch {
+        toast.error("Could not load. Please refresh the page.");
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  // --- load the banners of the chosen place
+  const loadSpot = useCallback(async () => {
+    if (!settings) return;
+    const seq = ++loadSeq.current;
+    setLoadingSpot(true);
+    setDirty(false);
+    try {
+      if (spot.store === "hero") {
+        const params = pageId === "home" ? { pageType: "home" } : { pageType: "header", headerId: pageId.slice(4) };
+        const res = await adminApi.getHeroConfig(params);
+        if (seq !== loadSeq.current) return;
+        const cfg = res.data?.result || res.data || {};
+        setItems(
+          (cfg.banners?.items || []).filter((b) => b?.imageUrl).map((b) => {
+            let legacy = !b.buttonLink ? legacyLinkText(b) : null;
+            let link = b.buttonLink || "";
+            // An older banner that opens a category tab or a product is shown as a normal choice, not as an "old link".
+            if (legacy?.linkType === "header") { link = `header:${legacy.linkValue}`; legacy = null; }
+            else if (legacy?.linkType === "product" && /^[a-f0-9]{24}$/i.test(String(legacy.linkValue))) { link = `/product/${legacy.linkValue}`; legacy = null; }
+            return { uid: uid(), image: b.imageUrl, link, status: b.status === "inactive" ? "inactive" : "active", legacy, extra: { title: b.title || "", subtitle: b.subtitle || "" } };
+          }),
+        );
+      } else if (spot.store === "strip") {
+        const all = settings.categoriesBanner?.banners || [];
+        setItems(
+          all.filter((b) => b?.image && stripTargetMatches(b)).map((b) => ({ uid: uid(), image: b.image, link: b.buttonLink || b.link || "", status: b.status === "inactive" ? "inactive" : "active", extra: b })),
+        );
+      } else {
+        const all = settings.orderStatusBanner?.banners || [];
+        setItems(all.filter((b) => b?.image).map((b) => ({ uid: uid(), image: b.image, link: b.link || "", status: b.status === "inactive" ? "inactive" : "active", extra: b })));
+      }
+    } catch {
+      if (seq === loadSeq.current) {
+        setItems([]);
+        toast.error("Could not load the banners of this page.");
+      }
+    } finally {
+      if (seq === loadSeq.current) setLoadingSpot(false);
+    }
+  }, [settings, spot.store, pageId, stripTargetMatches]);
+
+  useEffect(() => {
+    loadSpot();
+  }, [loadSpot]);
+
+  // warn before leaving with unsaved changes
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const h = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
+
+  const confirmLeave = () => !dirty || window.confirm("You have unsaved changes on this page. Leave without saving?");
+  const changePage = (id) => {
+    if (id === pageId || !confirmLeave()) return;
+    setPageId(id);
+    setSpotId(id === "order" ? "main" : "top");
+  };
+  const changeSpot = (id) => {
+    if (id === spotId || !confirmLeave()) return;
+    setSpotId(id);
+  };
+
+  const patchItem = (index, patch) => {
+    setItems((prev) => prev.map((it, i) => (i === index ? { ...it, ...patch } : it)));
+    setDirty(true);
+  };
+  const moveItem = (index, dir) => {
+    setItems((prev) => {
+      const j = index + dir;
+      if (j < 0 || j >= prev.length) return prev;
+      const next = prev.slice();
+      [next[index], next[j]] = [next[j], next[index]];
+      return next;
+    });
+    setDirty(true);
+  };
+  const removeItem = (index) => {
+    if (!window.confirm("Delete this banner? It disappears for customers after you press Save.")) return;
+    setItems((prev) => prev.filter((_, i) => i !== index));
+    setDirty(true);
+  };
+  const addUrls = (urls) => {
+    setItems((prev) => [...prev, ...urls.map((url) => ({ uid: uid(), image: url, link: "", status: "active", extra: {} }))].slice(0, Math.max(spot.max, prev.length)));
+    setDirty(true);
+  };
+
+  // --- save
+  const save = async () => {
+    for (const it of items) {
+      if (it.productPick && !it.link) return toast.error("Choose the product for the banner that says “A product…”, or change its link.");
+      if (it.link === "https://") return toast.error("Type the full link, or choose “No link”.");
+    }
+    setSaving(true);
+    try {
+      if (spot.store === "hero") {
+        const payload = items.map((it) => {
+          const isHeader = it.link.startsWith("header:");
+          const keepLegacy = it.legacy && !it.legacyCleared && !it.link;
+          return {
+            imageUrl: it.image,
+            title: it.extra?.title || "",
+            subtitle: it.extra?.subtitle || "",
+            linkType: keepLegacy ? it.legacy.linkType : isHeader ? "header" : "none",
+            linkValue: keepLegacy ? it.legacy.linkValue : isHeader ? it.link.slice(7) : "",
+            buttonLink: isHeader || keepLegacy ? "" : it.link,
+            status: it.status,
+          };
+        });
+        const body = pageId === "home" ? { pageType: "home" } : { pageType: "header", headerId: pageId.slice(4) };
+        await adminApi.setHeroConfig({ ...body, banners: { items: payload } });
+      } else if (spot.store === "strip") {
+        const current = settings.categoriesBanner?.banners || [];
+        const others = current.filter((b) => !stripTargetMatches(b));
+        const target = pageId === "home" ? "all" : String(header._id);
+        const mine = items.map((it) => ({
+          ...(it.extra || {}),
+          image: it.image,
+          headerCategoryId: target,
+          badgeText: it.extra?.badgeText || "PROMOTION",
+          title: it.extra?.title || "",
+          buttonText: it.extra?.buttonText || "Shop Now",
+          buttonLink: it.link.startsWith("header:") ? `/category/${slugOf(it.link.slice(7))}` : it.link || "/",
+          status: it.status,
+        }));
+        const clean = [...others, ...mine].map(({ _id, ...rest }) => rest);
+        const isVisible = turnOnStrips ? true : settings.categoriesBanner?.isVisible !== false;
+        const res = await adminApi.updateSettings({ categoriesBanner: { isVisible, banners: clean } });
+        setSettings((prev) => ({ ...prev, ...(res.data?.result || {}), categoriesBanner: { ...(prev.categoriesBanner || {}), isVisible, banners: clean } }));
+        setTurnOnStrips(false);
+      } else {
+        const banners = items.map((it) => ({
+          image: it.image,
+          link: it.link.startsWith("header:") ? `/category/${slugOf(it.link.slice(7))}` : it.link,
+          status: it.status,
+        }));
+        const isVisible = settings.orderStatusBanner?.isVisible !== false;
+        const res = await adminApi.updateSettings({ orderStatusBanner: { isVisible: turnOnStrips ? true : isVisible, banners } });
+        setSettings((prev) => ({ ...prev, ...(res.data?.result || {}), orderStatusBanner: { isVisible: turnOnStrips ? true : isVisible, banners } }));
+        setTurnOnStrips(false);
+      }
+      try { clearAllCache(); invalidateCache("/settings"); } catch { /* cache is optional */ }
+      setDirty(false);
+      toast.success("Saved. Customers will see the new banners.");
+      loadSpot();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Could not save. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const stripsOff = spot.store === "strip" && settings?.categoriesBanner?.isVisible === false;
+  const orderOff = spot.store === "order" && settings?.orderStatusBanner?.isVisible === false;
+  const slots = Math.max(0, spot.max - items.length);
+  const shownCount = items.filter((i) => i.status !== "inactive").length;
+
+  if (loading) {
+    return (
+      <div className="p-8 flex items-center justify-center min-h-[300px]"><Loader2 className="h-7 w-7 animate-spin text-indigo-600" /></div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 pb-24">
+      <Card className="p-5 bg-white border border-slate-200/80 rounded-2xl shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-indigo-50 rounded-xl text-indigo-600"><ImageIcon className="h-5 w-5" /></div>
+            <div>
+              <h1 className="text-lg font-black text-slate-900">Banner Manager</h1>
+              <p className="text-xs text-slate-500">All customer banners in one place. Pick a page, add pictures, set where each opens, and put them in the order you want.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={save}
+            disabled={!dirty || saving}
+            className="px-5 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 flex items-center gap-2 cursor-pointer disabled:cursor-default"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </Card>
+
+      <Card className="p-5 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-4">
+        <div className="flex flex-col md:flex-row md:items-end gap-3">
+          <div className="md:w-72">
+            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Page</label>
+            <select
+              value={pageId}
+              onChange={(e) => changePage(e.target.value)}
+              className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none cursor-pointer"
+            >
+              {pages.map((p) => (<option key={p.id} value={p.id}>{p.label}</option>))}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
+            {spots.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => changeSpot(s.id)}
+                className={cn("px-3.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer", s.id === spot.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">
+            {spot.max === 1 ? "This place shows 1 banner." : `Up to ${spot.max} banners, shown in this order and sliding one by one.`}
+            {" "}Best picture size <b>1920 × 1080 px (16:9)</b>. The whole picture is shown on every screen, nothing is cut.
+          </p>
+          <button
+            type="button"
+            onClick={() => (slots > 0 ? setShowAdd(true) : toast.info(spot.max === 1 ? "This place shows 1 banner. Delete the old one first, or replace it." : "Maximum banners reached."))}
+            className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="h-4 w-4" /> Add Banner
+          </button>
+        </div>
+
+        {(stripsOff || orderOff) && (
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{stripsOff ? "Banner strips are switched off for all pages." : "The order page banner is switched off."}</span>
+            <button type="button" onClick={() => { setTurnOnStrips(true); setDirty(true); }} className="font-bold underline cursor-pointer">{turnOnStrips ? "Will switch on when you Save" : "Switch on"}</button>
+          </div>
+        )}
+
+        {loadingSpot ? (
+          <div className="py-10 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-indigo-600" /></div>
+        ) : items.length === 0 ? (
+          <div className="text-center py-10 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            <ImageIcon className="h-8 w-8 text-slate-300 mx-auto mb-1.5" />
+            <p className="text-sm font-bold text-slate-700">No banner here yet</p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {spot.store === "hero" && pageId !== "home" ? "Customers see the default picture of this category until you add one." : "Customers see nothing here until you add one."}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {items.map((it, i) => (
+              <BannerRow key={it.uid} item={it} index={i} total={items.length} headers={headers} onChange={patchItem} onMove={moveItem} onRemove={removeItem} />
+            ))}
+            <p className="text-[11px] text-slate-400 pt-1">
+              {shownCount} of {items.length} shown to customers.
+              {spot.max === 1 && items.length > 1 ? " Only the first shown banner appears on this page." : ""}
+            </p>
+          </div>
+        )}
+      </Card>
+
+      {dirty && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-slate-900 text-white shadow-2xl">
+          <span className="text-xs font-semibold">You have unsaved changes</span>
+          <button type="button" onClick={save} disabled={saving} className="px-3 py-1 rounded-lg bg-white text-slate-900 text-xs font-bold cursor-pointer">{saving ? "Saving…" : "Save"}</button>
+          <button type="button" onClick={() => { if (window.confirm("Throw away the changes?")) loadSpot(); }} className="text-xs text-slate-300 hover:text-white cursor-pointer">Undo</button>
+        </div>
+      )}
+
+      {showAdd && <AddBannersModal slots={slots} onClose={() => setShowAdd(false)} onAdded={addUrls} />}
+    </div>
+  );
+}

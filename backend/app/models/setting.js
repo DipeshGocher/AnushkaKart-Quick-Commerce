@@ -354,6 +354,7 @@ const settingSchema = new mongoose.Schema(
                 {
                     image: { type: String, default: "" },
                     link: { type: String, default: "" },
+                    status: { type: String, enum: ["active", "inactive"], default: "active" },
                 },
             ],
         },
@@ -394,6 +395,8 @@ const settingSchema = new mongoose.Schema(
                     title: { type: String, default: "Everything you need, in one place" },
                     buttonText: { type: String, default: "Shop Now" },
                     buttonLink: { type: String, default: "/" },
+                    // "inactive" = hidden from customers (Banner Manager Show / Hide)
+                    status: { type: String, enum: ["active", "inactive"], default: "active" },
                 }
             ]
         },

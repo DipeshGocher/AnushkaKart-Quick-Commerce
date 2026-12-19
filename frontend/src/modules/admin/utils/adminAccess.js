@@ -94,6 +94,7 @@ const ROUTE_RULES = [
   [/^\/admin\/settings(\/|$)/, "settings"],
   [/^\/admin\/layout-branding(\/|$)/, "layout_branding"],
   [/^\/admin\/hero-categories(\/|$)/, "hero_banners"],
+  [/^\/admin\/banner-manager(\/|$)/, "hero_banners"],
   [/^\/admin\/store-banners(\/|$)/, "store_banners"],
   [/^\/admin\/faqs(\/|$)/, "faqs"],
   [/^\/admin\/legal-pages(\/|$)/, "legal_pages"],

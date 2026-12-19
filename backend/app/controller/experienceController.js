@@ -658,12 +658,13 @@ export const upsertHeroConfig = async (req, res) => {
           subtitle: b.subtitle || "",
           linkType: b.linkType || "none",
           linkValue: b.linkValue || "",
+          buttonLink: typeof b.buttonLink === "string" ? b.buttonLink.trim().slice(0, 500) : "",
           status: b.status || "active",
         }))
       : [];
 
-    // For header category pages: strictly single banner; for home: multiple banners allowed
-    const finalBannerItems = pageType === "header" ? bannerItems.slice(0, 1) : bannerItems;
+    // Home and category pages both take several banners now (the Banner Manager orders them); keep a sane cap.
+    const finalBannerItems = bannerItems.slice(0, 10);
 
     const cleanId = (v) => {
       if (!v) return null;
@@ -680,10 +681,11 @@ export const upsertHeroConfig = async (req, res) => {
       headerId: pageType === "header" ? headerId : null,
     };
 
-    const update = {
-      banners: { items: finalBannerItems },
-      categoryIds: ids,
-    };
+    // The slider banners are saved by the Banner Manager. Other editors (Page Content) do not send them: leave them alone then.
+    const update = {};
+    if (Array.isArray(banners?.items)) update.banners = { items: finalBannerItems };
+    // Only touch the category tiles when the caller really sent them (the Banner Manager sends banners only).
+    if (Array.isArray(categoryIds)) update.categoryIds = ids;
 
     if (typeof topDealsTitle === "string") {
       update.topDealsTitle = topDealsTitle.trim();
@@ -724,6 +726,7 @@ export const upsertHeroConfig = async (req, res) => {
                 subtitle: b.subtitle || "",
                 linkType: b.linkType || "none",
                 linkValue: b.linkValue || "",
+                buttonLink: typeof b.buttonLink === "string" ? b.buttonLink.trim().slice(0, 500) : "",
                 status: b.status || "active",
               }))
           : [],

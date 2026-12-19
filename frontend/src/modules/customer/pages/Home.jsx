@@ -717,7 +717,7 @@ const Home = () => {
           const banners = bannerConfig?.banners || [];
           // Look for banner specifically targeted for 'all' / empty
           const allBanner = banners.find((b) => {
-            if (!b || !b.image) return false;
+            if (!b || !b.image || b.status === 'inactive') return false;
             const target = String(b.headerCategoryId || '').trim().toLowerCase();
             return !target || target === 'all';
           });
@@ -738,13 +738,13 @@ const Home = () => {
           return (
             <div className="w-full max-w-none px-2.5 sm:px-4 md:px-6 my-2 sm:my-2.5">
               <div
-                className="w-full max-w-[1000px] mx-auto overflow-hidden rounded-xl md:rounded-2xl shadow-sm border border-slate-100/80 bg-white cursor-pointer hover:opacity-95 transition-all"
+                className="w-full max-w-[720px] mx-auto overflow-hidden rounded-xl md:rounded-2xl shadow-sm border border-slate-100/80 bg-white cursor-pointer hover:opacity-95 transition-all"
                 onClick={handleBannerClick}
               >
                 <img
                   src={bannerImg}
                   alt={allBanner?.title || "Anushka Connect Quick Commerce - Daily Essentials Delivered in Minutes"}
-                  className="w-full h-auto max-h-[220px] object-cover block"
+                  className="w-full h-auto block"
                   loading="lazy"
                   decoding="async"
                 />

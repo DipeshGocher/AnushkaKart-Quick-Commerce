@@ -11,6 +11,9 @@ const heroBannerItemSchema = new mongoose.Schema(
       default: "none",
     },
     linkValue: { type: String, trim: true },
+    // A page to open on tap, written as a path ("/offers", "/category/grocery", "/product/<id>") or a full https:// link.
+    // The customer web and apps read this first, then fall back to linkType / linkValue (older banners).
+    buttonLink: { type: String, trim: true, default: "" },
     status: {
       type: String,
       enum: ["active", "inactive"],
