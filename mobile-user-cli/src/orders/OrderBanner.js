@@ -5,7 +5,7 @@ import { useRouter, resolveHref } from "../navigation/router";
 import { useSettings } from "../settings/SettingsContext";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
 
-// Banner on the Order Details page. Admin sets it in Layout & Branding > Order Page Banner (16:9 pictures).
+// Banner on the Order Details page. Admin sets it in Layout & Branding > Order Page Banner (best size 1920 x 800; any shape shows in full and the page below moves).
 // One banner = a plain picture; more than one = they slide by themselves and by swiping, with dots.
 export default function OrderBanner({ horizontalPadding = 16 }) {
   const router = useRouter();
@@ -16,8 +16,11 @@ export default function OrderBanner({ horizontalPadding = 16 }) {
   const visible = cfg?.isVisible !== false && banners.length > 0;
 
   const width = screenWidth - horizontalPadding * 2;
-  const height = Math.round((width * 9) / 16);
   const [index, setIndex] = useState(0);
+  const [ratios, setRatios] = useState({});
+  // each banner is shown whole in its own shape; the page below moves down or up with the banner on screen
+  const heightOf = (i) => Math.round(width / (ratios[i] || 2.4));
+  const height = heightOf(Math.min(index, Math.max(0, banners.length - 1)));
   const scrollRef = useRef(null);
   const indexRef = useRef(0);
   indexRef.current = index;
@@ -57,8 +60,15 @@ export default function OrderBanner({ horizontalPadding = 16 }) {
         onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
       >
         {banners.map((b, i) => (
-          <Pressable key={`${b.image}${i}`} disabled={!b.link} onPress={() => open(b.link)} style={{ width, height }}>
-            <Image source={{ uri: applyCloudinaryTransform(b.image, IMAGE_PRESETS.BANNER) }} style={{ width, height, borderRadius: 14, backgroundColor: "#E2E8F0" }} contentFit="cover" />
+          <Pressable key={`${b.image}${i}`} disabled={!b.link} onPress={() => open(b.link)} style={{ width, height: heightOf(i) }}>
+            <Image source={{ uri: applyCloudinaryTransform(b.image, IMAGE_PRESETS.BANNER) }} style={{ width, height: heightOf(i), borderRadius: 14, backgroundColor: "#E2E8F0" }}
+              contentFit="cover"
+              onLoad={(e) => {
+                const w = e?.source?.width;
+                const h = e?.source?.height;
+                if (w && h) setRatios((r) => (r[i] === w / h ? r : { ...r, [i]: w / h }));
+              }}
+            />
           </Pressable>
         ))}
       </ScrollView>

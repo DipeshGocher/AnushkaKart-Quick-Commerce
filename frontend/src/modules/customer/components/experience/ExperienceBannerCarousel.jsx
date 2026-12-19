@@ -360,11 +360,11 @@ const ExperienceBannerCarousel = ({
                   ? {
                       width: `${desktopCardWidth}px`,
                       height: "auto",
-                      aspectRatio: bannerAspectRatios[bannerKey] || (isSectionBanner ? "2.85/1" : "16/9"),
+                      aspectRatio: bannerAspectRatios[bannerKey] || (isSectionBanner ? "2.85/1" : "2.4/1"),
                     }
                   : (isMobile && (stretchSingle || (edgeToEdge && !peekNext)))
-                  ? { width: containerWidth ? `${containerWidth}px` : "100vw", height: "auto", aspectRatio: bannerAspectRatios[bannerKey] || (isSectionBanner ? "2.85/1" : "16/9") }
-                  : { height: "auto", aspectRatio: bannerAspectRatios[bannerKey] || (isSectionBanner ? "2.85/1" : "16/9") }
+                  ? { width: containerWidth ? `${containerWidth}px` : "100vw", height: "auto", aspectRatio: bannerAspectRatios[bannerKey] || (isSectionBanner ? "2.85/1" : "2.4/1") }
+                  : { height: "auto", aspectRatio: bannerAspectRatios[bannerKey] || (isSectionBanner ? "2.85/1" : "2.4/1") }
               }
               className={cn(
                 "relative shrink-0 overflow-hidden flex items-center justify-center cursor-pointer transition-shadow",
