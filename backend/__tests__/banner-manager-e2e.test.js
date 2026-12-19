@@ -110,4 +110,24 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect(cfg.categoriesBanner.banners.map((b) => [b.headerCategoryId, b.status])).toEqual([["all", "active"], [headerId, "inactive"]]);
     expect(cfg.orderStatusBanner.banners.map((b) => [b.image, b.status])).toEqual([[img("o1"), "inactive"], [img("o2"), "active"]]);
   });
+
+  test("category sections (Home): own picture keeps its link, a hidden built-in picture is remembered, the Page Content save keeps them", async () => {
+    const other = await Category.create({ name: "Fashion", slug: "fashion", type: "header", status: "active" });
+    const sections = [
+      { headerId, headerName: "Electronics", banners: [{ imageUrl: img("sec-el"), title: "Electronics", linkType: "none", linkValue: "", buttonLink: "/offers", status: "active" }] },
+      { headerId: String(other._id), headerName: "Fashion", banners: [{ imageUrl: "default", title: "Fashion", linkType: "header", linkValue: String(other._id), buttonLink: "", status: "inactive" }] },
+    ];
+    const put = await putHero({ pageType: "home", categorySectionBanners: sections });
+    expect(put.status).toBe(200);
+    let got = (await publicHero({ pageType: "home" })).body;
+    got = (got.result || got).categorySectionBanners;
+    expect(got).toHaveLength(2);
+    expect(got[0].banners[0]).toMatchObject({ imageUrl: img("sec-el"), buttonLink: "/offers", status: "active" });
+    expect(got[1].banners[0]).toMatchObject({ imageUrl: "default", status: "inactive" });
+
+    // the Page Content editor no longer sends section banners: they must stay
+    await putHero({ pageType: "home", categoryIds: [] });
+    const doc = await HeroConfig.findOne({ pageType: "home" }).lean();
+    expect(doc.categorySectionBanners).toHaveLength(2);
+  });
 });

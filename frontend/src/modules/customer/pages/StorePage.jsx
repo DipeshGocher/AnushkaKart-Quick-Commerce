@@ -35,6 +35,12 @@ export default function StorePage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
+  // each store banner is shown whole in its own shape (best 1920 x 800); the page below moves with it
+  const [bannerRatios, setBannerRatios] = useState({});
+  const trackBannerRatio = (idx) => (e) => {
+    const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+    if (w && h) setBannerRatios((r) => (r[idx] === w / h ? r : { ...r, [idx]: w / h }));
+  };
 
   // 1. Fetch Seller Store Profile (by slug or ObjectId)
   useEffect(() => {
@@ -300,7 +306,7 @@ export default function StorePage() {
           <section className="mb-2 px-2 sm:px-4">
             {banners.length === 1 ? (
               // 1 Banner: single prominent showcase
-              <div className="relative w-full rounded-xl overflow-hidden bg-slate-200 shadow-xs aspect-[21/9] sm:aspect-[24/7]">
+              <div className="relative w-full rounded-xl overflow-hidden bg-slate-200 shadow-xs" style={{ aspectRatio: bannerRatios[0] || 2.4 }}>
                 {banners[0].linkUrl ? (
                   <Link
                     to={banners[0].linkUrl}
@@ -311,7 +317,7 @@ export default function StorePage() {
                       alt={
                         banners[0].title || seller?.shopName || "Store Banner"
                       }
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover" onLoad={trackBannerRatio(0)}
                     />
                   </Link>
                 ) : (
@@ -320,13 +326,13 @@ export default function StorePage() {
                     alt={
                       banners[0].title || seller?.shopName || "Store Banner"
                     }
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover" onLoad={trackBannerRatio(0)}
                   />
                 )}
               </div>
             ) : (
               // 2 or 3 Banners: carousel slider with indicator dots
-              <div className="relative w-full rounded-xl overflow-hidden bg-slate-200 shadow-xs aspect-[21/9] sm:aspect-[24/7] group">
+              <div className="relative w-full rounded-xl overflow-hidden bg-slate-200 shadow-xs group" style={{ aspectRatio: bannerRatios[activeBannerIdx] || 2.4 }}>
                 {banners.map((banner, idx) => {
                   const isActive = idx === activeBannerIdx;
                   return (
@@ -346,14 +352,14 @@ export default function StorePage() {
                           <img
                             src={banner.imageUrl}
                             alt={banner.title || `Banner ${idx + 1}`}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover" onLoad={trackBannerRatio(idx)}
                           />
                         </Link>
                       ) : (
                         <img
                           src={banner.imageUrl}
                           alt={banner.title || `Banner ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover" onLoad={trackBannerRatio(idx)}
                         />
                       )}
                     </div>

@@ -27,7 +27,6 @@ import {
   ScrollText,
   Image as ImageIcon,
   Palette,
-  Store,
   Calculator,
   CreditCard,
   Undo2,
@@ -93,7 +92,6 @@ const SupportTickets = React.lazy(() => import("../pages/SupportTickets"));
 const ReviewModeration = React.lazy(() => import("../pages/ReviewModeration"));
 const CouponManagement = React.lazy(() => import("../pages/CouponManagement"));
 const HeroCategoriesPerPage = React.lazy(() => import("../pages/HeroCategoriesPerPage"));
-const StoreBannerManager = React.lazy(() => import("../pages/StoreBannerManager"));
 const BannerManager = lazyWithRetry(() => import("../pages/BannerManager"));
 const NotificationComposer = React.lazy(
   () => import("../pages/NotificationComposer"),
@@ -294,15 +292,6 @@ const navItems = [
 
   },
   {
-    label: "Seller Store Banners",
-    module: "store_banners",
-    path: "/admin/store-banners",
-    icon: Store,
-    color: "blue",
-
-
-  },
-  {
     label: "FAQs",
     module: "faqs",
     path: "/admin/faqs",
@@ -345,7 +334,7 @@ export const adminRoutes = [
   { path: "experience-studio", element: <Navigate to="/admin/hero-categories" replace /> },
   { path: "hero-categories", element: <HeroCategoriesPerPage /> },
   { path: "banner-manager", element: <BannerManager /> },
-  { path: "store-banners", element: <StoreBannerManager /> },
+  { path: "store-banners", element: <Navigate to="/admin/banner-manager" replace /> },
   { path: "notifications", element: <NotificationComposer /> },
   { path: "offers", element: <OffersManagement /> },
   { path: "coupons", element: <CouponManagement /> },

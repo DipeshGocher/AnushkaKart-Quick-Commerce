@@ -35,6 +35,9 @@ const pastel = (hex) => {
 };
 const simple = (mid) => ["#ffffff", mid, mid, "#ffffff"];
 
+// same name rules as getHeaderCategoryConfig: these categories have a built-in section picture
+const NAMED_SECTION_PICTURE = /grocer|electr|mobil|phone|smartphon|beaut|cosmetic|skin|fashion|cloth|apparel|home|appliance|kitchen/i;
+
 export function getHeaderCategoryConfig(headerName = "", headerSlug = "", headerColor = "", cmsBanner = null) {
   const text = `${headerName} ${headerSlug}`.toLowerCase();
   if (/grocer/i.test(text)) return { color: "#15803d", gradient: ["#ffffff", "#dcfce7", "#d0f7dc", "#dcfce7", "#ffffff"], locations: [0, 0.12, 0.5, 0.88, 1], banner: BANNERS.grocery };
@@ -180,11 +183,16 @@ export default function HeaderCategorySections({ latitude, longitude, heroConfig
 
         const custom = (heroConfig?.categorySectionBanners || []).find((cs) => String(cs.headerId) === String(headerId));
         const customBanner = custom?.banners?.[0];
-        const activeCms = (Array.isArray(header?.banners) ? header.banners : []).filter((b) => b && b.imageUrl && b.status !== "inactive");
+        const activeCms = (Array.isArray(header?.banners) ? header.banners : []).filter((b) => b && b.imageUrl && b.imageUrl !== "default" && b.status !== "inactive");
         let banner = null; // { source, link }
+        // Banner Manager > Home page > Category sections ("default" = the admin only hid / kept the built-in picture)
+        const hasOwnPicture = !!(customBanner && customBanner.imageUrl && customBanner.imageUrl !== "default");
+        // categories with a built-in picture (Grocery, Electronics, Mobiles…) use it until the admin sets their own
+        const hasBuiltInPicture = NAMED_SECTION_PICTURE.test(`${headerName} ${header?.slug || ""}`) && !!config.banner;
         if (customBanner && customBanner.status === "inactive") banner = null;
-        else if (customBanner && customBanner.imageUrl)
-          banner = { source: { uri: customBanner.imageUrl }, link: { linkType: customBanner.linkType || "header", linkValue: customBanner.linkValue || headerId } };
+        else if (hasOwnPicture)
+          banner = { source: { uri: customBanner.imageUrl }, link: { linkType: customBanner.linkType || "header", linkValue: customBanner.linkValue || headerId, buttonLink: customBanner.buttonLink || "" } };
+        else if (hasBuiltInPicture) banner = { source: config.banner, link: { linkType: "header", linkValue: headerId } };
         else if (activeCms.length > 0)
           banner = { source: { uri: activeCms[0].imageUrl }, link: { ...activeCms[0], linkType: activeCms[0].linkType || "header", linkValue: activeCms[0].linkValue || headerId } };
         else if (header?.banner) banner = { source: { uri: header.banner }, link: { linkType: "header", linkValue: headerId } };
@@ -202,22 +210,7 @@ export default function HeaderCategorySections({ latitude, longitude, heroConfig
               <View style={{ marginBottom: 14 }}>
                 <SectionBanner source={banner.source} onPress={() => handleBannerPress(banner.link, { router, onSelectHeader })} />
               </View>
-            ) : (
-              <View style={{ paddingHorizontal: 16, marginBottom: 14 }}>
-                <Pressable onPress={() => headerId && router.push({ pathname: "/category/[header]", params: { header: String(headerId) } })} style={styles.noBanner}>
-                  <View style={[styles.noBannerIcon, { backgroundColor: `${config.color}15` }]}>
-                    <ImageOff size={22} color={config.color} strokeWidth={2} />
-                  </View>
-                  <View style={{ alignItems: "center" }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-                      <Text style={{ fontSize: 14, fontFamily: fonts.bold, color: "#1E293B" }}>Banner Unavailable</Text>
-                      <Text style={[styles.noBannerTag, { backgroundColor: `${config.color}18`, color: config.color }]}>{headerName.toUpperCase()}</Text>
-                    </View>
-                    <Text style={{ fontSize: 12, fontFamily: fonts.medium, color: "#64748B", marginTop: 2 }}>Set promotional banner from Admin CMS</Text>
-                  </View>
-                </Pressable>
-              </View>
-            )}
+            ) : null /* no banner for this section: nothing is shown (no placeholder for customers) */}
 
             {products.length > 0 ? (
               <FlatList

@@ -130,6 +130,8 @@ const RULES = [
   // ── People ──
   ["*", /^\/admin\/users(\/|$)/, "customers"],
   ["*", /^\/admin\/sellers\/[^/]+\/banners$/, ["sellers", "store_banners"]],
+  // the seller picker of the Banner Manager (read only)
+  [READ, /^\/admin\/sellers$/, ["sellers", "store_banners"]],
   ["*", /^\/admin\/sellers(\/|$)/, "sellers"],
   [READ, /^\/admin\/delivery-partners(\/|$)/, ["delivery_partners", "orders", "returns"]],
   ["*", /^\/admin\/delivery-partners(\/|$)/, "delivery_partners"],

@@ -31,6 +31,7 @@ export default function StoreScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
+  const [bannerRatios, setBannerRatios] = useState({}); // each store banner is shown whole in its own shape
 
   useEffect(() => {
     let alive = true;
@@ -116,7 +117,16 @@ export default function StoreScreen() {
 
   const bannerView = (banner, idx) => (
     <Pressable key={idx} onPress={() => openBanner(banner)} disabled={!banner.linkUrl} style={StyleSheet.absoluteFill}>
-      <Image source={{ uri: banner.imageUrl }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+      <Image
+        source={{ uri: banner.imageUrl }}
+        style={{ width: "100%", height: "100%" }}
+        contentFit="cover"
+        onLoad={(e) => {
+          const w = e?.source?.width;
+          const h = e?.source?.height;
+          if (w && h) setBannerRatios((r) => (r[idx] === w / h ? r : { ...r, [idx]: w / h }));
+        }}
+      />
     </Pressable>
   );
 
@@ -148,7 +158,7 @@ export default function StoreScreen() {
 
       {banners.length > 0 && (
         <View style={{ marginBottom: 8, paddingHorizontal: 8 }}>
-          <View style={styles.banner}>
+          <View style={[styles.banner, { aspectRatio: bannerRatios[Math.min(activeBannerIdx, banners.length - 1)] || 2.4 }]}>
             {banners.length === 1 ? (
               bannerView(banners[0], 0)
             ) : (

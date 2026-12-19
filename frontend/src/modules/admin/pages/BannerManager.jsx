@@ -5,12 +5,22 @@ import Card from "@shared/components/ui/Card";
 import { cn } from "@/lib/utils";
 import { clearAllCache, invalidateCache } from "@core/api/dedupe";
 import { adminApi } from "../services/adminApi";
+import { adminUsersApi } from "../services/api/usersApi";
+
+// Built-in pictures of the Home page category sections (shown when the admin has not set one)
+import freshGroceryAllBanner from "@/assets/banners/fresh_grocery_all_banner.jpg";
+import electronicsAllBanner from "@/assets/banners/electronics_all_banner.jpg";
+import mobilesAllBanner from "@/assets/banners/mobiles_all_banner.jpg";
+import beautyAllBanner from "@/assets/banners/beauty_all_banner.jpg";
+import fashionAllBanner from "@/assets/banners/fashion_all_banner.jpg";
+import homeAllBanner from "@/assets/banners/home_all_banner.jpg";
 
 /**
  * Banner Manager: every banner of the customer web + apps in ONE place, page by page.
- *   Home page      -> Top slider, Banner strip
- *   Category page  -> Top slider, Banner strip   (one page per category)
+ *   Home page      -> Top slider, Category sections (one banner per category), Below New Arrivals
+ *   Category page  -> Top slider, Below Top Deals   (one page per category)
  *   Order page     -> Order details banner
+ *   Seller store   -> up to 3 banners on a seller's store page
  * Each banner: small picture (best size 1920 x 800 px = 2.4:1), where it opens, Show / Hide, and its place in the order (up / down).
  * The data stays where it always was (HeroConfig for sliders, Settings for strips + order banner), so the
  * customer side keeps working as before.
@@ -25,6 +35,38 @@ const MIN_RATIO = 1.2;
 const MAX_RATIO = 4;
 const isBestShape = (w, h) => w > 0 && h > 0 && Math.abs(w / h - RATIO) <= RATIO_TOLERANCE;
 const isUsableShape = (w, h) => w > 0 && h > 0 && w / h >= MIN_RATIO && w / h <= MAX_RATIO;
+
+// same name rules as the customer web + apps use for the built-in section pictures
+const defaultSectionImage = (name = "", slug = "") => {
+  const text = `${name} ${slug}`.toLowerCase();
+  if (/grocer/.test(text)) return freshGroceryAllBanner;
+  if (/electr/.test(text)) return electronicsAllBanner;
+  if (/mobil|phone|smartphon/.test(text)) return mobilesAllBanner;
+  if (/beaut|cosmetic|skin/.test(text)) return beautyAllBanner;
+  if (/fashion|cloth|apparel/.test(text)) return fashionAllBanner;
+  if (/home|appliance|kitchen/.test(text)) return homeAllBanner;
+  return "";
+};
+
+// width / height of a picture file, and whether it is a usable banner shape
+const measureFile = (file) =>
+  new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve({ w: img.naturalWidth, h: img.naturalHeight }); };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve({ w: 0, h: 0 }); };
+    img.src = url;
+  });
+
+const SPOT_HINTS = {
+  "home:top": "The sliding banners at the very top of the Home page.",
+  "home:sections": "One banner above each category's products on the Home page (Groceries, Electronics…). Without your picture, the built-in picture is shown.",
+  "home:strip": "The single banner on the Home page after New Arrivals. Without your picture, the built-in Quick Commerce banner is shown.",
+  "cat:top": "The sliding banners at the top of this category's page.",
+  "cat:strip": "The single banner on this category's page between Top Deals and the product list.",
+  "order:main": "The banner shown on a customer's order details page.",
+  "seller:store": "Up to 3 banners at the top of this seller's store page.",
+};
 
 const uid = () => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const norm = (v) => String(v ?? "").trim().toLowerCase();
@@ -49,7 +91,7 @@ function linkKind(link) {
   return "custom";
 }
 
-function LinkPicker({ item, headers, onChange }) {
+function LinkPicker({ item, headers, onChange, allowExternal = true, disabled = false }) {
   const link = item.link || "";
   const kind = item.legacy && !item.legacyCleared ? "legacy" : linkKind(link);
   const [query, setQuery] = useState("");
@@ -89,7 +131,8 @@ function LinkPicker({ item, headers, onChange }) {
       <select
         value={item.productPick && !link ? "product" : kind}
         onChange={(e) => onKind(e.target.value)}
-        className="w-full max-w-[260px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none cursor-pointer"
+        disabled={disabled}
+        className="w-full max-w-[260px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 outline-none cursor-pointer disabled:opacity-60 disabled:cursor-default"
         aria-label="When tapped, open"
       >
         {item.legacy && !item.legacyCleared && <option value="legacy">Old link (keep)</option>}
@@ -99,7 +142,7 @@ function LinkPicker({ item, headers, onChange }) {
         ))}
         <option value="category">A category page…</option>
         <option value="product">A product…</option>
-        <option value="custom">Other link…</option>
+        {allowExternal && <option value="custom">Other link…</option>}
       </select>
 
       {kind === "category" && (
@@ -164,7 +207,7 @@ function LinkPicker({ item, headers, onChange }) {
 }
 
 // ---- one banner row (small) -----------------------------------------------
-function BannerRow({ item, index, total, headers, onChange, onMove, onRemove }) {
+function BannerRow({ item, index, total, headers, onChange, onMove, onRemove, noStatus = false, allowExternal = true }) {
   const [wrongRatio, setWrongRatio] = useState(false);
   return (
     <div className={cn("flex items-center gap-3 p-2 rounded-xl border bg-white", item.status === "inactive" ? "border-slate-200 opacity-60" : "border-slate-200")}>
@@ -193,11 +236,11 @@ function BannerRow({ item, index, total, headers, onChange, onMove, onRemove }) 
       </div>
 
       <div className="flex-1 min-w-0">
-        <LinkPicker item={item} headers={headers} onChange={(patch) => onChange(index, patch)} />
+        <LinkPicker item={item} headers={headers} allowExternal={allowExternal} onChange={(patch) => onChange(index, patch)} />
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
-        <button
+        {!noStatus && <button
           type="button"
           onClick={() => onChange(index, { status: item.status === "inactive" ? "active" : "inactive" })}
           className={cn("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer", item.status === "inactive" ? "bg-slate-100 text-slate-500" : "bg-emerald-50 text-emerald-700")}
@@ -205,11 +248,94 @@ function BannerRow({ item, index, total, headers, onChange, onMove, onRemove }) 
         >
           {item.status === "inactive" ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
           {item.status === "inactive" ? "Hidden" : "Shown"}
-        </button>
+        </button>}
         <button type="button" onClick={() => onRemove(index)} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer" aria-label="Delete banner">
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
+    </div>
+  );
+}
+
+// ---- one category section of the Home page (one banner each) ---------------
+function SectionRow({ row, headers, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+  const [wrongRatio, setWrongRatio] = useState(false);
+
+  const pick = async (file) => {
+    if (!file || !/^image\//.test(file.type)) return;
+    const { w, h } = await measureFile(file);
+    if (!isUsableShape(w, h)) {
+      toast.error(w ? `${w} × ${h} is too tall or too thin for a banner. Please use about 1920 × 800 px.` : "Could not read this picture.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("image", file);
+      const res = await adminApi.uploadExperienceBanner(fd);
+      const url = res.data?.result?.url || res.data?.url;
+      if (!url) throw new Error("no url");
+      onChange({ image: url, isDefault: false, link: row.link || `header:${row.headerId}` });
+    } catch {
+      toast.error("The picture could not be uploaded. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shown = row.status !== "inactive";
+  return (
+    <div className={cn("flex flex-wrap items-center gap-3 p-2 rounded-xl border bg-white border-slate-200", !shown && "opacity-60")}>
+      <div className="w-[120px] shrink-0">
+        <p className="text-xs font-black text-slate-800 truncate">{row.name}</p>
+        <p className={cn("text-[10px] font-bold", row.isDefault ? "text-slate-400" : "text-emerald-600")}>{row.isDefault ? (row.image ? "Built-in picture" : "No picture yet") : "Your picture"}</p>
+      </div>
+
+      <div className="relative shrink-0 w-[112px] rounded-lg overflow-hidden bg-slate-100 border border-slate-200" style={{ aspectRatio: "2.4 / 1" }}>
+        {row.image ? (
+          <img src={row.image} alt={`${row.name} section banner`} className="w-full h-full object-contain" onLoad={(e) => setWrongRatio(!isBestShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))} />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-slate-300"><ImageIcon className="h-5 w-5" /></div>
+        )}
+        {busy && <div className="absolute inset-0 bg-white/70 flex items-center justify-center"><Loader2 className="h-4 w-4 animate-spin text-indigo-600" /></div>}
+        {wrongRatio && !row.isDefault && (
+          <span title="Not 1920 × 800 (2.4:1). Customers still see all of it, but it is taller or shorter and the page below moves." className="absolute bottom-0.5 left-0.5 flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">
+            <AlertTriangle className="h-2.5 w-2.5" /> Other size
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1 shrink-0">
+        <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
+        <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer disabled:opacity-60 flex items-center gap-1">
+          <UploadCloud className="h-3.5 w-3.5" /> {row.isDefault ? "Set picture" : "Change picture"}
+        </button>
+        {!row.isDefault && (
+          <button type="button" onClick={() => onChange({ image: row.defaultImage, isDefault: true, link: `header:${row.headerId}` })} className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer text-left">
+            Use built-in picture
+          </button>
+        )}
+      </div>
+
+      <div className="flex-1 min-w-[180px]">
+        {row.isDefault ? (
+          <p className="text-[11px] text-slate-400">Opens the {row.name} tab. Set your own picture to choose another page.</p>
+        ) : (
+          <LinkPicker item={row} headers={headers} onChange={(patch) => onChange(patch)} />
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onChange({ status: shown ? "inactive" : "active" })}
+        className={cn("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer shrink-0", shown ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")}
+        title={shown ? "Shown to customers. Click to hide." : "Hidden from customers. Click to show."}
+      >
+        {shown ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+        {shown ? "Shown" : "Hidden"}
+      </button>
     </div>
   );
 }
@@ -353,6 +479,9 @@ export default function BannerManager() {
   const [saving, setSaving] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [turnOnStrips, setTurnOnStrips] = useState(false);
+  const [secRows, setSecRows] = useState([]); // Home page category sections
+  const [sellers, setSellers] = useState(null); // null = not allowed / not loaded
+  const [sellerId, setSellerId] = useState("");
   const loadSeq = useRef(0);
 
   const header = useMemo(() => (pageId.startsWith("cat:") ? headers.find((h) => String(h._id) === pageId.slice(4)) : null), [pageId, headers]);
@@ -362,15 +491,24 @@ export default function BannerManager() {
       { id: "home", label: "Home page" },
       ...headers.map((h) => ({ id: `cat:${h._id}`, label: `${h.name} (category page)` })),
       { id: "order", label: "Order details page" },
+      ...(sellers ? [{ id: "seller", label: "Seller store pages" }] : []),
     ],
-    [headers],
+    [headers, sellers],
   );
 
   const spots = useMemo(() => {
     if (pageId === "order") return [{ id: "main", label: "Banner on order page", max: MAX_SLIDER, store: "order" }];
+    if (pageId === "seller") return [{ id: "store", label: "Store banners", max: 3, store: "seller" }];
+    if (pageId === "home") {
+      return [
+        { id: "top", label: "Top slider", max: MAX_SLIDER, store: "hero" },
+        { id: "sections", label: "Category sections", max: 0, store: "sections" },
+        { id: "strip", label: "Below New Arrivals", max: 1, store: "strip" },
+      ];
+    }
     return [
       { id: "top", label: "Top slider", max: MAX_SLIDER, store: "hero" },
-      { id: "strip", label: "Banner strip", max: 1, store: "strip" },
+      { id: "strip", label: "Below Top Deals", max: 1, store: "strip" },
     ];
   }, [pageId]);
   const spot = spots.find((s) => s.id === spotId) || spots[0];
@@ -397,6 +535,14 @@ export default function BannerManager() {
       try {
         const [treeRes, setRes] = await Promise.all([adminApi.getCategoryTree(), adminApi.getSettings()]);
         if (!alive) return;
+        // seller list is only for people who may manage seller stores; if it is refused the option just stays hidden
+        adminUsersApi.getSellers().then((res) => {
+          if (!alive) return;
+          const raw = res.data?.results || res.data?.result || res.data?.data || (Array.isArray(res.data) ? res.data : []);
+          const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+          setSellers(list);
+          if (list[0]) setSellerId((prev) => prev || list[0]._id);
+        }).catch(() => {});
         const tree = treeRes.data?.results || treeRes.data?.result || [];
         setHeaders((Array.isArray(tree) ? tree : []).filter((h) => norm(h.name) !== "all" && norm(h.slug) !== "all"));
         setSettings(setRes.data?.result || setRes.data || {});
@@ -431,6 +577,37 @@ export default function BannerManager() {
             return { uid: uid(), image: b.imageUrl, link, status: b.status === "inactive" ? "inactive" : "active", legacy, extra: { title: b.title || "", subtitle: b.subtitle || "" } };
           }),
         );
+      } else if (spot.store === "sections") {
+        const res = await adminApi.getHeroConfig({ pageType: "home" });
+        if (seq !== loadSeq.current) return;
+        const cfg = res.data?.result || res.data || {};
+        const saved = Array.isArray(cfg.categorySectionBanners) ? cfg.categorySectionBanners : [];
+        setSecRows(
+          headers.map((h) => {
+            const entry = saved.find((c) => String(c.headerId) === String(h._id));
+            const b = entry?.banners?.[0];
+            const defaultImage = defaultSectionImage(h.name, h.slug);
+            const custom = b && b.imageUrl && b.imageUrl !== "default";
+            let link = `header:${h._id}`;
+            if (custom) {
+              if (b.buttonLink) link = b.buttonLink;
+              else if (b.linkType === "header" && b.linkValue) link = `header:${b.linkValue}`;
+              else if (b.linkType === "none") link = "";
+            }
+            return {
+              uid: uid(), headerId: String(h._id), name: h.name,
+              image: custom ? b.imageUrl : defaultImage, defaultImage, isDefault: !custom,
+              link, status: b?.status === "inactive" ? "inactive" : "active",
+            };
+          }),
+        );
+      } else if (spot.store === "seller") {
+        if (!sellerId) { setItems([]); } else {
+          const res = await adminUsersApi.getSellerStoreBanners(sellerId);
+          if (seq !== loadSeq.current) return;
+          const data = res.data?.result || res.data?.results || res.data?.data || res.data || {};
+          setItems((Array.isArray(data.storeBanners) ? data.storeBanners : []).filter((b) => b?.imageUrl).map((b) => ({ uid: uid(), image: b.imageUrl, link: b.linkUrl || "", status: "active", extra: { title: b.title || "" } })));
+        }
       } else if (spot.store === "strip") {
         const all = settings.categoriesBanner?.banners || [];
         setItems(
@@ -448,7 +625,7 @@ export default function BannerManager() {
     } finally {
       if (seq === loadSeq.current) setLoadingSpot(false);
     }
-  }, [settings, spot.store, pageId, stripTargetMatches]);
+  }, [settings, spot.store, pageId, stripTargetMatches, headers, sellerId]);
 
   useEffect(() => {
     loadSpot();
@@ -466,7 +643,15 @@ export default function BannerManager() {
   const changePage = (id) => {
     if (id === pageId || !confirmLeave()) return;
     setPageId(id);
-    setSpotId(id === "order" ? "main" : "top");
+    setSpotId(id === "order" ? "main" : id === "seller" ? "store" : "top");
+  };
+  const changeSeller = (id) => {
+    if (id === sellerId || !confirmLeave()) return;
+    setSellerId(id);
+  };
+  const patchSection = (index, patch) => {
+    setSecRows((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+    setDirty(true);
   };
   const changeSpot = (id) => {
     if (id === spotId || !confirmLeave()) return;
@@ -505,7 +690,33 @@ export default function BannerManager() {
     }
     setSaving(true);
     try {
-      if (spot.store === "hero") {
+      if (spot.store === "sections") {
+        const sections = secRows.map((row) => {
+          const own = `header:${row.headerId}`;
+          let banners = [];
+          if (row.isDefault) {
+            // the built-in picture needs no entry; only "Hidden" has to be remembered
+            if (row.status === "inactive") banners = [{ imageUrl: "default", title: row.name, linkType: "header", linkValue: row.headerId, buttonLink: "", status: "inactive" }];
+          } else {
+            const isHeader = row.link.startsWith("header:");
+            banners = [{
+              imageUrl: row.image, title: row.name,
+              linkType: isHeader ? "header" : "none", linkValue: isHeader ? row.link.slice(7) : "",
+              buttonLink: isHeader ? "" : row.link, status: row.status,
+            }];
+            if (row.link === own) banners[0].buttonLink = "";
+          }
+          return { headerId: row.headerId, headerName: row.name, banners };
+        });
+        await adminApi.setHeroConfig({ pageType: "home", categorySectionBanners: sections });
+      } else if (spot.store === "seller") {
+        const storeBanners = items.map((it) => ({
+          imageUrl: it.image,
+          title: it.extra?.title || "",
+          linkUrl: it.link.startsWith("header:") ? `/category/${slugOf(it.link.slice(7))}` : it.link,
+        }));
+        await adminUsersApi.updateSellerStoreBanners(sellerId, { storeBanners });
+      } else if (spot.store === "hero") {
         const payload = items.map((it) => {
           const isHeader = it.link.startsWith("header:");
           const keepLegacy = it.legacy && !it.legacyCleared && !it.link;
@@ -608,6 +819,14 @@ export default function BannerManager() {
               {pages.map((p) => (<option key={p.id} value={p.id}>{p.label}</option>))}
             </select>
           </div>
+          {pageId === "seller" && sellers && (
+            <div className="md:w-64">
+              <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Seller</label>
+              <select value={sellerId} onChange={(e) => changeSeller(e.target.value)} className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-800 outline-none cursor-pointer">
+                {sellers.map((sl) => (<option key={sl._id} value={sl._id}>{sl.shopName || sl.name || sl.email}</option>))}
+              </select>
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl w-fit">
             {spots.map((s) => (
               <button
@@ -624,16 +843,17 @@ export default function BannerManager() {
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">
-            {spot.max === 1 ? "This place shows 1 banner." : `Up to ${spot.max} banners, shown in this order and sliding one by one.`}
+            <b className="text-slate-700">{SPOT_HINTS[`${pageId.startsWith("cat:") ? "cat" : pageId}:${spot.id}`]}</b>{" "}
+            {spot.store === "sections" ? "" : spot.max === 1 ? "This place shows 1 banner." : `Up to ${spot.max} banners, shown in this order and sliding one by one.`}
             {" "}Best picture size <b>1920 × 800 px (2.4:1)</b>. The whole picture is shown on every screen, nothing is cut. A different shape (for example 16:9) also works: it shows taller and the page below moves down.
           </p>
-          <button
+          {spot.store !== "sections" && <button
             type="button"
             onClick={() => (slots > 0 ? setShowAdd(true) : toast.info(spot.max === 1 ? "This place shows 1 banner. Delete the old one first, or replace it." : "Maximum banners reached."))}
             className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="h-4 w-4" /> Add Banner
-          </button>
+          </button>}
         </div>
 
         {(stripsOff || orderOff) && (
@@ -646,18 +866,25 @@ export default function BannerManager() {
 
         {loadingSpot ? (
           <div className="py-10 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-indigo-600" /></div>
+        ) : spot.store === "sections" ? (
+          <div className="space-y-2">
+            {secRows.map((row, i) => (
+              <SectionRow key={row.uid} row={row} headers={headers} onChange={(patch) => patchSection(i, patch)} />
+            ))}
+            {secRows.length === 0 && <p className="text-xs text-slate-400">No categories yet.</p>}
+          </div>
         ) : items.length === 0 ? (
           <div className="text-center py-10 bg-slate-50 rounded-xl border border-dashed border-slate-200">
             <ImageIcon className="h-8 w-8 text-slate-300 mx-auto mb-1.5" />
             <p className="text-sm font-bold text-slate-700">No banner here yet</p>
             <p className="text-xs text-slate-400 mt-0.5">
-              {spot.store === "hero" && pageId !== "home" ? "Customers see the default picture of this category until you add one." : "Customers see nothing here until you add one."}
+              {spot.store === "hero" && pageId !== "home" ? "Customers see the default picture of this category until you add one." : spot.store === "strip" && pageId === "home" ? "Customers see the built-in Quick Commerce banner until you add one." : "Customers see nothing here until you add one."}
             </p>
           </div>
         ) : (
           <div className="space-y-2">
             {items.map((it, i) => (
-              <BannerRow key={it.uid} item={it} index={i} total={items.length} headers={headers} onChange={patchItem} onMove={moveItem} onRemove={removeItem} />
+              <BannerRow key={it.uid} item={it} index={i} total={items.length} headers={headers} onChange={patchItem} onMove={moveItem} onRemove={removeItem} noStatus={spot.store === "seller"} allowExternal={spot.store !== "seller"} />
             ))}
             <p className="text-[11px] text-slate-400 pt-1">
               {shownCount} of {items.length} shown to customers.

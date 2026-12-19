@@ -47,6 +47,9 @@ const hexToPastelGradient = (hexColor) => {
   return `linear-gradient(180deg, #ffffff 0%, ${pastelRgb} 14%, ${pastelRgb} 86%, #ffffff 100%)`;
 };
 
+// same name rules as getHeaderCategoryConfig below: these categories have a built-in section picture
+const NAMED_SECTION_PICTURE = /grocer|electr|mobil|phone|smartphon|beaut|cosmetic|skin|fashion|cloth|apparel|home|appliance|kitchen/i;
+
 const getHeaderCategoryConfig = (headerName = "", headerSlug = "", headerColor = "", cmsBanner = null) => {
   const text = `${headerName} ${headerSlug}`.toLowerCase();
 
@@ -371,19 +374,33 @@ const HeaderCategoryProductsSection = ({ latitude, longitude, heroConfig = null 
         const customCmsBanner = customSectionConfig?.banners?.[0];
 
         const activeCmsBanners = (Array.isArray(header?.banners) ? header.banners : []).filter(
-          (b) => b && b.imageUrl && b.status !== "inactive"
+          (b) => b && b.imageUrl && b.imageUrl !== "default" && b.status !== "inactive"
         );
         let sectionBanners = [];
+        // Banner Manager > Home page > Category sections. "default" = the admin only hid / kept the built-in picture.
+        const hasOwnPicture = !!(customCmsBanner && customCmsBanner.imageUrl && customCmsBanner.imageUrl !== "default");
+        // categories with a built-in picture (Grocery, Electronics, Mobiles…) always use it until the admin sets their own
+        const hasBuiltInPicture = NAMED_SECTION_PICTURE.test(`${headerName} ${header?.slug || ""}`) && !!config.banner;
         if (customCmsBanner && customCmsBanner.status === "inactive") {
           // the admin set this section's banner to "Hide": show no banner here (not even the default one)
           sectionBanners = [];
-        } else if (customCmsBanner && customCmsBanner.imageUrl) {
+        } else if (hasOwnPicture) {
           sectionBanners = [
             {
               imageUrl: customCmsBanner.imageUrl,
               title: customCmsBanner.title || headerName,
               linkType: customCmsBanner.linkType || "header",
               linkValue: customCmsBanner.linkValue || headerId,
+              buttonLink: customCmsBanner.buttonLink || "",
+            },
+          ];
+        } else if (hasBuiltInPicture) {
+          sectionBanners = [
+            {
+              imageUrl: config.banner,
+              title: config.bannerAlt || headerName,
+              linkType: "header",
+              linkValue: headerId,
             },
           ];
         } else if (activeCmsBanners.length > 0) {
@@ -448,49 +465,7 @@ const HeaderCategoryProductsSection = ({ latitude, longitude, heroConfig = null 
                       showContentOverlay={false}
                     />
                   </div>
-                ) : (
-                  /* Banner Unavailable Placeholder Div (allows setting banner from Admin CMS) */
-                  <div className="px-4 lg:px-0 mb-3.5">
-                    <div
-                      onClick={() => {
-                        if (headerId) {
-                          window.scrollTo(0, 0);
-                          navigate("/category/" + headerId);
-                        }
-                      }}
-                      className="group relative w-full overflow-hidden rounded-2xl border-2 border-dashed border-slate-300/80 bg-white/70 backdrop-blur-sm shadow-[0_4px_16px_rgba(0,0,0,0.03)] cursor-pointer hover:border-slate-400/80 hover:bg-white/90 transition-all p-5 flex flex-col sm:flex-row items-center justify-center gap-3 text-center sm:text-left min-h-[105px] active:scale-[0.99]"
-                    >
-                      <div
-                        className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 shadow-sm transition-transform group-hover:scale-105"
-                        style={{
-                          backgroundColor: `${config.color}15`,
-                          color: config.color,
-                        }}
-                      >
-                        <ImageOff size={22} className="stroke-[2]" />
-                      </div>
-                      <div className="flex flex-col">
-                        <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                          <span className="text-[14px] font-bold text-slate-800">
-                            Banner Unavailable
-                          </span>
-                          <span
-                            className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                            style={{
-                              backgroundColor: `${config.color}18`,
-                              color: config.color,
-                            }}
-                          >
-                            {headerName}
-                          </span>
-                        </div>
-                        <p className="text-[12px] font-medium text-slate-500 mt-0.5">
-                          Set promotional banner from Admin CMS
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                ) : null /* no banner for this section: nothing is shown (no placeholder for customers) */}
 
                 {/* Products Row or Placeholder for empty products */}
                 {displayProducts.length > 0 ? (

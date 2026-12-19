@@ -675,32 +675,6 @@ export default function HeroCategoriesPerPage() {
 
     setSaving(true);
     try {
-      const cleanedSectionBanners =
-        editingRow.pageType === "home"
-          ? formSectionBanners
-              .map((sec) => {
-                const b = sec.banners?.[0];
-                const hasCustom = b && b.imageUrl && !b.isDefault;
-                return {
-                  headerId: sec.headerId,
-                  headerName: sec.headerName,
-                  banners: hasCustom
-                    ? [
-                        {
-                          imageUrl: b.imageUrl,
-                          title: b.title || sec.headerName,
-                          subtitle: b.subtitle || "",
-                          linkType: b.linkType || "header",
-                          linkValue: b.linkValue || String(sec.headerId),
-                          status: b.status || "active",
-                        },
-                      ]
-                    : [],
-                };
-              })
-              .filter((sec) => sec.banners.length > 0)
-          : [];
-
       await adminApi.setHeroConfig({
         pageType: editingRow.pageType,
         headerId: editingRow.headerId || undefined,
@@ -729,7 +703,6 @@ export default function HeroCategoriesPerPage() {
         topDealsPriceColor: formTopDealsPriceColor,
         bestSellingTitle: formBestSellingTitle,
         bestSellingCategoryIds: formBestSellingCategoryIds,
-        categorySectionBanners: cleanedSectionBanners,
         curatedDeals: {
           enabled: formCuratedDealsEnabled,
           title: formCuratedDealsTitle.trim(),
@@ -925,12 +898,6 @@ export default function HeroCategoriesPerPage() {
           label: "Best Selling",
           icon: HiOutlineStar,
           count: formBestSellingCategoryIds.length,
-        },
-        {
-          id: "sectionBanners",
-          label: "Section Banners",
-          icon: HiOutlineTag,
-          count: formSectionBanners.filter((s) => s.banners?.[0]?.imageUrl).length,
         },
       ];
     } else {
@@ -2002,169 +1969,6 @@ export default function HeroCategoriesPerPage() {
 
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
             <span className="text-xs text-slate-500 font-medium">Press Save to show these on the Home page.</span>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
-            >
-              {saving ? (
-                <>
-                  <HiOutlineArrowPath className="h-4 w-4 animate-spin" />
-                  <span>Saving Changes...</span>
-                </>
-              ) : (
-                <>
-                  <HiOutlineCheck className="h-4 w-4 stroke-[2.5]" />
-                  <span>Save Configuration</span>
-                </>
-              )}
-            </button>
-          </div>
-        </Card>
-      )}
-
-      {/* ── 8. TAB 4 (HOME ONLY): CATEGORY SECTION BANNERS ── */}
-      {activeTab === "sectionBanners" && editingRow?.pageType === "home" && (
-        <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
-          <div className="pb-4 border-b border-slate-100">
-            <h2 className="text-base font-black text-slate-900">
-              Section Banners (Home page)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              One banner above each category section on the Home page (Groceries, Electronics...). Set a banner to Hide to remove it from the app.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            {formSectionBanners.map((sec, secIdx) => {
-              const banner = sec.banners?.[0] || emptyBannerItem();
-              return (
-                <div
-                  key={sec.headerId}
-                  className="p-5 bg-slate-50/70 border border-slate-200/80 rounded-2xl relative"
-                >
-                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-200/60">
-                    <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-2">
-                      <HiOutlineTag className="h-4 w-4 text-indigo-600" />
-                      {sec.headerName} banner
-                    </span>
-                    {banner.imageUrl && banner.isDefault ? (
-                      <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                        Default banner
-                      </span>
-                    ) : null}
-                    {banner.imageUrl && !banner.isDefault ? (
-                      <div className="w-36">
-                        <ThemedSelect
-                          value={banner.status === "inactive" ? "inactive" : "active"}
-                          onChange={(e) => updateSectionBannerItem(secIdx, { status: e.target.value })}
-                          data-testid={"section-banner-status-" + secIdx}
-                          className={showHideCls}
-                        >
-                          <option value="active">Show</option>
-                          <option value="inactive">Hide</option>
-                        </ThemedSelect>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-col md:flex-row items-start md:items-center gap-5">
-                    <div className="w-full md:w-56 h-28 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0 shadow-2xs relative">
-                      {banner.imageUrl ? (
-                        <img
-                          src={banner.imageUrl}
-                          alt={banner.title || sec.headerName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <HiOutlinePhoto className="h-8 w-8 text-slate-300" />
-                      )}
-                      {banner.isUploading && (
-                        <div className="absolute inset-0 bg-white/80 backdrop-blur-xs flex items-center justify-center">
-                          <HiOutlineArrowPath className="h-6 w-6 text-indigo-600 animate-spin" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex-1 min-w-0 space-y-3 w-full">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          id={`section-banner-file-${secIdx}`}
-                          onChange={(e) =>
-                            handleSectionBannerFileChange(
-                              secIdx,
-                              e.target.files?.[0]
-                            )
-                          }
-                        />
-                        <label
-                          htmlFor={`section-banner-file-${secIdx}`}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold cursor-pointer hover:bg-indigo-700 shadow-2xs active:scale-95 transition-all"
-                        >
-                          {banner.imageUrl ? "Replace Image" : "Upload Banner"}
-                        </label>
-                        {!banner.isDefault && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const def = getDefaultSectionBannerForCategory(
-                                sec.headerName,
-                                sec.headerName
-                              );
-                              updateSectionBannerItem(secIdx, {
-                                imageUrl: def,
-                                isDefault: true,
-                              });
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
-                          >
-                            Reset to Default
-                          </button>
-                        )}
-                        <span className="text-[11px] font-medium text-slate-400">
-                          Best size 1200 × 300 px
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                        <input
-                          value={banner.imageUrl || ""}
-                          onChange={(e) =>
-                            updateSectionBannerItem(secIdx, {
-                              imageUrl: e.target.value,
-                              isDefault: false,
-                            })
-                          }
-                          className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                          placeholder="Picture link (or press Upload Banner)"
-                        />
-                        <input
-                          value={banner.linkValue || ""}
-                          onChange={(e) =>
-                            updateSectionBannerItem(secIdx, {
-                              linkValue: e.target.value,
-                            })
-                          }
-                          className="w-full px-3 py-2 bg-white rounded-xl text-xs font-medium border border-slate-200 outline-none focus:border-indigo-500"
-                          placeholder="Where it opens, e.g. /category/electronics"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Bottom Save Action Bar */}
-          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 font-medium">
-              Press Save to show these banners on the Home page.
-            </span>
             <button
               type="button"
               onClick={handleSave}

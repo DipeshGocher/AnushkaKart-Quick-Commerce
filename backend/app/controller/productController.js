@@ -2690,7 +2690,7 @@ export const getHeaderProducts = async (req, res) => {
         (homeHeroConfig?.categorySectionBanners || []).forEach((cs) => {
           if (cs.headerId) {
             const activeItems = (cs.banners || []).filter(
-              (b) => b.status !== "inactive" && b.imageUrl
+              (b) => b.status !== "inactive" && b.imageUrl && b.imageUrl !== "default"
             );
             if (activeItems.length > 0) {
               bannerByHeaderId.set(cs.headerId.toString(), activeItems[0].imageUrl);
