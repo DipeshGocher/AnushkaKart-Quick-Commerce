@@ -61,14 +61,12 @@ const ExperienceBannerCarousel = ({
   const getVisibleCardsCount = React.useCallback(() => {
     if (isMobile) return 1;
     const w = containerWidth || (typeof window !== "undefined" ? window.innerWidth : 1200);
-    if (w >= 1400) {
-      return Math.min(4, Math.max(1, totalItems));
-    }
-    if (w >= 900) {
-      return Math.min(3, Math.max(1, totalItems));
-    }
-    return Math.min(2, Math.max(1, totalItems));
-  }, [isMobile, containerWidth, totalItems]);
+    // Section banners keep the same small card size as the top slider, even when there is only one banner
+    const cap = (n) => (isSectionBanner ? n : Math.min(n, Math.max(1, totalItems)));
+    if (w >= 1400) return cap(4);
+    if (w >= 900) return cap(3);
+    return cap(2);
+  }, [isMobile, containerWidth, totalItems, isSectionBanner]);
 
   const numVisible = getVisibleCardsCount();
   const maxActiveIndex = isMobile
@@ -272,6 +270,12 @@ const ExperienceBannerCarousel = ({
   const desktopCardWidth = React.useMemo(() => {
     if (isMobile || !containerWidth) return 0;
     
+    // Section banners (desktop): always one small "slot" card like the top slider, starting from the left.
+    // More banners than slots -> scroll to the right.
+    if (isSectionBanner) {
+      return Math.max(200, Math.floor((containerWidth - (numVisible - 1) * slideGap) / numVisible));
+    }
+
     const standard3SlotWidth = Math.floor((containerWidth - 2 * slideGap) / 3);
     
     if (totalItems === 1) {
@@ -290,7 +294,7 @@ const ExperienceBannerCarousel = ({
     const totalGaps = (currentNumVisible - 1) * slideGap;
     const slotWidth = Math.max(200, Math.floor((containerWidth - totalGaps) / currentNumVisible));
     return totalItems <= numVisible ? Math.min(slotWidth, 420) : slotWidth;
-  }, [isMobile, containerWidth, totalItems, numVisible, slideGap, stretchSingle]);
+  }, [isMobile, containerWidth, totalItems, numVisible, slideGap, stretchSingle, isSectionBanner]);
 
   if (!items.length) return null;
 
@@ -319,13 +323,13 @@ const ExperienceBannerCarousel = ({
             ? "px-0"
             : totalItems === 1
             ? "px-3.5 sm:px-4 md:px-0 flex justify-center"
-            : !isMobile && totalItems === 2
+            : !isMobile && totalItems === 2 && !isSectionBanner
             ? "px-4 md:px-0 flex justify-center"
             : "pl-3.5 sm:pl-4 md:pl-0"
         )}
       >
         <motion.div
-          drag={!isMobile && totalItems <= 2 ? false : (maxActiveIndex > 0 ? "x" : false)}
+          drag={!isMobile && totalItems <= 2 && !isSectionBanner ? false : (maxActiveIndex > 0 ? "x" : false)}
           dragConstraints={{ left: cardStep ? -(maxActiveIndex * cardStep) : 0, right: 0 }}
           dragElastic={0.12}
           dragMomentum={false}
@@ -336,7 +340,7 @@ const ExperienceBannerCarousel = ({
           animate={controls}
           className={cn(
             "flex items-start",
-            !isMobile && maxActiveIndex === 0 ? "w-full justify-center" : ""
+            !isMobile && maxActiveIndex === 0 ? (isSectionBanner ? "w-full justify-start" : "w-full justify-center") : ""
           )}
           style={
             !isMobile && maxActiveIndex === 0
@@ -395,6 +399,8 @@ const ExperienceBannerCarousel = ({
                     : fullWidth
                     ? "w-[90vw] aspect-[2.5/1] sm:aspect-[2.8/1]"
                     : "w-[85vw] aspect-[2.5/1] sm:aspect-[2.8/1]"
+                  : isSectionBanner
+                  ? "h-auto"
                   : totalItems === 1
                   ? stretchSingle
                     ? isSectionBanner ? "w-full h-[135px] lg:h-[155px]" : "w-full h-[180px] lg:h-[220px] xl:h-[260px]"

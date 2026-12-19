@@ -719,7 +719,7 @@ export const upsertHeroConfig = async (req, res) => {
         banners: Array.isArray(cs.banners)
           ? cs.banners
               .filter((b) => b && b.imageUrl)
-              .slice(0, 1)
+              .slice(0, 6) // a section can scroll through a few pictures (Banner Manager > Category sections)
               .map((b) => ({
                 imageUrl: b.imageUrl,
                 title: b.title || "",

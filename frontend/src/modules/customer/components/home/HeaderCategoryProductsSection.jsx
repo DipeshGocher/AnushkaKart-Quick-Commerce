@@ -371,29 +371,33 @@ const HeaderCategoryProductsSection = ({ latitude, longitude, heroConfig = null 
         const customSectionConfig = (heroConfig?.categorySectionBanners || []).find(
           (cs) => String(cs.headerId) === String(headerId)
         );
-        const customCmsBanner = customSectionConfig?.banners?.[0];
+        const customBannerList = Array.isArray(customSectionConfig?.banners) ? customSectionConfig.banners : [];
+        // own pictures set in Banner Manager (one or many); they scroll to the right when there are more than fit
+        const ownPictures = customBannerList.filter(
+          (b) => b && b.imageUrl && b.imageUrl !== "default" && b.status !== "inactive"
+        );
 
         const activeCmsBanners = (Array.isArray(header?.banners) ? header.banners : []).filter(
           (b) => b && b.imageUrl && b.imageUrl !== "default" && b.status !== "inactive"
         );
         let sectionBanners = [];
         // Banner Manager > Home page > Category sections. "default" = the admin only hid / kept the built-in picture.
-        const hasOwnPicture = !!(customCmsBanner && customCmsBanner.imageUrl && customCmsBanner.imageUrl !== "default");
+        const hasOwnPicture = ownPictures.length > 0;
+        // every picture of this section is set to Hide (a hidden built-in one is stored as imageUrl "default")
+        const allHidden = customBannerList.length > 0 && customBannerList.every((b) => b && b.status === "inactive");
         // categories with a built-in picture (Grocery, Electronics, Mobiles…) always use it until the admin sets their own
         const hasBuiltInPicture = NAMED_SECTION_PICTURE.test(`${headerName} ${header?.slug || ""}`) && !!config.banner;
-        if (customCmsBanner && customCmsBanner.status === "inactive") {
+        if (hasOwnPicture) {
+          sectionBanners = ownPictures.map((b) => ({
+            imageUrl: b.imageUrl,
+            title: b.title || headerName,
+            linkType: b.linkType || "header",
+            linkValue: b.linkValue || headerId,
+            buttonLink: b.buttonLink || "",
+          }));
+        } else if (allHidden) {
           // the admin set this section's banner to "Hide": show no banner here (not even the default one)
           sectionBanners = [];
-        } else if (hasOwnPicture) {
-          sectionBanners = [
-            {
-              imageUrl: customCmsBanner.imageUrl,
-              title: customCmsBanner.title || headerName,
-              linkType: customCmsBanner.linkType || "header",
-              linkValue: customCmsBanner.linkValue || headerId,
-              buttonLink: customCmsBanner.buttonLink || "",
-            },
-          ];
         } else if (hasBuiltInPicture) {
           sectionBanners = [
             {
@@ -454,7 +458,7 @@ const HeaderCategoryProductsSection = ({ latitude, longitude, heroConfig = null 
                 {sectionBanners.length > 0 ? (
                   <div className="px-0 md:px-4 lg:px-0 mb-3.5">
                     <ExperienceBannerCarousel
-                      items={sectionBanners.slice(0, 1)}
+                      items={sectionBanners}
                       fullWidth
                       edgeToEdge={false}
                       peekNext={false}

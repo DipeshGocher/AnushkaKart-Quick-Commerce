@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, StyleSheet, ScrollView, useWindowDimensions } from "react-native";
 import { Image } from "../Img";
 import { useRouter } from "../../navigation/router";
 import LinearGradient from "react-native-linear-gradient";
@@ -51,10 +51,10 @@ export function getHeaderCategoryConfig(headerName = "", headerSlug = "", header
 }
 
 // One banner of a section (web ExperienceBannerCarousel, single banner, full width, no dots).
-export function SectionBanner({ source, onPress }) {
+export function SectionBanner({ source, onPress, width }) {
   const [ratio, setRatio] = useState(2.4);
   return (
-    <Pressable onPress={onPress} style={[styles.banner, { aspectRatio: ratio }]}>
+    <Pressable onPress={onPress} style={[styles.banner, width ? { width } : null, { aspectRatio: ratio }]}>
       <Image
         source={source}
         style={StyleSheet.absoluteFill}
@@ -79,6 +79,7 @@ export default function HeaderCategorySections({ latitude, longitude, heroConfig
   const [sections, setSections] = useState(memoryCache || []);
   const [loading, setLoading] = useState(!memoryCache);
   const [retry, setRetry] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
 
   useEffect(() => {
     let cancelled = false;
@@ -182,22 +183,25 @@ export default function HeaderCategorySections({ latitude, longitude, heroConfig
         const config = getHeaderCategoryConfig(headerName, header?.slug || "", header?.headerColor || "", header?.banner || null);
 
         const custom = (heroConfig?.categorySectionBanners || []).find((cs) => String(cs.headerId) === String(headerId));
-        const customBanner = custom?.banners?.[0];
+        const customList = Array.isArray(custom?.banners) ? custom.banners : [];
+        // own pictures set in Banner Manager (one or many); several scroll sideways
+        const ownPictures = customList.filter((b) => b && b.imageUrl && b.imageUrl !== "default" && b.status !== "inactive");
         const activeCms = (Array.isArray(header?.banners) ? header.banners : []).filter((b) => b && b.imageUrl && b.imageUrl !== "default" && b.status !== "inactive");
-        let banner = null; // { source, link }
+        let banners = []; // [{ source, link }]
         // Banner Manager > Home page > Category sections ("default" = the admin only hid / kept the built-in picture)
-        const hasOwnPicture = !!(customBanner && customBanner.imageUrl && customBanner.imageUrl !== "default");
+        const hasOwnPicture = ownPictures.length > 0;
+        const allHidden = customList.length > 0 && customList.every((b) => b && b.status === "inactive");
         // categories with a built-in picture (Grocery, Electronics, Mobiles…) use it until the admin sets their own
         const hasBuiltInPicture = NAMED_SECTION_PICTURE.test(`${headerName} ${header?.slug || ""}`) && !!config.banner;
-        if (customBanner && customBanner.status === "inactive") banner = null;
-        else if (hasOwnPicture)
-          banner = { source: { uri: customBanner.imageUrl }, link: { linkType: customBanner.linkType || "header", linkValue: customBanner.linkValue || headerId, buttonLink: customBanner.buttonLink || "" } };
-        else if (hasBuiltInPicture) banner = { source: config.banner, link: { linkType: "header", linkValue: headerId } };
+        if (hasOwnPicture)
+          banners = ownPictures.map((b) => ({ source: { uri: b.imageUrl }, link: { linkType: b.linkType || "header", linkValue: b.linkValue || headerId, buttonLink: b.buttonLink || "" } }));
+        else if (allHidden) banners = [];
+        else if (hasBuiltInPicture) banners = [{ source: config.banner, link: { linkType: "header", linkValue: headerId } }];
         else if (activeCms.length > 0)
-          banner = { source: { uri: activeCms[0].imageUrl }, link: { ...activeCms[0], linkType: activeCms[0].linkType || "header", linkValue: activeCms[0].linkValue || headerId } };
-        else if (header?.banner) banner = { source: { uri: header.banner }, link: { linkType: "header", linkValue: headerId } };
-        else if (config.banner) banner = { source: config.banner, link: { linkType: "header", linkValue: headerId } };
-        if (banner?.source?.uri) banner.source = { uri: applyCloudinaryTransform(banner.source.uri, IMAGE_PRESETS.BANNER) };
+          banners = [{ source: { uri: activeCms[0].imageUrl }, link: { ...activeCms[0], linkType: activeCms[0].linkType || "header", linkValue: activeCms[0].linkValue || headerId } }];
+        else if (header?.banner) banners = [{ source: { uri: header.banner }, link: { linkType: "header", linkValue: headerId } }];
+        else if (config.banner) banners = [{ source: config.banner, link: { linkType: "header", linkValue: headerId } }];
+        banners = banners.map((b) => (b.source?.uri ? { ...b, source: { uri: applyCloudinaryTransform(b.source.uri, IMAGE_PRESETS.BANNER) } } : b));
 
         return (
           <LinearGradient key={headerId || headerName} colors={config.gradient} locations={config.locations || [0, 0.14, 0.86, 1]} style={styles.section}>
@@ -206,10 +210,16 @@ export default function HeaderCategorySections({ latitude, longitude, heroConfig
               <Text style={styles.heading}>{headerName}</Text>
             </View>
 
-            {banner ? (
+            {banners.length === 1 ? (
               <View style={{ marginBottom: 14 }}>
-                <SectionBanner source={banner.source} onPress={() => handleBannerPress(banner.link, { router, onSelectHeader })} />
+                <SectionBanner source={banners[0].source} onPress={() => handleBannerPress(banners[0].link, { router, onSelectHeader })} />
               </View>
+            ) : banners.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 10, alignItems: "flex-start" }} style={{ marginBottom: 14 }}>
+                {banners.map((b, i) => (
+                  <SectionBanner key={i} width={Math.round(windowWidth * 0.84)} source={b.source} onPress={() => handleBannerPress(b.link, { router, onSelectHeader })} />
+                ))}
+              </ScrollView>
             ) : null /* no banner for this section: nothing is shown (no placeholder for customers) */}
 
             {products.length > 0 ? (

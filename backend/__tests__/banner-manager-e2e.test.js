@@ -130,4 +130,15 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     const doc = await HeroConfig.findOne({ pageType: "home" }).lean();
     expect(doc.categorySectionBanners).toHaveLength(2);
   });
+
+  test("category sections: one section keeps several pictures in order (up to 6) so customers can scroll them", async () => {
+    const pics = Array.from({ length: 8 }, (_, i) => ({ imageUrl: img(`multi-${i}`), buttonLink: i === 1 ? "/offers" : "", linkType: "none", status: i === 2 ? "inactive" : "active" }));
+    const put = await putHero({ pageType: "home", categorySectionBanners: [{ headerId, headerName: "Electronics", banners: pics }] });
+    expect(put.status).toBe(200);
+    let got = (await publicHero({ pageType: "home" })).body;
+    got = (got.result || got).categorySectionBanners[0].banners;
+    expect(got.map((b) => b.imageUrl)).toEqual(pics.slice(0, 6).map((b) => b.imageUrl));
+    expect(got[1].buttonLink).toBe("/offers");
+    expect(got[2].status).toBe("inactive");
+  });
 });

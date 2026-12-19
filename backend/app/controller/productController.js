@@ -2694,7 +2694,7 @@ export const getHeaderProducts = async (req, res) => {
             );
             if (activeItems.length > 0) {
               bannerByHeaderId.set(cs.headerId.toString(), activeItems[0].imageUrl);
-              bannersByHeaderId.set(cs.headerId.toString(), [activeItems[0]]);
+              bannersByHeaderId.set(cs.headerId.toString(), activeItems.slice(0, 6));
             }
           }
         });

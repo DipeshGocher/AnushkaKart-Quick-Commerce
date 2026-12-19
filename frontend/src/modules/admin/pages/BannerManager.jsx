@@ -257,18 +257,21 @@ function BannerRow({ item, index, total, headers, onChange, onMove, onRemove, no
   );
 }
 
-// ---- one category section of the Home page (one banner each) ---------------
+const MAX_SECTION_PICTURES = 6;
+
+// ---- one category section of the Home page (one or more pictures each) ---------------
 function SectionRow({ row, headers, onChange }) {
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
   const [wrongRatio, setWrongRatio] = useState(false);
 
-  const pick = async (file) => {
-    if (!file || !/^image\//.test(file.type)) return;
+  const extras = row.extras || [];
+  const uploadFile = async (file) => {
+    if (!file || !/^image\//.test(file.type)) return null;
     const { w, h } = await measureFile(file);
     if (!isUsableShape(w, h)) {
       toast.error(w ? `${w} × ${h} is too tall or too thin for a banner. Please use about 1920 × 800 px.` : "Could not read this picture.");
-      return;
+      return null;
     }
     setBusy(true);
     try {
@@ -277,16 +280,33 @@ function SectionRow({ row, headers, onChange }) {
       const res = await adminApi.uploadExperienceBanner(fd);
       const url = res.data?.result?.url || res.data?.url;
       if (!url) throw new Error("no url");
-      onChange({ image: url, isDefault: false, link: row.link || `header:${row.headerId}` });
+      return url;
     } catch {
       toast.error("The picture could not be uploaded. Please try again.");
+      return null;
     } finally {
       setBusy(false);
     }
   };
+  const pick = async (file) => {
+    const url = await uploadFile(file);
+    if (url) onChange({ image: url, isDefault: false, link: row.link || `header:${row.headerId}` });
+  };
+  const addExtra = async (file) => {
+    if (extras.length + 1 >= MAX_SECTION_PICTURES) return;
+    const url = await uploadFile(file);
+    if (url) onChange({ extras: [...extras, { uid: uid(), image: url, link: `header:${row.headerId}`, status: "active" }] });
+  };
+  const patchExtra = (i, p) => onChange({ extras: extras.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+  const removeExtra = (i) => {
+    if (!window.confirm("Delete this picture? It disappears for customers after you press Save.")) return;
+    onChange({ extras: extras.filter((_, j) => j !== i) });
+  };
+  const extraInputRef = useRef(null);
 
   const shown = row.status !== "inactive";
   return (
+    <div className="space-y-1.5">
     <div className={cn("flex flex-wrap items-center gap-3 p-2 rounded-xl border bg-white border-slate-200", !shown && "opacity-60")}>
       <div className="w-[120px] shrink-0">
         <p className="text-xs font-black text-slate-800 truncate">{row.name}</p>
@@ -313,7 +333,7 @@ function SectionRow({ row, headers, onChange }) {
           <UploadCloud className="h-3.5 w-3.5" /> {row.isDefault ? "Set picture" : "Change picture"}
         </button>
         {!row.isDefault && (
-          <button type="button" onClick={() => onChange({ image: row.defaultImage, isDefault: true, link: `header:${row.headerId}` })} className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer text-left">
+          <button type="button" onClick={() => onChange({ image: row.defaultImage, isDefault: true, link: `header:${row.headerId}`, extras: [] })} className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer text-left">
             Use built-in picture
           </button>
         )}
@@ -336,6 +356,34 @@ function SectionRow({ row, headers, onChange }) {
         {shown ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
         {shown ? "Shown" : "Hidden"}
       </button>
+    </div>
+
+    {extras.map((x, i) => {
+      const xShown = x.status !== "inactive";
+      return (
+        <div key={x.uid} className={cn("flex flex-wrap items-center gap-3 p-2 ml-6 rounded-xl border bg-white border-slate-200", !xShown && "opacity-60")}>
+          <div className="w-[96px] shrink-0 text-[10px] font-bold text-slate-500">{row.name}<br />picture {i + 2}</div>
+          <div className="shrink-0 w-[112px] rounded-lg overflow-hidden bg-slate-100 border border-slate-200" style={{ aspectRatio: "2.4 / 1" }}>
+            <img src={x.image} alt={`${row.name} picture ${i + 2}`} className="w-full h-full object-contain" />
+          </div>
+          <div className="flex-1 min-w-[180px]"><LinkPicker item={x} headers={headers} onChange={(p) => patchExtra(i, p)} /></div>
+          <button type="button" onClick={() => patchExtra(i, { status: xShown ? "inactive" : "active" })} className={cn("flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer shrink-0", xShown ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500")}>
+            {xShown ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {xShown ? "Shown" : "Hidden"}
+          </button>
+          <button type="button" onClick={() => removeExtra(i)} className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 cursor-pointer shrink-0" title="Delete this picture"><Trash2 className="h-4 w-4" /></button>
+        </div>
+      );
+    })}
+
+    {!row.isDefault && extras.length + 1 < MAX_SECTION_PICTURES && (
+      <div className="ml-6">
+        <input ref={extraInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { addExtra(e.target.files?.[0]); e.target.value = ""; }} />
+        <button type="button" disabled={busy} onClick={() => extraInputRef.current?.click()} className="px-3 py-1.5 rounded-lg border border-dashed border-indigo-300 text-indigo-700 hover:bg-indigo-50 text-[11px] font-bold cursor-pointer disabled:opacity-60 flex items-center gap-1">
+          <Plus className="h-3.5 w-3.5" /> Add another picture to {row.name} (customers scroll sideways)
+        </button>
+      </div>
+    )}
     </div>
   );
 }
@@ -585,7 +633,9 @@ export default function BannerManager() {
         setSecRows(
           headers.map((h) => {
             const entry = saved.find((c) => String(c.headerId) === String(h._id));
-            const b = entry?.banners?.[0];
+            const ownList = (entry?.banners || []).filter((x) => x && x.imageUrl && x.imageUrl !== "default");
+            const b = entry?.banners?.[0]?.imageUrl === "default" ? entry.banners[0] : ownList[0] || entry?.banners?.[0];
+            const toLink = (x) => (x.buttonLink ? x.buttonLink : x.linkType === "header" && x.linkValue ? `header:${x.linkValue}` : x.linkType === "none" ? "" : `header:${h._id}`);
             const defaultImage = defaultSectionImage(h.name, h.slug);
             const custom = b && b.imageUrl && b.imageUrl !== "default";
             let link = `header:${h._id}`;
@@ -598,6 +648,7 @@ export default function BannerManager() {
               uid: uid(), headerId: String(h._id), name: h.name,
               image: custom ? b.imageUrl : defaultImage, defaultImage, isDefault: !custom,
               link, status: b?.status === "inactive" ? "inactive" : "active",
+              extras: custom ? ownList.slice(1, MAX_SECTION_PICTURES).map((x) => ({ uid: uid(), image: x.imageUrl, link: toLink(x), status: x.status === "inactive" ? "inactive" : "active" })) : [],
             };
           }),
         );
@@ -684,6 +735,12 @@ export default function BannerManager() {
 
   // --- save
   const save = async () => {
+    for (const r of secRows) {
+      for (const x of r.extras || []) {
+        if (x.productPick && !x.link) return toast.error(`Choose the product for the ${r.name} picture that says “A product…”, or change its link.`);
+        if (x.link === "https://") return toast.error("Type the full link, or choose “No link”.");
+      }
+    }
     for (const it of items) {
       if (it.productPick && !it.link) return toast.error("Choose the product for the banner that says “A product…”, or change its link.");
       if (it.link === "https://") return toast.error("Type the full link, or choose “No link”.");
@@ -705,6 +762,14 @@ export default function BannerManager() {
               buttonLink: isHeader ? "" : row.link, status: row.status,
             }];
             if (row.link === own) banners[0].buttonLink = "";
+            (row.extras || []).forEach((x) => {
+              const xHeader = x.link.startsWith("header:");
+              banners.push({
+                imageUrl: x.image, title: row.name,
+                linkType: xHeader ? "header" : "none", linkValue: xHeader ? x.link.slice(7) : "",
+                buttonLink: xHeader || x.link === own ? "" : x.link, status: x.status,
+              });
+            });
           }
           return { headerId: row.headerId, headerName: row.name, banners };
         });
