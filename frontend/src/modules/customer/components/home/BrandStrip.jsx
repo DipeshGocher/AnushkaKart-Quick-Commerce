@@ -4,7 +4,7 @@ import { customerApi } from "../../services/customerApi";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "@/core/utils/imageUtils";
 
 // "Favourite Brands" of a header category page: the brands the admin linked to this header (Admin > Brands),
-// in one row that scrolls sideways. A tap opens the Brand Store page of the brand. Nothing is shown without brands.
+// 5 in a row (more on a wide screen); more than a row goes to the next row. A tap opens the Brand Store page of the brand. Nothing is shown without brands.
 const cache = new Map();
 
 export default function BrandStrip({ headerId }) {
@@ -35,14 +35,14 @@ export default function BrandStrip({ headerId }) {
   return (
     <section className="mx-auto mt-5 w-full max-w-[1100px]" data-testid="brand-strip">
       <h2 className="px-4 text-[18px] font-bold leading-6 tracking-tight text-slate-900">Favourite Brands</h2>
-      <div className="mt-2.5 flex gap-2.5 overflow-x-auto px-4 pb-1 no-scrollbar">
+      <div className="mt-2.5 grid grid-cols-5 gap-2.5 px-4 md:grid-cols-6 lg:grid-cols-8" data-testid="brand-grid">
         {brands.map((b) => (
           <button
             key={String(b._id || b.slug)}
             type="button"
             aria-label={b.name}
             onClick={() => navigate(`/brand/${b.slug}`)}
-            className="flex h-[calc((100vw-72px)/5*0.95)] w-[calc((100vw-72px)/5)] shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-[#F6F5F1] p-[5px] cursor-pointer md:h-[100px] md:w-[104px]"
+            className="flex aspect-[1/0.95] w-full min-w-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-[#F6F5F1] p-[5px] cursor-pointer"
           >
             {b.logo ? (
               <img src={applyCloudinaryTransform(b.logo, IMAGE_PRESETS.CATEGORY_TILE)} alt={b.name} loading="lazy" decoding="async" className="h-full w-full object-contain" />

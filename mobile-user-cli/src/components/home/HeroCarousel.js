@@ -33,7 +33,7 @@ export default function HeroCarousel({ items, onPressItem, fullWidth = false }) 
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         renderItem={({ item, index: i }) => (
-          <Pressable onPress={() => onPressItem?.(item)} style={[styles.card, { width: itemWidth, aspectRatio: ratios[i] || 2.4 }]}>
+          <Pressable onPress={() => onPressItem?.(item)} style={[styles.card, { width: itemWidth, aspectRatio: ratios[i] || 2 }]}>
             <Image
               source={{ uri: applyCloudinaryTransform(item.imageUrl, IMAGE_PRESETS.BANNER) }}
               style={StyleSheet.absoluteFill}

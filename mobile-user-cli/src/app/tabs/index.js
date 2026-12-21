@@ -142,7 +142,7 @@ export default function HomeScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); clearApiCache(); load(); }} />}
           contentContainerStyle={{ paddingBottom: 24 }}
         >
-          <HeroCarousel items={homeBanners} onPressItem={onBannerPress} />
+          <HeroCarousel fullWidth items={homeBanners} onPressItem={onBannerPress} />
           <HomeHeaderTiles headers={tabs} />
           <DealsOfTheDay products={dealProducts} title={dealsTitle} />
           <BrandMarquee config={heroConfig.brandMarquee} />

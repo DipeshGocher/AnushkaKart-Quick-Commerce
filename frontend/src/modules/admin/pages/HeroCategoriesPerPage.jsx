@@ -793,7 +793,7 @@ export default function HeroCategoriesPerPage() {
           <div className="rounded-2xl overflow-hidden border border-black/10" style={{ backgroundColor: ensureValidHex(formMarqueeBg, "#F1F5F9") }}>
             <div className="flex gap-3 py-3.5 px-3 overflow-hidden">
               {["Brand 1", "Brand 2", "Brand 3", "Brand 4", "Brand 5", "Brand 6"].map((n) => (
-                <div key={n} className="h-[44px] w-[84px] shrink-0 rounded-[10px] bg-white flex items-center justify-center text-[10px] font-bold text-slate-400">{n}</div>
+                <div key={n} className="h-[34px] w-[84px] shrink-0 flex items-center justify-center text-[11px] font-black text-slate-500">{n}</div>
               ))}
             </div>
             <p className="px-3 pb-2 text-[10px] font-semibold text-slate-500">How the strip looks (the real logos move from right to left)</p>

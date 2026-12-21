@@ -13,15 +13,15 @@ import { adminUsersApi } from "../services/api/usersApi";
  *   Category page  -> Top slider, Below Top Deals   (one page per category)
  *   Order page     -> Order details banner
  *   Seller store   -> up to 3 banners on a seller's store page
- * Each banner: small picture (best size 1920 x 800 px = 2.4:1), where it opens, Show / Hide, and its place in the order (up / down).
+ * Each banner: small picture (best size 1600 x 800 px = 2:1), where it opens, Show / Hide, and its place in the order (up / down).
  * The data stays where it always was (HeroConfig for sliders, Settings for strips + order banner), so the
  * customer side keeps working as before.
  */
 
 const MAX_SLIDER = 10;
-// Best size 1920 x 800 px (2.4:1). Other shapes (for example 16:9) are accepted too: the customer apps show the whole
+// Best size 1600 x 800 px (2:1). Other shapes (for example 16:9) are accepted too: the customer apps show the whole
 // picture in its own shape and the page below simply moves down or up. Only absurd shapes are refused.
-const RATIO = 2.4;
+const RATIO = 2;
 const RATIO_TOLERANCE = 0.2;
 const MIN_RATIO = 1.2;
 const MAX_RATIO = 4;
@@ -190,7 +190,7 @@ function BannerRow({ item, index, total, headers, onChange, onMove, onRemove, no
         </button>
       </div>
 
-      <div className="relative shrink-0 w-[112px] rounded-lg overflow-hidden bg-slate-100 border border-slate-200" style={{ aspectRatio: "2.4 / 1" }}>
+      <div className="relative shrink-0 w-[112px] rounded-lg overflow-hidden bg-slate-100 border border-slate-200" style={{ aspectRatio: "2 / 1" }}>
         <img
           src={item.image}
           alt={`Banner ${index + 1}`}
@@ -198,7 +198,7 @@ function BannerRow({ item, index, total, headers, onChange, onMove, onRemove, no
           onLoad={(e) => setWrongRatio(!isBestShape(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))}
         />
         {wrongRatio && (
-          <span title="This picture is not 1920 × 800 (2.4:1). Customers still see all of it, but it is taller or shorter than the others and the page below moves. Best size: 1920 × 800 px." className="absolute bottom-0.5 left-0.5 flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">
+          <span title="This picture is not 1600 × 800 (2:1). Customers still see all of it, but it is taller or shorter than the others and the page below moves. Best size: 1600 × 800 px." className="absolute bottom-0.5 left-0.5 flex items-center gap-0.5 px-1 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">
             <AlertTriangle className="h-2.5 w-2.5" /> Other size
           </span>
         )}
@@ -287,7 +287,7 @@ function AddBannersModal({ slots, onClose, onAdded }) {
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div>
             <h3 className="text-base font-black text-slate-900">Upload banners</h3>
-            <p className="text-xs text-slate-500">Choose one or more pictures. Best size 1920 × 800 px (2.4:1). Other sizes also work, but they show taller or shorter. {slots} more can be added here.</p>
+            <p className="text-xs text-slate-500">Choose one or more pictures. Best size 1600 × 800 px (2:1). Other sizes also work, but they show taller or shorter. {slots} more can be added here.</p>
           </div>
           <button type="button" disabled={busy} onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer" aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
@@ -296,7 +296,7 @@ function AddBannersModal({ slots, onClose, onAdded }) {
           <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-indigo-50 border border-indigo-100 text-xs text-indigo-900">
             <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-indigo-600" />
             <div>
-              <p className="font-bold">For the best view use 1920 × 800 px (2.4:1)</p>
+              <p className="font-bold">For the best view use 1600 × 800 px (2:1)</p>
               <p className="text-indigo-700 mt-0.5">A bigger picture such as 16:9 is also fine. It is shown fully and the sections below move down a little, nothing is cut.</p>
             </div>
           </div>
@@ -317,7 +317,7 @@ function AddBannersModal({ slots, onClose, onAdded }) {
             <div className="space-y-1.5">
               {files.map((f) => (
                 <div key={f.id} className="flex items-center gap-2.5 p-1.5 rounded-lg border border-slate-200">
-                  <div className="w-[72px] shrink-0 rounded overflow-hidden bg-slate-100" style={{ aspectRatio: "2.4 / 1" }}>
+                  <div className="w-[72px] shrink-0 rounded overflow-hidden bg-slate-100" style={{ aspectRatio: "2 / 1" }}>
                     <img src={f.preview} alt="" className="w-full h-full object-contain" />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -325,11 +325,11 @@ function AddBannersModal({ slots, onClose, onAdded }) {
                     {f.broken ? (
                       <p className="text-[11px] text-rose-600">Could not read this picture</p>
                     ) : f.best ? (
-                      <p className="text-[11px] text-emerald-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> {f.w} × {f.h} · 2.4:1 ✓</p>
+                      <p className="text-[11px] text-emerald-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> {f.w} × {f.h} · 2:1 ✓</p>
                     ) : f.ok ? (
-                      <p className="text-[11px] text-amber-600">{f.w} × {f.h} will work, but it shows taller or shorter than 1920 × 800 and the page below moves.</p>
+                      <p className="text-[11px] text-amber-600">{f.w} × {f.h} will work, but it shows taller or shorter than 1600 × 800 and the page below moves.</p>
                     ) : (
-                      <p className="text-[11px] text-rose-600">{f.w} × {f.h} is too tall or too thin for a banner. Please use about 1920 × 800 px.</p>
+                      <p className="text-[11px] text-rose-600">{f.w} × {f.h} is too tall or too thin for a banner. Please use about 1600 × 800 px.</p>
                     )}
                   </div>
                   <button type="button" disabled={busy} onClick={() => { URL.revokeObjectURL(f.preview); setFiles((prev) => prev.filter((x) => x.id !== f.id)); }} className="p-1 rounded hover:bg-slate-100 cursor-pointer" aria-label="Remove"><X className="h-3.5 w-3.5 text-slate-500" /></button>
@@ -682,7 +682,7 @@ export default function BannerManager() {
           <p className="text-xs text-slate-500">
             <b className="text-slate-700">{SPOT_HINTS[`${pageId.startsWith("cat:") ? "cat" : pageId}:${spot.id}`]}</b>{" "}
             {spot.max === 1 ? "This place shows 1 banner." : `Up to ${spot.max} banners, shown in this order and sliding one by one.`}
-            {" "}Best picture size <b>1920 × 800 px (2.4:1)</b>. The whole picture is shown on every screen, nothing is cut. A different shape (for example 16:9) also works: it shows taller and the page below moves down.
+            {" "}Best picture size <b>1600 × 800 px (2:1)</b>. The whole picture is shown on every screen, nothing is cut. A different shape (for example 16:9) also works: it shows taller and the page below moves down.
           </p>
           <button
             type="button"

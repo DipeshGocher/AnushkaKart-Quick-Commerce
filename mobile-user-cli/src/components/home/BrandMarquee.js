@@ -9,8 +9,8 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils"
 // sets the background colour and can hide it: Admin CMS > Page Content > Home Page > Brand Strip).
 let cached = null;
 let cachedAt = 0;
-const SPEED = 40; // pixels per second
-const GAP = 12;
+const SPEED = 75; // pixels per second
+const GAP = 28;
 const isHex = (v) => typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
 
 export default function BrandMarquee({ config }) {
@@ -77,8 +77,9 @@ export default function BrandMarquee({ config }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: 18, paddingVertical: 14, overflow: "hidden" },
+  wrap: { marginTop: 18, paddingVertical: 16, overflow: "hidden" },
   track: { flexDirection: "row", alignSelf: "flex-start" },
   set: { flexDirection: "row", flexShrink: 0 },
-  card: { width: 92, height: 54, marginRight: GAP, borderRadius: 10, backgroundColor: "#FFFFFF", padding: 8, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  // just the logo picture on the strip colour: no box, no card behind it
+  card: { width: 92, height: 40, marginRight: GAP, alignItems: "center", justifyContent: "center" },
 });

@@ -5,7 +5,7 @@ import { useRouter, resolveHref } from "../navigation/router";
 import { useSettings } from "../settings/SettingsContext";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
 
-// Banner on the Order Details page. Admin sets it in Layout & Branding > Order Page Banner (best size 1920 x 800; any shape shows in full and the page below moves).
+// Banner on the Order Details page. Admin sets it in Layout & Branding > Order Page Banner (best size 1600 x 800; any shape shows in full and the page below moves).
 // One banner = a plain picture; more than one = they slide by themselves and by swiping, with dots.
 export default function OrderBanner({ horizontalPadding = 16 }) {
   const router = useRouter();
@@ -19,7 +19,7 @@ export default function OrderBanner({ horizontalPadding = 16 }) {
   const [index, setIndex] = useState(0);
   const [ratios, setRatios] = useState({});
   // each banner is shown whole in its own shape; the page below moves down or up with the banner on screen
-  const heightOf = (i) => Math.round(width / (ratios[i] || 2.4));
+  const heightOf = (i) => Math.round(width / (ratios[i] || 2));
   const height = heightOf(Math.min(index, Math.max(0, banners.length - 1)));
   const scrollRef = useRef(null);
   const indexRef = useRef(0);

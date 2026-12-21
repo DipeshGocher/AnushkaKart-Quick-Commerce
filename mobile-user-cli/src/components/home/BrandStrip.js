@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { Image } from "../Img";
 import { useRouter } from "../../navigation/router";
 import { customerApi } from "../../api/customerApi";
@@ -7,7 +7,7 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils"
 import { fonts } from "../../theme";
 
 // "Favourite Brands" of a header category page: the brands the admin linked to this header (Admin > Brands),
-// in two rows that scroll sideways. A tap opens the Brand Store page of the brand.
+// 5 in a row; more than 5 go to the next row. A tap opens the Brand Store page of the brand.
 const cache = new Map();
 const CARD_BG = "#F6F5F1"; // off-white, the same for every brand
 
@@ -43,7 +43,7 @@ export default function BrandStrip({ headerId, cardW: cardWidth }) {
   return (
     <View style={styles.section}>
       <Text style={styles.title}>Favourite Brands</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
+      <View style={styles.grid}>
         {brands.map((b, i) => (
           <Pressable
             key={String(b._id || b.slug)}
@@ -58,12 +58,13 @@ export default function BrandStrip({ headerId, cardW: cardWidth }) {
             )}
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
     </View>
   );
 }
 const styles = StyleSheet.create({
   section: { marginTop: 18 },
+  grid: { flexDirection: "row", flexWrap: "wrap", columnGap: 10, rowGap: 10, paddingHorizontal: 16 },
   title: { paddingHorizontal: 16, marginBottom: 10, fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: "#0F172A", letterSpacing: -0.3 },
   card: { borderRadius: 8, padding: 5, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 1, borderColor: "#E2E8F0" },
   logoText: { fontFamily: fonts.black, fontSize: 10, color: "#0F172A", textAlign: "center" },

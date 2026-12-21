@@ -4,7 +4,7 @@ import { Image } from "../Img";
 
 // One banner (full width, shows the whole picture in its own shape).
 export function SectionBanner({ source, onPress, width }) {
-  const [ratio, setRatio] = useState(2.4);
+  const [ratio, setRatio] = useState(2);
   return (
     <Pressable onPress={onPress} style={[styles.banner, width ? { width } : null, { aspectRatio: ratio }]}>
       <Image

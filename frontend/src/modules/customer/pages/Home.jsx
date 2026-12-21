@@ -656,16 +656,17 @@ const Home = () => {
         {isAllCategorySelected && homeBanners.length > 0 && (() => {
           return (
             <motion.div ref={heroRef} className="block will-change-transform pt-0" style={isMobile ? { opacity: 1 } : { opacity, y, scale, pointerEvents }}>
-              <div className="w-full min-w-0 max-w-none px-3 sm:px-4 md:px-6 lg:px-8 xl:px-12 2xl:px-16 mt-3 sm:mt-3.5 md:mt-4 mb-1 relative z-20 overflow-hidden">
+              <div className="w-full min-w-0 max-w-none px-2.5 sm:px-3 md:px-6 lg:px-8 xl:px-12 2xl:px-16 mt-3 md:mt-4 mb-1 relative z-20 overflow-hidden">
                 <ExperienceBannerCarousel
                   section={{ title: "" }}
                   items={homeBanners}
                   fullWidth
                   edgeToEdge={false}
-                  peekNext={true}
+                  peekNext={false}
+                  stretchSingle={isMobile}
                   autoPlay={false}
                   autoPlayInterval={0}
-                  showDots={true}
+                  showDots={homeBanners.length > 1}
                   showContentOverlay={false}
                 />
               </div>

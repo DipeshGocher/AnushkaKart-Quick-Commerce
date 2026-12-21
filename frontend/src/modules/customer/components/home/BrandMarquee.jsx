@@ -7,7 +7,7 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "@/core/utils/imageUtils
 // background colour and can hide it: Admin CMS > Page Content > Home Page > Brand Strip). It pauses while the mouse is on it.
 let cached = null;
 let cachedAt = 0;
-const SECONDS_PER_LOGO = 3.2;
+const SECONDS_PER_LOGO = 1.7;
 const isHex = (v) => typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
 
 export default function BrandMarquee({ config }) {
@@ -47,14 +47,14 @@ export default function BrandMarquee({ config }) {
         type="button"
         aria-label={b.name}
         onClick={() => navigate(`/brand/${b.slug}`)}
-        className="mr-3 flex h-[54px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-white p-2 cursor-pointer md:h-[64px] md:w-[110px]"
+        className="mr-7 flex h-[40px] w-[92px] shrink-0 items-center justify-center cursor-pointer md:h-[48px] md:w-[110px] md:mr-10"
       >
         <img src={applyCloudinaryTransform(b.logo, IMAGE_PRESETS.CATEGORY_TILE)} alt={b.name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
       </button>
     ));
 
   return (
-    <div className="mt-[18px] w-full overflow-hidden py-3.5" style={{ backgroundColor: bg }} data-testid="brand-marquee">
+    <div className="mt-[18px] w-full overflow-hidden py-4" style={{ backgroundColor: bg }} data-testid="brand-marquee">
       <style>{`@keyframes brand-marquee-move{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 .brand-marquee-track:hover{animation-play-state:paused}`}</style>
       <div
