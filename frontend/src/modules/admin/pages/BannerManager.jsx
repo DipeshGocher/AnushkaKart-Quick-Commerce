@@ -60,10 +60,10 @@ const measureFile = (file) =>
 
 const SPOT_HINTS = {
   "home:top": "The sliding banners at the very top of the Home page.",
-  "home:sections": "One banner above each category's products on the Home page (Groceries, Electronics…). Without your picture, the built-in picture is shown.",
+  "home:sections": "One banner above each category's products on the Home page (Groceries, Electronics…). Without your picture, the built-in picture is shown. Website only: the new app Home page does not show these.",
   "home:strip": "The single banner on the Home page after New Arrivals. Without your picture, the built-in Quick Commerce banner is shown.",
   "cat:top": "The sliding banners at the top of this category's page.",
-  "cat:strip": "The single banner on this category's page between Top Deals and the product list.",
+  "cat:strip": "The single banner on this category's page: on the website between Top Deals and the product list, in the app below New Arrivals.",
   "order:main": "The banner shown on a customer's order details page.",
   "seller:store": "Up to 3 banners at the top of this seller's store page.",
 };

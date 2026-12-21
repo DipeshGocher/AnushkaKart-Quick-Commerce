@@ -66,7 +66,8 @@ function useTypewriter(categories) {
   return text || 'Search "Mobile"';
 }
 
-export default function MainHeader({ categories, activeCategory, onCategorySelect, unreadCount = 0 }) {
+// showTabs=false: the header ends at the search bar (new home design); the header categories are a grid on the page instead.
+export default function MainHeader({ categories, activeCategory, onCategorySelect, unreadCount = 0, showTabs = true }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // web CSS: every tab is (screen width - 32 - 40) / 6 wide, so long names are cut with "..."
@@ -122,6 +123,7 @@ export default function MainHeader({ categories, activeCategory, onCategorySelec
         </Pressable>
       </Pressable>
 
+      {showTabs && (
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} style={{ height: 48, marginTop: -4 }}>
         {categories.map((cat) => {
           const id = String(cat._id || cat.id || "");
@@ -140,6 +142,7 @@ export default function MainHeader({ categories, activeCategory, onCategorySelec
           );
         })}
       </ScrollView>
+      )}
       <VoiceSearchModal isOpen={isVoiceOpen} onClose={() => setIsVoiceOpen(false)} />
     </LinearGradient>
   );

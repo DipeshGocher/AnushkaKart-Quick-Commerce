@@ -439,7 +439,7 @@ const HERO_CATEGORY_POPULATE = [
   },
   {
     path: "topDealsProductIds",
-    select: "name price salePrice originalPrice images image mainImage isTopDeal status inStock sku brand",
+    select: "name slug price salePrice originalPrice images image mainImage isTopDeal status inStock sku brand conditionType rating approvalStatus isDeleted",
   },
 ];
 

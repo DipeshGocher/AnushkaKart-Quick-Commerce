@@ -4,12 +4,11 @@ import { View, ScrollView, RefreshControl, ActivityIndicator, Text, Pressable, u
 import { useRouter } from "../../navigation/router";
 import MainHeader from "../../components/home/MainHeader";
 import HeroCarousel from "../../components/home/HeroCarousel";
-import GreetingSection from "../../components/home/GreetingSection";
+import HomeHeaderTiles, { openHeaderPage } from "../../components/home/HomeHeaderTiles";
+import DealsOfTheDay, { pickDealProducts } from "../../components/home/DealsOfTheDay";
 import CuratedDeals from "../../components/home/CuratedDeals";
-import BestSellingCategories from "../../components/home/BestSellingCategories";
-import HeaderCategorySections, { SectionBanner } from "../../components/home/HeaderCategorySections";
+import { SectionBanner } from "../../components/home/HeaderCategorySections";
 import NewArrivals from "../../components/home/NewArrivals";
-import HeaderCategoryPage from "../../components/home/HeaderCategoryPage";
 import ForYouSection from "../../components/home/ForYouSection";
 import DeferredSection, { ScrollPositionContext } from "../../components/DeferredSection";
 import { useSettings } from "../../settings/SettingsContext";
@@ -18,33 +17,27 @@ import { registerCategoriesDeliveryModes } from "../../utils/delivery";
 import { handleBannerPress } from "../../utils/bannerLink";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { customerApi } from "../../api/customerApi";
-import { useAuth } from "../../auth/AuthContext";
 import useUnreadNotifications from "../../account/useUnreadNotifications";
 import { clearApiCache } from "../../api/dedupe";
 import { apiErrorMessage } from "../../api/client";
 import { colors, fonts } from "../../theme";
 
 const quickCommerceBanner = require("../../../assets/quick_commerce_banner.webp");
-const ALL_CATEGORY = { id: "all", _id: "all", name: "All", slug: "all" };
 
-// Home screen (web pages/Home.jsx, "All" tab). Header tabs, hero banners, then the sections.
+// Home screen. The blue header ends at the search bar; then the banners, the header categories as tiles (a tap opens the
+// page of that header category), Deals of the Day, Weekly Deals, New Arrivals, a banner and the "For You" product grid.
 export default function HomeScreen() {
   const router = useRouter();
-  const { user } = useAuth();
   const unreadCount = useUnreadNotifications();
   const { settings } = useSettings();
   const { currentLocation } = useLocation();
   const { height: screenH } = useWindowDimensions();
-  const [allCategories, setAllCategories] = useState([]);
   const [scrollBottom, setScrollBottom] = useState(screenH);
   const [loadMoreSignal, setLoadMoreSignal] = useState(0);
   const lastLoadMoreAt = useRef(0);
-  const scrollRef = useRef(null);
   const [heroConfig, setHeroConfig] = useState({ banners: { items: [] }, categoryIds: [] });
   const [headers, setHeaders] = useState([]);
-  const [categoryMap, setCategoryMap] = useState({});
   const [subCategories, setSubCategories] = useState([]);
-  const [active, setActive] = useState(ALL_CATEGORY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -58,13 +51,7 @@ export default function HomeScreen() {
       ]);
       if (heroRes?.data?.success && heroRes.data.result) setHeroConfig(heroRes.data.result);
       const all = catRes?.data?.results || catRes?.data?.result || [];
-      const cmap = {};
-      all.forEach((c) => {
-        if (c.type === "category") cmap[c._id] = c;
-      });
-      setAllCategories(all);
       registerCategoriesDeliveryModes(all);
-      setCategoryMap(cmap);
       setSubCategories(all.filter((c) => c.type === "subcategory"));
       setHeaders(all.filter((c) => c.type === "header").map((c) => ({ ...c, id: c._id })));
     } catch (e) {
@@ -79,45 +66,26 @@ export default function HomeScreen() {
     load();
   }, [load]);
 
-  const tabs = useMemo(() => {
-    const allHeader = headers.find((h) => String(h.slug || h.name).toLowerCase() === "all");
-    const merged = allHeader ? { ...ALL_CATEGORY, ...allHeader, id: "all", _id: "all" } : ALL_CATEGORY;
-    return [merged, ...headers.filter((h) => h !== allHeader)];
-  }, [headers]);
+  // the header categories (an old "All" header is not a page of its own)
+  const tabs = useMemo(() => headers.filter((h) => String(h.slug || h.name).toLowerCase() !== "all"), [headers]);
 
   const homeBanners = useMemo(
     () => (heroConfig.banners?.items || []).filter((b) => b && b.imageUrl && b.status !== "inactive"),
     [heroConfig],
   );
 
-  const mainCategories = useMemo(() => {
-    const order = new Map(headers.map((h, i) => [String(h._id), i]));
-    return Object.values(categoryMap)
-      .sort((a, b) => {
-        const pa = String(a.parentId?._id || a.parentId || "");
-        const pb = String(b.parentId?._id || b.parentId || "");
-        return (order.get(pa) ?? 1e9) - (order.get(pb) ?? 1e9) || Number(a.sortOrder || 0) - Number(b.sortOrder || 0) || a.name.localeCompare(b.name);
-      })
-      .map((c) => ({ id: c._id, name: c.name, image: c.image || c.iconImage || "", slug: c.slug, rawCategory: c }));
-  }, [headers, categoryMap]);
 
-  const subcategoryMap = useMemo(() => {
-    const map = {};
-    allCategories.forEach((c) => {
-      if (c.type === "subcategory") map[c._id] = c;
-    });
-    return map;
-  }, [allCategories]);
+  // deals the admin picked for the home page (Admin CMS > Page Content > Home Page > Deals of the Day)
+  const dealProducts = useMemo(() => pickDealProducts({ selected: heroConfig.topDealsProductIds || [] }), [heroConfig]);
+  const dealsTitle = (heroConfig.topDealsTitle || "").trim() || "Deals Of The Day";
 
-  const firstName = String(user?.firstName || user?.name || "").trim().split(/\s+/)[0] || "Guest";
-  const isAll = active._id === "all";
-
+  // a banner / link that points to a header category opens the page of that header
   const selectHeader = useCallback(
     (idOrSlug) => {
       const hit = tabs.find((t) => String(t._id) === String(idOrSlug) || String(t.slug) === String(idOrSlug));
-      if (hit) setActive(hit);
+      if (hit) openHeaderPage(router, hit);
     },
-    [tabs],
+    [tabs, router],
   );
   const onBannerPress = (item) => handleBannerPress(item, { router, onSelectHeader: selectHeader });
 
@@ -152,7 +120,7 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.white }}>
-      <MainHeader categories={tabs} activeCategory={active} onCategorySelect={(c) => setActive(c)} unreadCount={unreadCount} />
+      <MainHeader categories={tabs} unreadCount={unreadCount} showTabs={false} />
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={colors.primary} />
@@ -167,51 +135,26 @@ export default function HomeScreen() {
       ) : (
         <ScrollPositionContext.Provider value={{ bottom: scrollBottom }}>
         <ScrollView
-          ref={scrollRef}
           onScroll={onScroll}
           scrollEventThrottle={64}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); clearApiCache(); load(); }} />}
           contentContainerStyle={{ paddingBottom: 24 }}
         >
-          {isAll && <HeroCarousel items={homeBanners} onPressItem={onBannerPress} />}
-          {isAll && <GreetingSection categories={mainCategories} firstName={firstName} greetingConfig={heroConfig.greetingSection} />}
-          {isAll && <CuratedDeals heroConfig={heroConfig} subCategories={subCategories} />}
-          {isAll && (
-            <DeferredSection id="home-top-deals" minHeight={300}>
-              <BestSellingCategories allCategories={allCategories} />
-            </DeferredSection>
-          )}
-          {isAll && (
-            <DeferredSection id="home-header-products" minHeight={420}>
-              <HeaderCategorySections latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} heroConfig={heroConfig} onSelectHeader={selectHeader} />
-            </DeferredSection>
-          )}
-          {isAll && (
-            <DeferredSection id="home-new-arrivals" minHeight={320}>
-              <NewArrivals latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} />
-            </DeferredSection>
-          )}
-          {isAll && categoriesBanner && (
+          <HeroCarousel items={homeBanners} onPressItem={onBannerPress} />
+          <HomeHeaderTiles headers={tabs} />
+          <DealsOfTheDay products={dealProducts} title={dealsTitle} />
+          <CuratedDeals heroConfig={heroConfig} subCategories={subCategories} />
+          <DeferredSection id="home-new-arrivals" minHeight={320}>
+            <NewArrivals latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} />
+          </DeferredSection>
+          {categoriesBanner && (
             <View style={{ marginHorizontal: 10, marginVertical: 8 }}>
               <SectionBanner source={categoriesBanner.source} onPress={() => handleBannerPress({ link: categoriesBanner.link }, { router, onSelectHeader: selectHeader })} />
             </View>
           )}
-          {isAll && (
-            <DeferredSection id="home-for-you" minHeight={500}>
-              <ForYouSection headers={tabs} latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} loadMoreSignal={loadMoreSignal} />
-            </DeferredSection>
-          )}
-          {!isAll && (
-            <HeaderCategoryPage
-              headerCategory={active}
-              categoryMap={categoryMap}
-              subcategoryMap={subcategoryMap}
-              currentLocation={currentLocation}
-              loadMoreSignal={loadMoreSignal}
-              onSelectHeader={selectHeader}
-              onScrollTo={(y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true })}
-            />
-          )}
+          <DeferredSection id="home-for-you" minHeight={500}>
+            <ForYouSection headers={tabs} latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} loadMoreSignal={loadMoreSignal} />
+          </DeferredSection>
         </ScrollView>
         </ScrollPositionContext.Provider>
       )}

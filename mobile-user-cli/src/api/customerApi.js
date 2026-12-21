@@ -27,6 +27,7 @@ export const customerApi = {
   getCategories: (params) => getWithDedupe("/categories", params, { ttl: TTL.LONG }),
   getProducts: (params) => getWithDedupe("/products", params, { ttl: TTL.MEDIUM }),
   getHeaderProducts: (params) => getWithDedupe("/products/header-products", params, { ttl: TTL.MEDIUM }),
+  getBrands: (params) => getWithDedupe("/brands", params, { ttl: TTL.LONG }),
   getProductById: (id, params) => getWithDedupe(`/products/${id}`, params),
 
   // Sellers & location

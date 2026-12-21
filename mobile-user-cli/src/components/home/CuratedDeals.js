@@ -19,7 +19,7 @@ const THEMES = {
   fashion: { title: "Fashion & Lifestyle Deals", bottomBgColor: "#7c3aed" },
   home: { title: "Home & Kitchen Deals", bottomBgColor: "#0f766e" },
   medicine: { title: "Health & Wellness Deals", bottomBgColor: "#0d9488" },
-  all: { title: "Top Category Deals", bottomBgColor: "#2563eb" },
+  all: { title: "Weekly Deals", bottomBgColor: "#2563eb" },
 };
 const resolveTheme = (name = "", slug = "") => {
   const text = `${name || ""} ${slug || ""}`.toLowerCase();

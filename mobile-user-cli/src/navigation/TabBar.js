@@ -21,6 +21,7 @@ const ORDER = ["index", "categories", "cart", "products", "profile"];
 // Pages that live inside the tab group (the web shows the bottom bar on them) highlight the tab the web BottomNav highlights.
 const HIGHLIGHT = [
   [/^category/, "categories"],
+  [/^header\//, "index"], // the header-category page belongs to Home
   [/^(profile|orders|wishlist|addresses|settings)/, "profile"],
 ];
 const highlightOf = (routeName) => {

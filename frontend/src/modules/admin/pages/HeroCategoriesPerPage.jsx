@@ -132,6 +132,23 @@ const SECTION_VISIBILITY_OPTIONS = (
   </>
 );
 
+// the products of the picker + the products already selected (the server sends those with name / price / picture)
+const withSelectedProducts = (fetched, selected) => {
+  const list = Array.isArray(fetched) ? [...fetched] : [];
+  const have = new Set(list.map((p) => String(p._id || p.id)));
+  (Array.isArray(selected) ? selected : []).forEach((p) => {
+    if (p && typeof p === "object" && (p._id || p.id) && !have.has(String(p._id || p.id))) {
+      have.add(String(p._id || p.id));
+      list.push(p);
+    }
+  });
+  return list;
+};
+const productIdOfLink = (link) => {
+  const m = String(link || "").match(/^\/product\/([a-f0-9]{24})$/i);
+  return m ? m[1] : "";
+};
+
 export default function HeroCategoriesPerPage() {
   const { showToast } = useToast();
   const [headers, setHeaders] = useState([]);
@@ -142,7 +159,7 @@ export default function HeroCategoriesPerPage() {
 
   // Active page selector ('home' or headerId)
   const [selectedPageId, setSelectedPageId] = useState("home");
-  const [activeTab, setActiveTab] = useState("greetingCategories");
+  const [activeTab, setActiveTab] = useState("topDeals");
   const [editingRow, setEditingRow] = useState(null);
 
   // Form states
@@ -449,6 +466,30 @@ export default function HeroCategoriesPerPage() {
           };
         });
         setFormSectionBanners(initialSections);
+
+        // Deals of the Day (the home page of the app): the products the admin picked
+        setFormTopDealsTitle(result.topDealsTitle || "");
+        setFormTopDealsProductIds(
+          Array.isArray(result.topDealsProductIds)
+            ? result.topDealsProductIds.map((p) => String(p?._id || p))
+            : []
+        );
+        setFormTopDealsBgColor(result.topDealsBgColor || "");
+        setFormTopDealsTextColor(result.topDealsTextColor || "");
+        setFormTopDealsProductNameColor(result.topDealsProductNameColor || "");
+        setFormTopDealsPriceColor(result.topDealsPriceColor || "");
+        setProductsLoading(true);
+        try {
+          const prodRes = await adminApi.getProducts({ limit: 200, allProducts: "true" });
+          const fetchedProducts =
+            prodRes.data?.results || prodRes.data?.result?.items || prodRes.data?.result || [];
+          setCategoryProducts(withSelectedProducts(fetchedProducts, result.topDealsProductIds));
+        } catch (err) {
+          console.error("Failed to fetch products for Deals of the Day:", err);
+          setCategoryProducts(withSelectedProducts([], result.topDealsProductIds));
+        } finally {
+          setProductsLoading(false);
+        }
       } else {
         setFormTopDealsTitle(
           result.topDealsTitle || `Top deals on ${row.label}`
@@ -476,9 +517,7 @@ export default function HeroCategoriesPerPage() {
             prodRes.data?.result?.items ||
             prodRes.data?.result ||
             [];
-          setCategoryProducts(
-            Array.isArray(fetchedProducts) ? fetchedProducts : []
-          );
+          setCategoryProducts(withSelectedProducts(fetchedProducts, result.topDealsProductIds));
         } catch (err) {
           console.error("Failed to fetch category products:", err);
         } finally {
@@ -492,7 +531,7 @@ export default function HeroCategoriesPerPage() {
       setFormCuratedDealsTitle(
         curated.title ||
           (row.pageType === "home"
-            ? "Top Category Deals"
+            ? "Weekly Deals"
             : `Deals on ${row.label}`)
       );
       setFormCuratedTopBgColor(curated.cardTopBgColor || "#FAF8F5");
@@ -525,9 +564,7 @@ export default function HeroCategoriesPerPage() {
       loadConfigIntoState(row);
       // Reset active tab if current tab is not applicable to target page
       if (row.pageType !== "home" && (activeTab === "greetingCategories" || activeTab === "sectionBanners" || activeTab === "bestSelling")) {
-        setActiveTab("curatedDeals");
-      } else if (row.pageType === "home" && (activeTab === "topDeals")) {
-        setActiveTab("greetingCategories");
+        setActiveTab("topDeals");
       }
     }
   };
@@ -632,6 +669,37 @@ export default function HeroCategoriesPerPage() {
           offerText: "Min. 50% Off",
           imageUrl: sub.image || sub.icon || "",
           slug: sub.slug || "",
+        });
+      }
+      return [...kept, ...added];
+    });
+  };
+
+  /** The dropdown gives the whole new list of chosen products: a new one becomes a card that opens the product. */
+  const setCuratedProductSelection = (nextIds) => {
+    const wanted = nextIds.map(String);
+    const wantedSet = new Set(wanted);
+    setFormCuratedItems((prev) => {
+      const kept = prev.filter((it) => {
+        const pid = productIdOfLink(it.linkValue);
+        return !pid || wantedSet.has(pid);
+      });
+      const have = new Set(kept.map((it) => productIdOfLink(it.linkValue)).filter(Boolean));
+      const added = [];
+      for (const id of wanted) {
+        if (have.has(id)) continue;
+        const p = categoryProducts.find((x) => String(x._id || x.id) === id);
+        if (!p) continue;
+        const price = Number(p.price || 0);
+        const sale = Number(p.salePrice || 0);
+        const pct = sale > 0 && price > sale ? Math.round(((price - sale) / price) * 100) : 0;
+        added.push({
+          categoryId: null,
+          title: p.name,
+          offerText: pct > 0 ? `${pct}% Off` : "Special Price",
+          imageUrl: p.mainImage || p.image || p.images?.[0] || p.variants?.[0]?.images?.[0] || "",
+          slug: "",
+          linkValue: `/product/${id}`,
         });
       }
       return [...kept, ...added];
@@ -876,26 +944,33 @@ export default function HeroCategoriesPerPage() {
     image: x.image || x.icon || "",
   }));
   const curatedValues = formCuratedItems.map((it) => String(it.categoryId || "")).filter(Boolean);
+  const curatedProductValues = formCuratedItems.map((it) => productIdOfLink(it.linkValue)).filter(Boolean);
 
   // Dynamic tabs definition based on active page
   const tabs = useMemo(() => {
     if (!editingRow || editingRow.pageType === "home") {
       return [
         {
-          id: "greetingCategories",
-          label: "Welcome & Categories",
-          icon: HiOutlineSun,
-          count: formGreetingCategoryIds.length,
+          id: "topDeals",
+          label: "Deals of the Day",
+          icon: HiOutlineBolt,
+          count: formTopDealsProductIds.length,
         },
         {
           id: "curatedDeals",
-          label: "Deal Cards",
+          label: "Weekly Deals",
           icon: HiOutlineSparkles,
           count: formCuratedItems.length,
         },
         {
+          id: "greetingCategories",
+          label: "Welcome & Categories (website)",
+          icon: HiOutlineSun,
+          count: formGreetingCategoryIds.length,
+        },
+        {
           id: "bestSelling",
-          label: "Best Selling",
+          label: "Best Selling (website)",
           icon: HiOutlineStar,
           count: formBestSellingCategoryIds.length,
         },
@@ -903,16 +978,16 @@ export default function HeroCategoriesPerPage() {
     } else {
       return [
         {
-          id: "curatedDeals",
-          label: "Deal Cards",
-          icon: HiOutlineSparkles,
-          count: formCuratedItems.length,
-        },
-        {
           id: "topDeals",
-          label: "Top Deals",
+          label: "Deals of the Day",
           icon: HiOutlineBolt,
           count: formTopDealsProductIds.length,
+        },
+        {
+          id: "curatedDeals",
+          label: "Deal Cards (website)",
+          icon: HiOutlineSparkles,
+          count: formCuratedItems.length,
         },
       ];
     }
@@ -1417,14 +1492,16 @@ export default function HeroCategoriesPerPage() {
       )}
 
       {/* ── 6. TAB 2 (CATEGORY ONLY): TOP DEALS ON PRODUCTS ── */}
-      {activeTab === "topDeals" && editingRow?.pageType !== "home" && (
+      {activeTab === "topDeals" && editingRow && (
         <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
           <div className="pb-4 border-b border-slate-100">
             <h2 className="text-base font-black text-slate-900">
-              Top Deals ({editingRow.label} page)
+              Deals of the Day ({editingRow.label} page)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              A coloured strip with the products you select. Only the products you select are shown.
+              {editingRow.pageType === "home"
+                ? "Shown in the app on the Home page as \"Deals Of The Day\". Only the products you select are shown."
+                : "Shown in the app on this page as \"Deals Of The Day\", and as the coloured Top Deals strip on the website. Only the products you select are shown."}
             </p>
           </div>
 
@@ -1437,10 +1514,11 @@ export default function HeroCategoriesPerPage() {
                 value={formTopDealsTitle}
                 onChange={(e) => setFormTopDealsTitle(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
-                placeholder={`Top deals on ${editingRow.label}`}
+                placeholder={editingRow.pageType === "home" ? "Deals Of The Day" : `Top deals on ${editingRow.label}`}
               />
             </div>
 
+            {editingRow.pageType !== "home" && (<>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {/* 1. Section Background Color / Gradient */}
               <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
@@ -1546,6 +1624,7 @@ export default function HeroCategoriesPerPage() {
                 <span className="text-xs font-bold text-white">🛍️ Featured Deals Slider</span>
               </div>
             </div>
+            </>)}
           </div>
 
           {/* Which products the strip shows */}
@@ -1565,7 +1644,7 @@ export default function HeroCategoriesPerPage() {
               loading={productsLoading}
               placeholder="Select products"
               searchPlaceholder="Search products..."
-              emptyText={"No products found in " + editingRow.label}
+              emptyText={editingRow.pageType === "home" ? "No products found" : "No products found in " + editingRow.label}
               noun="products selected"
             />
           </div>
@@ -1603,10 +1682,10 @@ export default function HeroCategoriesPerPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div>
               <h2 className="text-base font-black text-slate-900">
-                Deal Cards
+                {editingRow.pageType === "home" ? "Weekly Deals" : "Deal Cards"}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Small cards with an offer line (for example &quot;Min. 50% Off&quot;). One card for each sub category you select.
+                Small cards with an offer line (for example &quot;Min. 50% Off&quot;). One card for each sub category or product you select. A product card opens that product.
               </p>
             </div>
             <div className="w-full sm:w-52">
@@ -1897,6 +1976,29 @@ export default function HeroCategoriesPerPage() {
               searchPlaceholder="Search sub categories..."
               showChips={false}
               noun="sub categories selected"
+            />
+          </div>
+
+          {/* Which products get a card */}
+          <div className="space-y-2 pt-2">
+            <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
+              Products to show
+            </label>
+            <p className="text-[11px] text-slate-400">
+              Open the list and tick the products. Each ticked one becomes a card with its picture and name, and opens the product. You can change the offer text above.
+            </p>
+            <MultiSelectDropdown
+              triggerClassName="max-w-xs"
+              data-testid="curated-products"
+              options={topDealOptions}
+              values={curatedProductValues}
+              onChange={setCuratedProductSelection}
+              loading={productsLoading}
+              placeholder="Select products"
+              searchPlaceholder="Search products..."
+              showChips={false}
+              emptyText="No products found"
+              noun="products selected"
             />
           </div>
 

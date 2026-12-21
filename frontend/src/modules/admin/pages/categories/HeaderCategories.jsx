@@ -305,10 +305,6 @@ const HeaderCategories = () => {
       toast.error("Please enter the category name.");
       return;
     }
-    if (!formData.iconId) {
-      toast.error("Please choose an icon for the category.");
-      return;
-    }
 
     setIsSaving(true);
     try {
@@ -432,9 +428,11 @@ const HeaderCategories = () => {
       type: "header",
       catalogType: item.catalogType || "grocery",
       parentId: item.parentId || null,
-      iconId: String(item.iconId || "").startsWith("fa6svg:")
-        ? item.iconId
-        : getFontAwesomeIconId(item.iconId, item.name),
+      iconId: !item.iconId
+        ? ""
+        : String(item.iconId).startsWith("fa6svg:")
+          ? item.iconId
+          : getFontAwesomeIconId(item.iconId, item.name),
       adminCommission: item.adminCommission ?? item.adminCommissionValue ?? "",
       handlingFees: item.handlingFees ?? item.handlingFeeValue ?? "",
       sortOrder: item.sortOrder || 0,
@@ -849,7 +847,7 @@ const HeaderCategories = () => {
                   </div>
 
                   <div>
-                    <FieldLabel required hint="Shown in white on the top menu.">
+                    <FieldLabel hint="Optional. Shown in white on the top menu. You can leave it empty.">
                       Icon
                     </FieldLabel>
                     <div className="flex items-center gap-3">
@@ -871,6 +869,15 @@ const HeaderCategories = () => {
                       >
                         {formData.iconId ? "Change icon" : "Choose an icon"}
                       </button>
+                      {formData.iconId ? (
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, iconId: "" })}
+                          className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-semibold text-gray-500 hover:bg-gray-50 transition-colors cursor-pointer"
+                        >
+                          Remove icon
+                        </button>
+                      ) : null}
                     </div>
                   </div>
 

@@ -11,10 +11,10 @@ import { colors, fonts } from "../../theme";
 const forYouIcon = require("../../../assets/for_you_flipkart_icon.png");
 const CACHE_TTL = 180000;
 const cache = new Map();
-const cacheKey = (tabId, lat, lng) => {
+const cacheKey = (tabId, lat, lng, scope = "") => {
   const la = Number(lat);
   const lo = Number(lng);
-  return `${tabId}:${Number.isFinite(la) && Number.isFinite(lo) ? `${la.toFixed(5)}:${lo.toFixed(5)}` : "no-loc"}`;
+  return `${scope ? `${scope}|` : ""}${tabId}:${Number.isFinite(la) && Number.isFinite(lo) ? `${la.toFixed(5)}:${lo.toFixed(5)}` : "no-loc"}`;
 };
 const shuffle = (arr) => {
   const copy = [...arr];
@@ -35,7 +35,9 @@ const truncateName = (name, max = 12) => {
 };
 
 // loadMoreSignal: the Home screen raises this number when the customer scrolls near the end of the page.
-export default function ForYouSection({ headers, latitude, longitude, loadMoreSignal }) {
+// scopeHeaderId (header category page): "headers" are then the main categories of that header; the first tab (allLabel)
+// shows every product of the header, the other tabs the products of one main category.
+export default function ForYouSection({ headers, latitude, longitude, loadMoreSignal, scopeHeaderId = "", allLabel = "For You" }) {
   const [activeTab, setActiveTab] = useState("for_you");
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +45,7 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
   const state = useRef({ page: 1, hasMore: true, busy: false, seen: new Set(), tab: "for_you" });
 
   const headerList = (headers || [])
-    .filter((c) => (c.type === "header" || !c.type) && String(c.slug || "").toLowerCase() !== "all" && String(c.name || "").toLowerCase() !== "all" && c.id !== "all" && c._id !== "all")
+    .filter((c) => scopeHeaderId || ((c.type === "header" || !c.type) && String(c.slug || "").toLowerCase() !== "all" && String(c.name || "").toLowerCase() !== "all" && c.id !== "all" && c._id !== "all"))
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
   // the active tab was deleted: back to "For You"
@@ -56,7 +58,7 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
       const s = state.current;
       if (s.busy) return;
       s.busy = true;
-      const key = cacheKey(tabId, latitude, longitude);
+      const key = cacheKey(tabId, latitude, longitude, scopeHeaderId);
       if (initial) setLoading(true);
       else setLoadingMore(true);
       try {
@@ -65,7 +67,10 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
           params.lat = latitude;
           params.lng = longitude;
         }
-        if (tabId !== "for_you") params.headerId = tabId;
+        if (scopeHeaderId) {
+          params.headerId = scopeHeaderId;
+          if (tabId !== "for_you") params.categoryId = tabId;
+        } else if (tabId !== "for_you") params.headerId = tabId;
         const res = await customerApi.getProducts(params);
         if (s.tab !== tabId) return; // the customer moved to another tab meanwhile
         const data = res.data?.result || res.data || {};
@@ -79,7 +84,7 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
             unique.push(item);
           }
         });
-        const processed = tabId === "for_you" && initial ? shuffle(unique) : unique;
+        const processed = tabId === "for_you" && initial && !scopeHeaderId ? shuffle(unique) : unique;
         s.hasMore = pageNum < pages && newItems.length > 0;
         s.page = pageNum;
         setProducts((prev) => {
@@ -95,7 +100,7 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
         setLoadingMore(false);
       }
     },
-    [latitude, longitude],
+    [latitude, longitude, scopeHeaderId],
   );
 
   // tab / location changed: use the saved page when it is fresh, else load page 1
@@ -103,7 +108,7 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
     const s = state.current;
     s.tab = activeTab;
     s.busy = false;
-    const cached = cache.get(cacheKey(activeTab, latitude, longitude));
+    const cached = cache.get(cacheKey(activeTab, latitude, longitude, scopeHeaderId));
     if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
       s.seen = new Set(cached.seen);
       s.page = cached.page;
@@ -117,7 +122,7 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
       setProducts([]);
       fetchPage(1, true, activeTab);
     }
-  }, [activeTab, latitude, longitude, fetchPage]);
+  }, [activeTab, latitude, longitude, fetchPage, scopeHeaderId]);
 
   // near the end of the page: next page
   useEffect(() => {
@@ -143,7 +148,7 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
   return (
     <View style={{ width: "100%", marginTop: 8, marginBottom: 16 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 16 }}>
-        {renderTab("for_you", "For You", (active) => (
+        {renderTab("for_you", allLabel, (active) => (
           <Image source={forYouIcon} style={[{ width: "100%", height: "100%" }, active ? { transform: [{ scale: 1.05 }] } : { opacity: 0.9 }]} contentFit="contain" />
         ))}
         {headerList.map((cat) => {

@@ -28,7 +28,7 @@ const BANNERS = {
   home: require("../../../assets/banners/home_all_banner.jpg"),
 };
 
-const defaultBanner = (name = "", slug = "") => {
+export const defaultBanner = (name = "", slug = "") => {
   const text = `${name} ${slug}`.toLowerCase();
   if (/grocer/i.test(text)) return BANNERS.grocery;
   if (/electr/i.test(text)) return BANNERS.electronics;
