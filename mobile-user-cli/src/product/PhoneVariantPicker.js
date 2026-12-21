@@ -11,7 +11,8 @@ const inr = (n) => formatPrice(n).replace("₹", "");
 //   1. "Selected Color: Matte Silver" + one photo card per colour
 //   2. "Variant: 128 GB + 6 GB" + one box per variant of that colour
 export default function PhoneVariantPicker({ product, selectedVariant, onSelect }) {
-  const { color } = phoneAxes(product);
+  const { color, storage, ram, others } = phoneAxes(product);
+  const hasBoxes = Boolean(storage || ram || others.length > 0); // a product with only a colour has no variant boxes
   const selection = selectedVariant?.options || {};
   const chosen = resolveVariant(product, selection) || selectedVariant;
 
@@ -63,6 +64,7 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
         </View>
       )}
 
+      {hasBoxes && (
       <View>
         <Text style={styles.label}>
           <Text style={styles.bold}>Variant:</Text>
@@ -93,6 +95,46 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
           })}
         </ScrollView>
       </View>
+      )}
+    </View>
+  );
+}
+
+// Same look for a product whose variants are a plain list (for example "1 piece", "500 g"): one box per variant.
+export function FlatVariantPicker({ variants, selectedVariant, onSelect }) {
+  const list = (variants || []).filter((v) => v && v.name);
+  if (list.length === 0) return null;
+  const chosen = list.find((v) => (selectedVariant?.sku && v.sku === selectedVariant.sku) || v.name === selectedVariant?.name) || null;
+  return (
+    <View>
+      <Text style={styles.label}>
+        <Text style={styles.bold}>Variant:</Text>
+        {` ${chosen?.name || ""}`}
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
+        {list.map((v, i) => {
+          const isSelected = chosen === v;
+          const soldOut = typeof v.stock === "number" && v.stock <= 0;
+          const p = variantPriceInfo(v);
+          return (
+            <Pressable
+              key={v.sku || `${v.name}-${i}`}
+              onPress={() => onSelect(v)}
+              style={[styles.box, isSelected ? { borderWidth: 2, borderColor: "#1F2937", backgroundColor: "#F9FAFB" } : { borderWidth: 1, borderColor: "#D1D5DB", backgroundColor: "#FFFFFF" }, soldOut && !isSelected && { opacity: 0.6 }]}
+            >
+              <Text style={styles.boxLabel}>{v.name}</Text>
+              {p.hasDiscount && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Text style={styles.boxOff}>{`↓${p.percent}%`}</Text>
+                  <Text style={styles.boxMrp}>{inr(p.mrp)}</Text>
+                </View>
+              )}
+              {p.selling > 0 && <Text style={styles.boxPrice}>{`₹${inr(p.selling)}`}</Text>}
+              {soldOut && <Text style={styles.boxSold}>Sold out</Text>}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }

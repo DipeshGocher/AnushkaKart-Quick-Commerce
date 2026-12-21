@@ -7,7 +7,7 @@ import HeroCarousel from "../../components/home/HeroCarousel";
 import HomeHeaderTiles, { openHeaderPage } from "../../components/home/HomeHeaderTiles";
 import DealsOfTheDay, { pickDealProducts } from "../../components/home/DealsOfTheDay";
 import CuratedDeals from "../../components/home/CuratedDeals";
-import { SectionBanner } from "../../components/home/HeaderCategorySections";
+import { SectionBanner } from "../../components/home/SectionBanner";
 import NewArrivals from "../../components/home/NewArrivals";
 import ForYouSection from "../../components/home/ForYouSection";
 import DeferredSection, { ScrollPositionContext } from "../../components/DeferredSection";
@@ -22,7 +22,6 @@ import { clearApiCache } from "../../api/dedupe";
 import { apiErrorMessage } from "../../api/client";
 import { colors, fonts } from "../../theme";
 
-const quickCommerceBanner = require("../../../assets/quick_commerce_banner.webp");
 
 // Home screen. The blue header ends at the search bar; then the banners, the header categories as tiles (a tap opens the
 // page of that header category), Deals of the Day, Weekly Deals, New Arrivals, a banner and the "For You" product grid.
@@ -98,9 +97,11 @@ export default function HomeScreen() {
       const target = String(b.headerCategoryId || "").trim().toLowerCase();
       return !target || target === "all";
     });
+    // no banner added in Banner Manager -> nothing is shown (and no empty space)
+    if (!hit?.image) return null;
     return {
-      source: hit?.image ? { uri: applyCloudinaryTransform(hit.image, IMAGE_PRESETS.BANNER) } : quickCommerceBanner,
-      link: hit?.buttonLink || hit?.link || "/category/all",
+      source: { uri: applyCloudinaryTransform(hit.image, IMAGE_PRESETS.BANNER) },
+      link: hit.buttonLink || hit.link || "/category/all",
     };
   }, [settings]);
 

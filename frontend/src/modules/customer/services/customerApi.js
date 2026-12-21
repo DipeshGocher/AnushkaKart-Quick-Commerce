@@ -33,23 +33,7 @@ export const customerApi = {
     return res;
   },
   getProducts: (params) => getWithDedupe("/products", params, { ttl: TTL.MEDIUM }),
-  getHeaderProducts: async (params) => {
-    const res = await getWithDedupe("/products/header-products", params, { ttl: TTL.MEDIUM });
-    try {
-      const sections =
-        res?.data?.results ||
-        res?.data?.result ||
-        res?.data?.items ||
-        res?.data ||
-        res;
-      if (Array.isArray(sections)) {
-        sections.forEach((s) => {
-          if (s?.header) registerCategoriesDeliveryModes([s.header]);
-        });
-      }
-    } catch (e) {}
-    return res;
-  },
+  getBrands: (params) => getWithDedupe("/brands", params, { ttl: TTL.LONG }),
   getProductById: (id, params) => getWithDedupe(`/products/${id}`, params),
 
   // Sellers & Location

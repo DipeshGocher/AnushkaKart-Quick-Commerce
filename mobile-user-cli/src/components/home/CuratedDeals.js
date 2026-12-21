@@ -3,7 +3,7 @@ import { Image } from "../Img";
 import { useRouter } from "../../navigation/router";
 import Svg, { Path } from "react-native-svg";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
-import { categoryTarget } from "./GreetingSection";
+import { categoryTarget } from "./categoryTarget";
 import { fonts } from "../../theme";
 
 // "Top Category Deals" strip (web components/home/CuratedCategoryDealsSection.jsx, home page).

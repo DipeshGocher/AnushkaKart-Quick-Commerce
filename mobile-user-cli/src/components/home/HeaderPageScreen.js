@@ -3,15 +3,14 @@ import { View, Text, ScrollView, Pressable, ActivityIndicator, RefreshControl, S
 import { Image } from "../Img";
 import { useRouter, useLocalSearchParams } from "../../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ArrowLeft, Search } from "lucide-react-native";
+import { ArrowLeft, Search, PackageOpen } from "lucide-react-native";
 import { customerApi } from "../../api/customerApi";
 import { clearApiCache } from "../../api/dedupe";
 import { useSettings } from "../../settings/SettingsContext";
 import { useLocation } from "../../location/LocationContext";
 import CategoryIcon from "../CategoryIcon";
 import HeroCarousel from "./HeroCarousel";
-import { SectionBanner } from "./HeaderCategorySections";
-import { defaultBanner } from "./HeaderCategoryPage";
+import { SectionBanner } from "./SectionBanner";
 import BrandStrip from "./BrandStrip";
 import DealsOfTheDay, { pickDealProducts } from "./DealsOfTheDay";
 import NewArrivals from "./NewArrivals";
@@ -20,12 +19,13 @@ import DeferredSection, { ScrollPositionContext } from "../DeferredSection";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { handleBannerPress } from "../../utils/bannerLink";
 import { slugify } from "../../utils/slug";
+import { extractItems } from "../../utils/productUtils";
 import { colors, fonts } from "../../theme";
 
 // The page of one header category (Mobile, Electronics, ...): white search bar, banners, main categories, Favourite
 // Brands, Deals of the Day (the products the admin picked for this header), New Arrivals (this header's newest
 // products), a promo banner and the product grid with one tab per main category.
-const PALETTE = ["#EAF4FF", "#EEEBFF", "#FDF1E3", "#E7F8EE", "#FDECEF", "#E8F7F9"];
+const TILE_BG = "#F6F5F1"; // off-white, the same for every tile
 const normalize = (v) => String(v || "").toLowerCase().trim().replace(/&+/g, "and").replace(/[^\w\s-]/g, "").replace(/[\s_-]+/g, "-").replace(/^-+|-+$/g, "");
 const idOf = (c) => String(c?._id || c?.id || "");
 const parentIdOf = (c) => String(c?.parentId?._id || c?.parentId || c?.headerId?._id || c?.headerId || "");
@@ -47,6 +47,7 @@ export default function HeaderPageScreen() {
   const [loadMoreSignal, setLoadMoreSignal] = useState(0);
   const lastLoadMoreAt = useRef(0);
   const [reload, setReload] = useState(0);
+  const [hasProducts, setHasProducts] = useState(null); // null = still checking
 
   useEffect(() => {
     let alive = true;
@@ -94,18 +95,34 @@ export default function HeaderPageScreen() {
     };
   }, [headerId, reload]);
 
+  // does this header have any product at all? (decides if the product sections are shown)
+  useEffect(() => {
+    if (!headerId) return undefined;
+    let alive = true;
+    setHasProducts(null);
+    const params = { headerId, limit: 1, page: 1, conditionType: "all" };
+    if (Number.isFinite(currentLocation?.latitude) && Number.isFinite(currentLocation?.longitude)) {
+      params.lat = currentLocation.latitude;
+      params.lng = currentLocation.longitude;
+    }
+    customerApi
+      .getProducts(params)
+      .then((res) => alive && setHasProducts(extractItems(res?.data).length > 0))
+      .catch(() => alive && setHasProducts(true)); // could not check: show the sections, they handle an empty list themselves
+    return () => {
+      alive = false;
+    };
+  }, [headerId, reload, currentLocation?.latitude, currentLocation?.longitude]);
+
   const hSlug = header?.slug || slugify(header?.name || "");
   const openMain = (cat) => {
     const mSlug = cat.slug || slugify(cat.name || "");
     if (hSlug && mSlug) router.push({ pathname: "/category/[header]/[main]", params: { header: hSlug, main: mSlug } });
   };
 
-  // banners of this page (Banner Manager); no banner set -> the default picture of the category
+  // banners of this page (Banner Manager); none added -> no banner and no empty space
   const cmsBanners = useMemo(() => (heroConfig?.banners?.items || []).filter((b) => b && b.imageUrl && b.status !== "inactive"), [heroConfig]);
-  const single = useMemo(() => {
-    if (cmsBanners.length > 0) return { source: { uri: applyCloudinaryTransform(cmsBanners[0].imageUrl, IMAGE_PRESETS.BANNER) }, link: cmsBanners[0] };
-    return { source: defaultBanner(header?.name, header?.slug), link: null };
-  }, [cmsBanners, header]);
+  const single = useMemo(() => (cmsBanners.length === 1 ? { source: { uri: applyCloudinaryTransform(cmsBanners[0].imageUrl, IMAGE_PRESETS.BANNER) }, link: cmsBanners[0] } : null), [cmsBanners]);
 
   // Deals of the Day: the products the admin picked for this header (Admin CMS > Page Content > this page > Deals of the Day)
   const dealProducts = useMemo(() => pickDealProducts({ selected: heroConfig?.topDealsProductIds || [] }), [heroConfig]);
@@ -145,6 +162,9 @@ export default function HeaderPageScreen() {
   };
 
   const tileW = Math.floor((width - 32 - 40) / 5);
+  const goHome = () => router.navigate("/");
+  const showProducts = !!hasProducts || dealProducts.length > 0;
+  const noContent = hasProducts !== null && mains.length === 0 && !showProducts;
 
   return (
     <View style={{ flex: 1, backgroundColor: "#fff" }}>
@@ -179,12 +199,20 @@ export default function HeaderPageScreen() {
           >
             {cmsBanners.length > 1 ? (
               <HeroCarousel items={cmsBanners} onPressItem={(b) => handleBannerPress(b, { router })} />
-            ) : (
+            ) : single ? (
               <View style={{ marginTop: 6, paddingHorizontal: 10 }}>
-                <SectionBanner source={single.source} onPress={() => single.link && handleBannerPress(single.link, { router })} />
+                <SectionBanner source={single.source} onPress={() => handleBannerPress(single.link, { router })} />
               </View>
-            )}
+            ) : null}
 
+            {hasProducts === null ? (
+              <View style={{ paddingVertical: 60, alignItems: "center" }}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : noContent ? (
+              <EmptyBlock onHome={goHome} />
+            ) : (
+              <>
             {mains.length > 0 && (
               <View>
                 <Text style={styles.sectionTitle}>{`Select your ${header?.name || "category"}`}</Text>
@@ -193,7 +221,7 @@ export default function HeaderPageScreen() {
                   const img = cat.image || cat.icon;
                   return (
                     <Pressable key={idOf(cat)} onPress={() => openMain(cat)} style={{ width: tileW }} accessibilityLabel={cat.name}>
-                      <View style={[styles.catTile, { height: Math.round(tileW * 0.85), backgroundColor: PALETTE[i % PALETTE.length] }]}>
+                      <View style={[styles.catTile, { height: Math.round(tileW * 0.85), backgroundColor: TILE_BG }]}>
                         {img ? (
                           <Image source={{ uri: applyCloudinaryTransform(img, IMAGE_PRESETS.CATEGORY_FILL) }} style={{ width: "100%", height: "100%" }} contentFit="contain" transition={120} />
                         ) : (
@@ -208,6 +236,8 @@ export default function HeaderPageScreen() {
               </View>
             )}
             <BrandStrip headerId={headerId} cardW={tileW} />
+            {showProducts ? (
+              <>
             <DealsOfTheDay products={dealProducts} title={dealsTitle} />
             <DeferredSection id={`header-new-${headerId}`} minHeight={320}>
               <NewArrivals latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} headerId={headerId} />
@@ -230,6 +260,12 @@ export default function HeaderPageScreen() {
                 loadMoreSignal={loadMoreSignal}
               />
             </DeferredSection>
+              </>
+            ) : (
+              <EmptyBlock compact onHome={goHome} />
+            )}
+              </>
+            )}
           </ScrollView>
         </ScrollPositionContext.Provider>
       )}
@@ -237,7 +273,26 @@ export default function HeaderPageScreen() {
   );
 }
 
+// shown when the header has no product (and, for the full version, no main category either)
+function EmptyBlock({ onHome, compact }) {
+  return (
+    <View style={[styles.empty, compact && { paddingVertical: 36 }]}>
+      <PackageOpen size={compact ? 40 : 56} color="#94A3B8" />
+      <Text style={styles.emptyTitle}>No Products available</Text>
+      <Text style={styles.emptySub}>Nothing is added here yet. Please check back soon.</Text>
+      <Pressable onPress={onHome} style={styles.homeBtn} accessibilityLabel="Go to Home">
+        <Text style={styles.homeBtnText}>Go to Home</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  empty: { alignItems: "center", justifyContent: "center", paddingHorizontal: 32, paddingVertical: 80, gap: 8 },
+  emptyTitle: { marginTop: 6, fontFamily: fonts.bold, fontSize: 18, color: "#0F172A" },
+  emptySub: { fontFamily: fonts.regular, fontSize: 13, color: "#64748B", textAlign: "center" },
+  homeBtn: { marginTop: 14, backgroundColor: colors.primary, paddingHorizontal: 28, paddingVertical: 11, borderRadius: 12 },
+  homeBtnText: { fontFamily: fonts.semibold, fontSize: 14, color: "#fff" },
   top: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingBottom: 8, backgroundColor: "#fff" },
   back: { width: 32, height: 40, alignItems: "center", justifyContent: "center" },
   search: { flex: 1, height: 44, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14, backgroundColor: "#fff", paddingHorizontal: 14, borderWidth: 1, borderColor: "#E2E8F0", shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2 },

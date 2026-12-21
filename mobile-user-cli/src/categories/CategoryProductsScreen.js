@@ -336,8 +336,9 @@ export default function CategoryProductsScreen() {
   const cardWidth = (width - 32 - 12) / 2;
 
   const goBack = () => {
-    // web: the back arrow goes to /categories
-    router.navigate("/categories");
+    // back to the page the customer came from (for example the header category page); the Categories tab only when there is nothing behind
+    if (router.canGoBack?.()) router.back();
+    else router.navigate("/categories");
   };
 
   const renderItem = useCallback(({ item }) => <ProductCard product={item} style={{ width: cardWidth }} />, [cardWidth]);

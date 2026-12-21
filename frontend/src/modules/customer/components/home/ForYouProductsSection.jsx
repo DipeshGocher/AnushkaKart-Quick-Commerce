@@ -38,16 +38,16 @@ const truncateCategoryName = (name, maxLength = 12) => {
 const forYouProductsCache = new Map();
 const FOR_YOU_CACHE_TTL = 180000; // 3 minutes
 
-const getForYouCacheKey = (tabId, lat, lng) => {
+const getForYouCacheKey = (tabId, lat, lng, scope = "") => {
   const latitude = Number(lat);
   const longitude = Number(lng);
   const loc = Number.isFinite(latitude) && Number.isFinite(longitude)
     ? `${latitude.toFixed(5)}:${longitude.toFixed(5)}`
     : 'no-loc';
-  return `${tabId}:${loc}`;
+  return `${scope ? `${scope}|` : ""}${tabId}:${loc}`;
 };
 
-const ForYouProductsSection = React.memo(function ForYouProductsSection({ categories: propCategories, latitude, longitude }) {
+const ForYouProductsSection = React.memo(function ForYouProductsSection({ categories: propCategories, latitude, longitude, scopeHeaderId = "", allLabel = "For You" }) {
   const { openProduct } = useProductDetail();
   const { language } = useTranslation();
   const { translateObject } = useDynamicTranslation();
@@ -56,7 +56,7 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
   const [displayHeaders, setDisplayHeaders] = useState([]);
   const [activeTab, setActiveTab] = useState("for_you");
 
-  const initialCacheKey = getForYouCacheKey("for_you", latitude, longitude);
+  const initialCacheKey = getForYouCacheKey("for_you", latitude, longitude, scopeHeaderId);
   const initialCached = forYouProductsCache.get(initialCacheKey);
   const hasValidInitialCache = Boolean(initialCached && (Date.now() - initialCached.timestamp < FOR_YOU_CACHE_TTL));
 
@@ -80,11 +80,12 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
         const headers = propCategories
           .filter(
             (c) =>
-              (c.type === "header" || !c.type) &&
-              c.slug?.toLowerCase() !== "all" &&
-              c.name?.toLowerCase() !== "all" &&
-              c.id !== "all" &&
-              c._id !== "all"
+              scopeHeaderId ||
+              ((c.type === "header" || !c.type) &&
+                c.slug?.toLowerCase() !== "all" &&
+                c.name?.toLowerCase() !== "all" &&
+                c.id !== "all" &&
+                c._id !== "all")
           )
           .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
@@ -125,7 +126,7 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
     return () => {
       isMounted = false;
     };
-  }, [propCategories]);
+  }, [propCategories, scopeHeaderId]);
 
   // If currently active category was deleted from database, fallback gracefully to "for_you"
   useEffect(() => {
@@ -176,7 +177,7 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
   // Fetch page of products based on current active tab
   const fetchProducts = useCallback(
     async (pageNum, isInitial = false, tabId = activeTab) => {
-      const cacheKey = getForYouCacheKey(tabId, latitude, longitude);
+      const cacheKey = getForYouCacheKey(tabId, latitude, longitude, scopeHeaderId);
       const cached = forYouProductsCache.get(cacheKey);
 
       // Instant return if initial page is already fresh in memory
@@ -209,7 +210,11 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
         }
 
         params.allProducts = "true";
-        if (tabId !== "for_you") {
+        if (scopeHeaderId) {
+          // header category page: every product of the header, or one main category of it
+          params.headerId = scopeHeaderId;
+          if (tabId !== "for_you") params.categoryId = tabId;
+        } else if (tabId !== "for_you") {
           params.headerId = tabId;
         }
 
@@ -231,7 +236,7 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
 
         // Interleave for "For You", keep ordered for specific category
         const processedNew =
-          tabId === "for_you" && isInitial ? shuffleArray(uniqueNew) : uniqueNew;
+          tabId === "for_you" && isInitial && !scopeHeaderId ? shuffleArray(uniqueNew) : uniqueNew;
 
         const hasMorePages = pageNum < pages && newItems.length > 0;
         setProducts((prev) => {
@@ -255,12 +260,12 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
         setIsLoadingMore(false);
       }
     },
-    [activeTab, latitude, longitude]
+    [activeTab, latitude, longitude, scopeHeaderId]
   );
 
   // When activeTab changes, restore from cache if available or fetch fresh products
   useEffect(() => {
-    const cacheKey = getForYouCacheKey(activeTab, latitude, longitude);
+    const cacheKey = getForYouCacheKey(activeTab, latitude, longitude, scopeHeaderId);
     const cached = forYouProductsCache.get(cacheKey);
 
     if (cached && (Date.now() - cached.timestamp < FOR_YOU_CACHE_TTL)) {
@@ -343,7 +348,7 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
             <div className="w-[64px] h-[50px] sm:w-[70px] sm:h-[54px] flex items-center justify-center">
               <img
                 src={forYouIconImg}
-                alt="For You"
+                alt={allLabel}
                 className={cn(
                   "w-full h-full object-contain block drop-shadow-xs transition-transform duration-200",
                   activeTab === "for_you" ? "scale-105" : "opacity-90 group-hover:opacity-100 group-hover:scale-105"
@@ -360,7 +365,7 @@ const ForYouProductsSection = React.memo(function ForYouProductsSection({ catego
                   : "font-medium text-slate-500 group-hover:text-slate-800"
               )}
             >
-              For You
+              {allLabel}
             </span>
 
             {/* Active Blue Bar Indicator */}

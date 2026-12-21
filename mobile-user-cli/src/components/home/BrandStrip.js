@@ -9,7 +9,7 @@ import { fonts } from "../../theme";
 // "Favourite Brands" of a header category page: the brands the admin linked to this header (Admin > Brands),
 // in two rows that scroll sideways. A tap opens the Brand Store page of the brand.
 const cache = new Map();
-const PALETTE = ["#EAF4FF", "#EEEBFF", "#FDF1E3", "#E7F8EE", "#FDECEF", "#E8F7F9"];
+const CARD_BG = "#F6F5F1"; // off-white, the same for every brand
 
 export default function BrandStrip({ headerId, cardW: cardWidth }) {
   const router = useRouter();
@@ -48,7 +48,7 @@ export default function BrandStrip({ headerId, cardW: cardWidth }) {
           <Pressable
             key={String(b._id || b.slug)}
             onPress={() => router.push({ pathname: "/brand/[slug]", params: { slug: b.slug } })}
-            style={[styles.card, { width: cardW, height: Math.round(cardW * 0.95), backgroundColor: PALETTE[i % PALETTE.length] }]}
+            style={[styles.card, { width: cardW, height: Math.round(cardW * 0.95), backgroundColor: CARD_BG }]}
             accessibilityLabel={b.name}
           >
             {b.logo ? (

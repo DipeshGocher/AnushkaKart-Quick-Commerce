@@ -22,11 +22,10 @@ import { toast } from "../utils/toast";
 import { setDirectBuy } from "../cart/directBuy";
 import { getCachedProduct, cacheProduct } from "./openProduct";
 import { cleanDescription, reviewDate, trustIcon, resolveTrustBadges } from "./productDetailUtils";
-import { BrandStoreLink, RefurbishedInfo } from "./BrandStoreLink";
-import VariantOptionPicker from "./VariantOptionPicker";
+import { RefurbishedInfo } from "./BrandStoreLink";
 import DeliveryDetailsCard from "./DeliveryDetailsCard";
 import { useSettings } from "../settings/SettingsContext";
-import PhoneVariantPicker from "./PhoneVariantPicker";
+import PhoneVariantPicker, { FlatVariantPicker } from "./PhoneVariantPicker";
 import ProductCard from "../components/ProductCard";
 import ImageLightbox from "../components/ImageLightbox";
 import FinanceCalculatorModal from "../finance/FinanceCalculatorModal";
@@ -254,7 +253,8 @@ export default function ProductDetail() {
 
   const activeVariants = useMemo(() => (Array.isArray(activeProduct?.variants) && activeProduct.variants.length > 0 ? activeProduct.variants : []), [activeProduct]);
   const isMatrix = isMatrixProduct(activeProduct);
-  const phoneLayout = isMatrix && phoneAxes(activeProduct).isPhone;
+  // one product page design for every product (the phone design). Colour photo cards replace the thumbnail row.
+  const colorCards = isMatrix && Boolean(phoneAxes(activeProduct).color);
   const variantKey = String(selectedVariant?.sku || selectedVariant?.name || "").trim();
   const currentStock = useMemo(() => (activeProduct ? resolveVariantStock(activeProduct, variantKey) : 0), [activeProduct, variantKey]);
 
@@ -602,8 +602,8 @@ export default function ProductDetail() {
           </View>
         </LinearGradient>
 
-        {/* Thumbnail row (phones show colour photo cards instead) */}
-        {allImages.length > 1 && !phoneLayout && !awaitingFull && (
+        {/* Thumbnail row (products with colour photo cards show those instead) */}
+        {allImages.length > 1 && !colorCards && !awaitingFull && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
             {allImages.map((img, i) => (
               <Pressable key={i} onPress={() => goToImage(i)} style={[styles.thumb, i === activeImageIndex ? { borderWidth: 3, borderColor: "#374151" } : { borderWidth: 2, borderColor: "#4B5563" }]}>
@@ -634,54 +634,33 @@ export default function ProductDetail() {
           </View>
         ) : (
         <View style={styles.info}>
-          {phoneLayout && <PhoneVariantPicker product={activeProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />}
+          {isMatrix ? (
+            <PhoneVariantPicker product={activeProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
+          ) : (
+            <FlatVariantPicker variants={activeVariants} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
+          )}
 
           {/* Title */}
           <View>
-            {phoneLayout ? (
-              <View style={styles.phoneBrandRow}>
-                {!!(selectedProduct?.brand || selectedProduct?.brandStore?.name) && <Text style={styles.phoneBrand}>{selectedProduct.brand || selectedProduct.brandStore?.name}</Text>}
-                <Pressable onPress={openStoreForPhone} hitSlop={6}>
-                  <Text style={styles.visitStoreSmall}>Visit store</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <BrandStoreLink product={selectedProduct || activeProduct} />
-            )}
-            <Text style={phoneLayout ? styles.titlePhone : styles.title}>
+            <View style={styles.phoneBrandRow}>
+              {!!(selectedProduct?.brand || selectedProduct?.brandStore?.name) && <Text style={styles.phoneBrand}>{selectedProduct.brand || selectedProduct.brandStore?.name}</Text>}
+              <Pressable onPress={openStoreForPhone} hitSlop={6}>
+                <Text style={styles.visitStoreSmall}>Visit store</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.titlePhone}>
               {rawName}
-              {phoneLayout && selectedVariant ? ` ${phoneTitleSuffix(activeProduct, selectedVariant)}` : ""}
+              {isMatrix && selectedVariant ? ` ${phoneTitleSuffix(activeProduct, selectedVariant)}` : ""}
             </Text>
             <RefurbishedInfo product={selectedProduct || activeProduct} />
           </View>
 
-          {!phoneLayout && (
-            <Pressable onPress={openStore} style={styles.visitStore} hitSlop={6}>
-              <Text style={styles.visitStoreText}>Visit store</Text>
-              <ChevronRight size={13} color="#2874F0" />
-            </Pressable>
-          )}
-
           {/* Price row */}
-          {phoneLayout ? (
-            <View style={styles.priceRow}>
-              {hasDiscount && <Text style={styles.phoneOff}>{`↓${discountPercent}%`}</Text>}
-              {hasDiscount && <Text style={styles.phoneMrp}>{inr(resolvedOriginalPrice)}</Text>}
-              <Text style={styles.phonePrice}>{`₹${inr(effectivePrice)}`}</Text>
-            </View>
-          ) : (
-            <View style={styles.priceRow}>
-              <Text style={styles.price}>{`₹${inr(effectivePrice)}`}</Text>
-              {hasDiscount && (
-                <>
-                  <Text style={styles.mrp}>{`₹${inr(resolvedOriginalPrice)}`}</Text>
-                  <View style={[styles.offPill, { backgroundColor: "#EFF6FF", borderColor: isRefurbishedProduct ? "#BFDBFE" : "#FED7AA" }]}>
-                    <Text style={[styles.offPillText, { color: isRefurbishedProduct ? "#2563EB" : "#2875E8" }]}>{`${discountPercent}% OFF`}</Text>
-                  </View>
-                </>
-              )}
-            </View>
-          )}
+          <View style={styles.priceRow}>
+            {hasDiscount && <Text style={styles.phoneOff}>{`↓${discountPercent}%`}</Text>}
+            {hasDiscount && <Text style={styles.phoneMrp}>{inr(resolvedOriginalPrice)}</Text>}
+            <Text style={styles.phonePrice}>{`₹${inr(effectivePrice)}`}</Text>
+          </View>
           {isLowStock && (
             <View style={styles.lowStock}>
               <Zap size={13} color="#D97706" fill="#F59E0B" />
@@ -692,31 +671,6 @@ export default function ProductDetail() {
             <View style={styles.soldOut}>
               <AlertTriangle size={13} color="#E11D48" />
               <Text style={styles.soldOutText}>Sold Out</Text>
-            </View>
-          )}
-
-          {isMatrix && !phoneLayout && <VariantOptionPicker compact product={activeProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />}
-
-          {!isMatrix && activeVariants.filter((v) => v.name).length > 0 && (
-            <View style={{ paddingTop: 4, marginBottom: 4 }}>
-              <Text style={styles.selectVariantTitle}>SELECT VARIANT</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
-                {activeVariants
-                  .filter((v) => v.name)
-                  .map((v, idx) => {
-                    const on = selectedVariant?.sku === v.sku;
-                    const accent = isRefurbishedProduct ? "#2563EB" : "#6666FF";
-                    return (
-                      <Pressable key={idx} onPress={() => handleVariantSelect(v)} style={[styles.variantChip, on ? { backgroundColor: isRefurbishedProduct ? "#EFF6FF" : "#ECFEFF", borderColor: accent } : { backgroundColor: "#F8FAFC", borderColor: "#F1F5F9" }]}>
-                        <Text style={[styles.variantChipText, { color: on ? (isRefurbishedProduct ? "#1D4ED8" : "#6666FF") : "#64748B" }]}>
-                          {v.name}
-                          {typeof v.stock === "number" && v.stock <= 0 ? <Text style={{ color: "#EF4444", fontSize: 10 }}> (Sold Out)</Text> : null}
-                        </Text>
-                        {on && <View style={[styles.variantCorner, { backgroundColor: accent }]} />}
-                      </Pressable>
-                    );
-                  })}
-              </ScrollView>
             </View>
           )}
 

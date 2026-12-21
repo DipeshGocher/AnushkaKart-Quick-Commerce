@@ -24,9 +24,8 @@ import { setStatusBarColor } from '@/core/utils/statusBar';
 import { Calculator } from 'lucide-react';
 import FinanceCalculatorModal from '../finance/FinanceCalculatorModal';
 import { loadEmiHeaders, isFinanceHeader } from '../../services/emiHeaders';
-import VariantOptionPicker from './VariantOptionPicker';
 import { isMatrixProduct, defaultVariant, phoneAxes, phoneTitleSuffix } from '@shared/utils/variantMatrix';
-import PhoneVariantPicker from './PhoneVariantPicker';
+import PhoneVariantPicker, { FlatVariantPicker } from './PhoneVariantPicker';
 
 // Size/Color products start on a combination that is in stock; others keep the first variant.
 const pickDefaultVariant = (p) => (isMatrixProduct(p) ? defaultVariant(p) : (p?.variants || [])[0] || null);
@@ -560,8 +559,8 @@ const ProductDetailSheet = () => {
     }, [activeProduct, selectedProduct]);
 
     const isMatrix = isMatrixProduct(activeProduct || selectedProduct);
-    // phones (RAM / Storage options): Flipkart style page - colours, variant boxes, brand, title with the variant, price
-    const phoneLayout = isMatrix && phoneAxes(activeProduct || selectedProduct).isPhone;
+    // one product page design for every product (the phone design); colour photo cards replace the thumbnail row
+    const colorCards = isMatrix && Boolean(phoneAxes(activeProduct || selectedProduct).color);
     const variantKey = String(selectedVariant?.sku || selectedVariant?.name || "").trim();
     const currentStock = useMemo(() => {
         const prod = activeProduct || selectedProduct;
@@ -1768,42 +1767,11 @@ const ProductDetailSheet = () => {
                                         </motion.div>
                                     )}
 
-                                    {/* Variants: Size / Color style options */}
-                                    {isMatrix && (
-                                        <VariantOptionPicker product={activeProduct || selectedProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
-                                    )}
-
-                                    {/* Variants */}
-                                    {!isMatrix && activeVariants && activeVariants.filter(v => v.name).length > 0 && (
-                                        <motion.div
-                                            initial={{ opacity: 0 }}
-                                            animate={{ opacity: 1 }}
-                                            transition={{ delay: 0.25 }}
-                                            className="bg-gray-50/60 rounded-xl p-3 border border-gray-100/70"
-                                        >
-                                            <h4 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] mb-2.5">Select Variant</h4>
-                                            <div className="flex gap-3 flex-wrap">
-                                                {activeVariants.filter(v => v.name).map((v, idx) => (
-                                                    <motion.button
-                                                        key={idx}
-                                                        whileHover={{ scale: 1.03 }}
-                                                        whileTap={{ scale: 0.97 }}
-                                                        onClick={() => handleVariantSelect(v)}
-                                                        className={cn(
-                                                            'px-4 py-2 font-[600] rounded-lg text-[13px] transition-all border-2',
-                                                            selectedVariant?.sku === v.sku
-                                                                ? 'bg-brand-50 border-primary text-primary shadow-md shadow-brand-100/50'
-                                                                : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:shadow-sm'
-                                                        )}
-                                                    >
-                                                        {v.name}
-                                                        {typeof v.stock === 'number' && v.stock <= 0 && (
-                                                            <span className="ml-1 text-[11px] text-red-500 font-bold">(Sold Out)</span>
-                                                        )}
-                                                    </motion.button>
-                                                ))}
-                                            </div>
-                                        </motion.div>
+                                    {/* Variants: same boxes as the phone page */}
+                                    {isMatrix ? (
+                                        <PhoneVariantPicker product={activeProduct || selectedProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
+                                    ) : (
+                                        <FlatVariantPicker variants={activeVariants} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
                                     )}
 
                                     {/* Delivery Fulfillment Notice Card (Below Select Variant) */}
@@ -2023,7 +1991,7 @@ const ProductDetailSheet = () => {
                             </div>
 
                             {/* Thumbnail Row (Mobile) - phones show the colour photo cards below instead (Flipkart style) */}
-                            {allImages.length > 1 && !phoneLayout && (
+                            {allImages.length > 1 && !colorCards && (
                                 <div className="px-5 pt-4 pb-1">
                                     <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
                                         {allImages.map((img, i) => (
@@ -2054,90 +2022,51 @@ const ProductDetailSheet = () => {
 
                             {/* Product Info Container */}
                             <div className="px-5 pt-3 pb-3 space-y-3">
-                                {/* Phones: colours + variant boxes first (Flipkart style) */}
-                                {phoneLayout && (
+                                {/* Colours + variant boxes first (Flipkart style), same for every product */}
+                                {isMatrix ? (
                                     <PhoneVariantPicker product={activeProduct || selectedProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
+                                ) : (
+                                    <FlatVariantPicker variants={activeVariants} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
                                 )}
 
-                                {/* Title & Weight */}
+                                {/* Title */}
                                 <div>
-                                    {phoneLayout ? (
-                                        <div className="mb-1 flex items-center gap-3" data-testid="phone-brand-row">
-                                            {(selectedProduct.brand || selectedProduct.brandStore?.name) && (
-                                                <span className="text-[13px] font-extrabold text-[#0F172A]" data-testid="phone-brand-name">
-                                                    {selectedProduct.brand || selectedProduct.brandStore?.name}
-                                                </span>
-                                            )}
-                                            <Link
-                                                to={selectedProduct.brandStore?.slug ? `/brand/${selectedProduct.brandStore.slug}` : (storeTarget ? `/store/${storeTarget}` : "/products")}
-                                                onClick={() => closeProduct()}
-                                                data-testid="phone-visit-store"
-                                                className="text-[12px] font-semibold text-[#2874F0] hover:underline"
-                                            >
-                                                Visit store
-                                            </Link>
-                                        </div>
-                                    ) : (
-                                        <BrandStoreLink product={selectedProduct} onNavigate={() => closeProduct()} />
-                                    )}
+                                    <div className="mb-1 flex items-center gap-3" data-testid="phone-brand-row">
+                                        {(selectedProduct.brand || selectedProduct.brandStore?.name) && (
+                                            <span className="text-[13px] font-extrabold text-[#0F172A]" data-testid="phone-brand-name">
+                                                {selectedProduct.brand || selectedProduct.brandStore?.name}
+                                            </span>
+                                        )}
+                                        <Link
+                                            to={selectedProduct.brandStore?.slug ? `/brand/${selectedProduct.brandStore.slug}` : (storeTarget ? `/store/${storeTarget}` : "/products")}
+                                            onClick={() => closeProduct()}
+                                            data-testid="phone-visit-store"
+                                            className="text-[12px] font-semibold text-[#2874F0] hover:underline"
+                                        >
+                                            Visit store
+                                        </Link>
+                                    </div>
                                     <h2
-                                        className={phoneLayout ? "text-[14px] font-normal text-[#0F172A] leading-snug" : "text-xl font-extrabold text-[#0F172A] leading-snug tracking-tight"}
+                                        className="text-[14px] font-normal text-[#0F172A] leading-snug"
                                         data-testid="product-title"
-                                        style={phoneLayout ? { fontWeight: 400 } : undefined}
+                                        style={{ fontWeight: 400 }}
                                     >
                                         {selectedProduct.name}
-                                        {phoneLayout && selectedVariant ? ` ${phoneTitleSuffix(activeProduct || selectedProduct, selectedVariant)}` : ''}
+                                        {isMatrix && selectedVariant ? ` ${phoneTitleSuffix(activeProduct || selectedProduct, selectedVariant)}` : ""}
                                     </h2>
                                     <RefurbishedInfo product={selectedProduct} />
                                 </div>
 
-                                {/* Visit Store Link between Product Name and Price */}
-                                {!phoneLayout && (
-                                <div>
-                                    <Link
-                                        to={storeTarget ? `/store/${storeTarget}` : "/products"}
-                                        onClick={() => closeProduct()}
-                                        className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-[#2874F0] hover:text-blue-700 hover:underline active:opacity-80 transition-opacity"
-                                    >
-                                        <span>Visit store</span>
-                                        <ChevronRight size={13} className="text-[#2874F0]" />
-                                    </Link>
-                                </div>
-                                )}
-
                                 {/* Price Row */}
-                                {phoneLayout ? (
-                                    <div className="flex items-baseline gap-2.5 pt-0.5" data-testid="phone-price-row">
-                                        {hasDiscount && (
-                                            <span className="text-[16px] font-extrabold text-green-700" data-testid="phone-discount">↓{discountPercent}%</span>
-                                        )}
-                                        {hasDiscount && (
-                                            <span className="text-[14px] font-semibold text-slate-400 line-through" data-testid="phone-mrp">{formatInr(resolvedOriginalPrice)}</span>
-                                        )}
-                                        <span className="text-[18px] font-black text-[#0F172A] tracking-tight" data-testid="phone-price">₹{formatInr(effectivePrice)}</span>
-                                    </div>
-                                ) : (
-                                <div className="flex items-baseline gap-2.5 pt-0.5">
-                                    <span className="text-2xl font-black text-[#0F172A] tracking-tight">
-                                        ₹{formatInr(effectivePrice)}
-                                    </span>
+                                <div className="flex items-baseline gap-2.5 pt-0.5" data-testid="phone-price-row">
                                     {hasDiscount && (
-                                            <>
-                                                <span className="text-sm font-bold text-slate-400 line-through">
-                                                    ₹{formatInr(resolvedOriginalPrice)}
-                                                </span>
-                                                <span className={cn(
-                                                    "text-xs font-black px-2 py-0.5 rounded-lg uppercase tracking-wide border",
-                                                    isRefurbishedProduct
-                                                        ? "bg-blue-50 text-blue-600 border-blue-200"
-                                                        : "bg-[#EFF6FF] text-[#2875E8] border-orange-200/80"
-                                                )}>
-                                                    {discountPercent}% OFF
-                                                </span>
-                                            </>
-                                        )}
+                                        <span className="text-[16px] font-extrabold text-green-700" data-testid="phone-discount">↓{discountPercent}%</span>
+                                    )}
+                                    {hasDiscount && (
+                                        <span className="text-[14px] font-semibold text-slate-400 line-through" data-testid="phone-mrp">{formatInr(resolvedOriginalPrice)}</span>
+                                    )}
+                                    <span className="text-[18px] font-black text-[#0F172A] tracking-tight" data-testid="phone-price">₹{formatInr(effectivePrice)}</span>
                                 </div>
-                                )}
                                 {isLowStock && (
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-2.5 py-1 rounded-md w-fit animate-pulse">
                                         <Zap size={13} className="text-amber-600 fill-amber-500" />
@@ -2148,46 +2077,6 @@ const ProductDetailSheet = () => {
                                     <div className="flex items-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200/80 px-2.5 py-1 rounded-md w-fit">
                                         <AlertTriangle size={13} className="text-rose-600" />
                                         <span>Sold Out</span>
-                                    </div>
-                                )}
-
-                                {/* Size / Color style options (Mobile) */}
-                                {isMatrix && !phoneLayout && (
-                                    <VariantOptionPicker compact product={activeProduct || selectedProduct} selectedVariant={selectedVariant} onSelect={handleVariantSelect} />
-                                )}
-
-                                {/* Variants Selection (Mobile) */}
-                                {!isMatrix && activeVariants && activeVariants.filter(v => v.name).length > 0 && (
-                                    <div className="pt-1 mb-1">
-                                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Select Variant</h4>
-                                        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                                            {activeVariants.filter(v => v.name).map((v, idx) => (
-                                                <motion.button
-                                                    key={idx}
-                                                    whileTap={{ scale: 0.95 }}
-                                                    onClick={() => handleVariantSelect(v)}
-                                                    className={cn(
-                                                        "flex-shrink-0 px-4 py-2 font-bold rounded-xl text-xs transition-all relative border-2",
-                                                        selectedVariant?.sku === v.sku
-                                                            ? (isRefurbishedProduct
-                                                                ? "bg-blue-50 border-blue-600 text-blue-700 shadow-sm shadow-blue-100"
-                                                                : "bg-[#ecfeff] border-primary text-primary shadow-sm shadow-brand-100")
-                                                            : "bg-slate-50 border-slate-100 text-slate-500"
-                                                    )}
-                                                >
-                                                    {v.name}
-                                                    {typeof v.stock === 'number' && v.stock <= 0 && (
-                                                        <span className="ml-1 text-[10px] text-red-500 font-bold">(Sold Out)</span>
-                                                    )}
-                                                    {selectedVariant?.sku === v.sku && (
-                                                        <div className={cn(
-                                                            "absolute top-0 right-0 w-2.5 h-2.5 rounded-bl-lg",
-                                                            isRefurbishedProduct ? "bg-blue-600" : "bg-primary"
-                                                        )} />
-                                                    )}
-                                                </motion.button>
-                                            ))}
-                                        </div>
                                     </div>
                                 )}
 

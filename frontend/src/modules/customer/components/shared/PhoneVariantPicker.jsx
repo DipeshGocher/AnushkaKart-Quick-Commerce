@@ -24,7 +24,8 @@ const inr = (n) => Number(n || 0).toLocaleString('en-IN');
  * boxes below change to that colour's variants and prices. Tapping a box keeps the colour.
  */
 export default function PhoneVariantPicker({ product, selectedVariant, onSelect }) {
-  const { color } = phoneAxes(product);
+  const { color, storage, ram, others } = phoneAxes(product);
+  const hasBoxes = Boolean(storage || ram || (others && others.length > 0)); // a product with only a colour has no variant boxes
   const selection = selectedVariant?.options || {};
   const chosen = resolveVariant(product, selection) || selectedVariant;
 
@@ -85,6 +86,7 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
         </div>
       )}
 
+      {hasBoxes && (
       <div data-testid="phone-variants">
         <p className="mb-2 text-[13px] text-gray-900">
           <span className="font-bold">Variant:</span> <span data-testid="phone-variant-name">{chosen ? phoneBoxLabel(product, chosen) : ''}</span>
@@ -120,6 +122,52 @@ export default function PhoneVariantPicker({ product, selectedVariant, onSelect 
             );
           })}
         </div>
+      </div>
+      )}
+    </div>
+  );
+}
+
+/** Same look for a product whose variants are a plain list ("1 piece", "500 g"): one box per variant. */
+export function FlatVariantPicker({ variants, selectedVariant, onSelect }) {
+  const list = (variants || []).filter((v) => v && v.name);
+  if (list.length === 0) return null;
+  const chosen = list.find((v) => (selectedVariant?.sku && v.sku === selectedVariant.sku) || v.name === selectedVariant?.name) || null;
+  return (
+    <div data-testid="flat-variants">
+      <p className="mb-2 text-[13px] text-gray-900">
+        <span className="font-bold">Variant:</span> <span data-testid="flat-variant-name">{chosen?.name || ''}</span>
+      </p>
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        {list.map((v, i) => {
+          const isSelected = chosen === v;
+          const soldOut = typeof v.stock === "number" && v.stock <= 0;
+          const p = variantPriceInfo(v);
+          return (
+            <button
+              key={v.sku || `${v.name}-${i}`}
+              type="button"
+              data-testid={`flat-variant-${v.name}`}
+              data-state={isSelected ? "selected" : soldOut ? "soldout" : "available"}
+              onClick={() => onSelect(v)}
+              className={cn(
+                "min-w-[92px] shrink-0 rounded-lg border bg-white px-2.5 py-1 text-left leading-tight transition-all",
+                isSelected ? "border-2 border-gray-800 bg-gray-50" : "border-gray-300",
+                soldOut && !isSelected && "opacity-60",
+              )}
+            >
+              <span className="block text-[12px] font-bold leading-tight text-gray-900">{v.name}</span>
+              {p.hasDiscount && (
+                <span className="flex items-center gap-1 text-[10px] leading-tight">
+                  <span className="font-bold text-green-700">↓{p.percent}%</span>
+                  <span className="text-gray-500 line-through">{inr(p.mrp)}</span>
+                </span>
+              )}
+              {p.selling > 0 && <span className="block text-[12px] font-extrabold leading-tight text-gray-900">₹{inr(p.selling)}</span>}
+              {soldOut && <span className="block text-[10px] font-bold text-red-500">Sold out</span>}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

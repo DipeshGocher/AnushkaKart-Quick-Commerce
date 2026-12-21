@@ -1,74 +1,21 @@
 import React, { useEffect, useState, useMemo } from "react";
 import {
   HiOutlinePhoto,
-  HiOutlinePlus,
-  HiOutlineXMark,
   HiOutlineCheck,
   HiOutlineArrowUp,
   HiOutlineArrowDown,
   HiOutlineSparkles,
   HiOutlineTrash,
-  HiOutlineTag,
   HiOutlineBolt,
   HiOutlineArrowPath,
-  HiOutlineSun,
-  HiOutlineStar,
 } from "react-icons/hi2";
 import { adminApi } from "../services/adminApi";
 import Card from "@shared/components/ui/Card";
 import { useToast } from "@shared/components/ui/Toast";
 import { cn } from "@/lib/utils";
-import { getDefaultHomeHeroBanners } from "@shared/constants/homeHeroDefaults";
 import { clearAllCache } from "@/core/api/dedupe";
 import ThemedSelect from "@shared/components/ThemedSelect";
 import MultiSelectDropdown from "@shared/components/MultiSelectDropdown";
-
-// Default banners for "All" page header category sections
-import freshGroceryAllBanner from "@/assets/banners/fresh_grocery_all_banner.jpg";
-import electronicsAllBanner from "@/assets/banners/electronics_all_banner.jpg";
-import mobilesAllBanner from "@/assets/banners/mobiles_all_banner.jpg";
-import beautyAllBanner from "@/assets/banners/beauty_all_banner.jpg";
-import fashionAllBanner from "@/assets/banners/fashion_all_banner.jpg";
-import homeAllBanner from "@/assets/banners/home_all_banner.jpg";
-
-// Default banners for Category pages
-import groceryBannerImg from "@/assets/banners/groceries_header_banner.jpg";
-import electronicsBannerImg from "@/assets/banners/electronics_section_banner.jpg";
-import mobilesBannerImg from "@/assets/banners/mobiles_section_banner.jpg";
-import beautyBannerImg from "@/assets/banners/beauty_section_banner.jpg";
-import fashionBannerImg from "@/assets/banners/fashion_section_banner.jpg";
-import homeAppliancesBannerImg from "@/assets/banners/home_appliances_section_banner.jpg";
-
-const getDefaultCategoryHeroBanner = (name = "", slug = "") => {
-  const text = `${name || ""} ${slug || ""}`.toLowerCase();
-  if (/grocer/i.test(text)) return groceryBannerImg;
-  if (/electr/i.test(text)) return electronicsBannerImg;
-  if (/mobil|phone|smartphon/i.test(text)) return mobilesBannerImg;
-  if (/beaut|cosmetic|skin/i.test(text)) return beautyBannerImg;
-  if (/fashion|cloth|apparel/i.test(text)) return fashionBannerImg;
-  if (/home|appliance|kitchen/i.test(text)) return homeAppliancesBannerImg;
-  return null;
-};
-
-const getDefaultSectionBannerForCategory = (name = "", slug = "") => {
-  const text = `${name || ""} ${slug || ""}`.toLowerCase();
-  if (/grocer/i.test(text)) return freshGroceryAllBanner;
-  if (/electr/i.test(text)) return electronicsAllBanner;
-  if (/mobil|phone|smartphon/i.test(text)) return mobilesAllBanner;
-  if (/beaut|cosmetic|skin/i.test(text)) return beautyAllBanner;
-  if (/fashion|cloth|apparel/i.test(text)) return fashionAllBanner;
-  if (/home|appliance|kitchen/i.test(text)) return homeAllBanner;
-  return null;
-};
-
-const emptyBannerItem = () => ({
-  imageUrl: "",
-  title: "",
-  subtitle: "",
-  linkType: "none",
-  linkValue: "",
-  isUploading: false,
-});
 
 const ensureValidHex = (val, fallback = "#ffffff") => {
   if (!val) return fallback;
@@ -82,48 +29,6 @@ const ensureValidHex = (val, fallback = "#ffffff") => {
 
 const showHideCls =
   "w-full px-3.5 py-2 bg-white rounded-xl text-xs font-bold text-slate-900 border border-slate-200 outline-none cursor-pointer focus:border-indigo-500";
-
-/** One colour box: picker + typed value + ready colours. Same look as the other colour boxes of this page. */
-function ColorField({ label, tag, value, onChange, presets, placeholder, fallback = "#ffffff", testId }) {
-  return (
-    <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2" data-testid={testId}>
-      <div className="flex items-center justify-between gap-2">
-        <label className="text-xs font-bold text-slate-800">{label}</label>
-        {tag ? <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{tag}</span> : null}
-      </div>
-      <div className="flex items-center gap-2">
-        <input
-          type="color"
-          value={ensureValidHex(value, fallback)}
-          onChange={(e) => onChange(e.target.value.toLowerCase())}
-          className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
-        />
-        <input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          data-testid={testId ? testId + "-text" : undefined}
-          className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
-          placeholder={placeholder}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-        {presets.map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => onChange(c)}
-            className={cn(
-              "w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110",
-              value === c && "ring-2 ring-indigo-500 ring-offset-1"
-            )}
-            style={{ background: c }}
-            title={c}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const SECTION_VISIBILITY_OPTIONS = (
   <>
@@ -152,7 +57,6 @@ const productIdOfLink = (link) => {
 export default function HeroCategoriesPerPage() {
   const { showToast } = useToast();
   const [headers, setHeaders] = useState([]);
-  const [allCategories, setAllCategories] = useState([]);
   const [allSubcategories, setAllSubcategories] = useState([]);
   const [pageData, setPageData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -163,9 +67,6 @@ export default function HeroCategoriesPerPage() {
   const [editingRow, setEditingRow] = useState(null);
 
   // Form states
-  const [formBanners, setFormBanners] = useState([emptyBannerItem()]);
-  const [formCategoryIds, setFormCategoryIds] = useState([]);
-
   // Custom Top Deals & Best Selling states
   const [formTopDealsTitle, setFormTopDealsTitle] = useState("");
   const [formTopDealsProductIds, setFormTopDealsProductIds] = useState([]);
@@ -173,16 +74,10 @@ export default function HeroCategoriesPerPage() {
   const [formTopDealsTextColor, setFormTopDealsTextColor] = useState("");
   const [formTopDealsProductNameColor, setFormTopDealsProductNameColor] = useState("");
   const [formTopDealsPriceColor, setFormTopDealsPriceColor] = useState("");
-  const [formBestSellingTitle, setFormBestSellingTitle] = useState("Best Selling Categories");
-  const [formBestSellingCategoryIds, setFormBestSellingCategoryIds] = useState([]);
-
-  // Custom Category Sections Banners for Home ("All") page
-  const [formSectionBanners, setFormSectionBanners] = useState([]);
 
   // Products available for category top deals selection
   const [categoryProducts, setCategoryProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(false);
-  const [subcatSearchQuery, setSubcatSearchQuery] = useState("");
 
   // Curated Category Deals states
   const [formCuratedDealsEnabled, setFormCuratedDealsEnabled] = useState(true);
@@ -191,19 +86,6 @@ export default function HeroCategoriesPerPage() {
   const [formCuratedBottomBgColor, setFormCuratedBottomBgColor] = useState("");
   const [formCuratedTextColor, setFormCuratedTextColor] = useState("#FFFFFF");
   const [formCuratedItems, setFormCuratedItems] = useState([]);
-
-  // Greeting Section states ("Good afternoon..." on "All" page)
-  const [formGreetingEnabled, setFormGreetingEnabled] = useState(true);
-  const [formGreetingTitle, setFormGreetingTitle] = useState("Good Afternoon, {name}! ☀️");
-  const [formGreetingTitleColor, setFormGreetingTitleColor] = useState("#242424");
-  const [formGreetingBgColor, setFormGreetingBgColor] = useState(
-    "linear-gradient(135deg, #ffe078 0%, #ffeb9c 50%, #fff2bc 100%)"
-  );
-  const [formGreetingCardBgColor, setFormGreetingCardBgColor] = useState("#ffffff");
-  const [formGreetingCardNameBgColor, setFormGreetingCardNameBgColor] = useState("#2563eb");
-  const [formGreetingCardNameTextColor, setFormGreetingCardNameTextColor] = useState("#FFFFFF");
-  const [formGreetingCategoryIds, setFormGreetingCategoryIds] = useState([]);
-  const [extraCategoryInfo, setExtraCategoryInfo] = useState({});
 
   const [saving, setSaving] = useState(false);
 
@@ -225,11 +107,6 @@ export default function HeroCategoriesPerPage() {
         if (cancelled) return;
         setHeaders(headerList);
 
-        const flatCategories = headerList.flatMap((h) =>
-          (h.children || []).map((c) => ({ ...c, headerName: h.name }))
-        );
-        setAllCategories(flatCategories);
-
         const flatSubs = headerList.flatMap((h) =>
           (h.children || []).flatMap((c) =>
             (c.children || []).map((s) => ({
@@ -245,8 +122,6 @@ export default function HeroCategoriesPerPage() {
 
         const homeRes = await adminApi.getHeroConfig({ pageType: "home" });
         const homeResult = homeRes.data?.result || homeRes.data || {};
-        const homeBanners = homeResult.banners?.items || [];
-        const homeCatIds = homeResult.categoryIds || [];
 
         const rows = [
           {
@@ -254,19 +129,9 @@ export default function HeroCategoriesPerPage() {
             label: "Home Page (All)",
             pageType: "home",
             headerId: null,
-            bannerCount:
-              homeBanners.length > 0
-                ? homeBanners.length
-                : getDefaultHomeHeroBanners().length,
-            categoryCount: homeCatIds.length,
-            customTitle: homeResult.bestSellingTitle || "Best Selling Categories",
-            curatedTitle: homeResult.curatedDeals?.title || "Top Category Deals",
+            curatedTitle: homeResult.curatedDeals?.title || "Weekly Deals",
             curatedCount: (homeResult.curatedDeals?.items || []).length,
             curatedEnabled: homeResult.curatedDeals?.enabled !== false,
-            greetingTitle:
-              homeResult.greetingSection?.title || "Good Afternoon, {name}! ☀️",
-            greetingCount: (homeResult.greetingSection?.categoryIds || []).length,
-            greetingEnabled: homeResult.greetingSection?.enabled !== false,
           },
         ];
 
@@ -278,15 +143,11 @@ export default function HeroCategoriesPerPage() {
             });
             if (cancelled) return;
             const result = res.data?.result || res.data || {};
-            const items = result.banners?.items || [];
-            const catIds = result.categoryIds || [];
             rows.push({
               id: h._id,
               label: h.name || "Unnamed",
               pageType: "header",
               headerId: h._id,
-              bannerCount: items.length,
-              categoryCount: catIds.length,
               customTitle: result.topDealsTitle || `Top deals on ${h.name || "category"}`,
               dealProductCount: (result.topDealsProductIds || []).length,
               curatedTitle:
@@ -305,7 +166,7 @@ export default function HeroCategoriesPerPage() {
           // Set initial page as 'home'
           const homeRow = rows[0];
           setEditingRow(homeRow);
-          loadConfigIntoState(homeRow, headerList);
+          loadConfigIntoState(homeRow);
         }
       } catch (e) {
         if (!cancelled) console.error(e);
@@ -322,35 +183,20 @@ export default function HeroCategoriesPerPage() {
   }, [showToast]);
 
   // Load configuration for selected page
-  const loadConfigIntoState = async (row, availableHeaders = headers) => {
-    setFormCategoryIds([]);
-    setFormBanners([emptyBannerItem()]);
+  const loadConfigIntoState = async (row) => {
     setFormTopDealsTitle("");
     setFormTopDealsProductIds([]);
     setFormTopDealsBgColor("");
     setFormTopDealsTextColor("");
     setFormTopDealsProductNameColor("");
     setFormTopDealsPriceColor("");
-    setFormBestSellingTitle("Best Selling Categories");
-    setFormBestSellingCategoryIds([]);
     setCategoryProducts([]);
-    setSubcatSearchQuery("");
     setFormCuratedDealsEnabled(true);
     setFormCuratedDealsTitle("");
     setFormCuratedTopBgColor("#FAF8F5");
     setFormCuratedBottomBgColor("");
     setFormCuratedTextColor("#FFFFFF");
     setFormCuratedItems([]);
-    setFormGreetingEnabled(true);
-    setFormGreetingTitle("Good Afternoon, {name}! ☀️");
-    setFormGreetingTitleColor("#242424");
-    setFormGreetingBgColor(
-      "linear-gradient(135deg, #ffe078 0%, #ffeb9c 50%, #fff2bc 100%)"
-    );
-    setFormGreetingCardBgColor("#ffffff");
-    setFormGreetingCardNameBgColor("#2563eb");
-    setFormGreetingCardNameTextColor("#FFFFFF");
-    setFormGreetingCategoryIds([]);
 
     try {
       const res = await adminApi.getHeroConfig({
@@ -358,114 +204,8 @@ export default function HeroCategoriesPerPage() {
         headerId: row.headerId || undefined,
       });
       const result = res.data?.result || res.data || {};
-      const items = result.banners?.items || [];
-      const catIds = result.categoryIds || [];
 
       if (row.pageType === "home") {
-        setFormBanners(
-          items.length === 0
-            ? getDefaultHomeHeroBanners().map((banner) => ({
-                ...banner,
-                isUploading: false,
-              }))
-            : items.map((b) => ({ ...b, isUploading: false }))
-        );
-      } else {
-        if (items.length > 0) {
-          setFormBanners([{ ...items[0], isUploading: false, isDefault: false }]);
-        } else {
-          const defBanner = getDefaultCategoryHeroBanner(row.label, row.label);
-          setFormBanners([
-            defBanner
-              ? {
-                  imageUrl: defBanner,
-                  title: row.label,
-                  isUploading: false,
-                  isDefault: true,
-                }
-              : emptyBannerItem(),
-          ]);
-        }
-      }
-      setFormCategoryIds(Array.isArray(catIds) ? catIds : []);
-
-      if (row.pageType === "home") {
-        const greeting = result.greetingSection || {};
-        setFormGreetingEnabled(greeting.enabled !== false);
-        setFormGreetingTitle(greeting.title || "Good Afternoon, {name}! ☀️");
-        setFormGreetingTitleColor(greeting.titleColor || "#242424");
-        setFormGreetingBgColor(
-          greeting.bgColor ||
-            "linear-gradient(135deg, #ffe078 0%, #ffeb9c 50%, #fff2bc 100%)"
-        );
-        setFormGreetingCardBgColor(greeting.cardBgColor || "#ffffff");
-        setFormGreetingCardNameBgColor(greeting.cardNameBgColor || "#2563eb");
-        setFormGreetingCardNameTextColor(
-          greeting.cardNameTextColor || "#FFFFFF"
-        );
-        const extraMap = {};
-        if (Array.isArray(greeting.categoryIds)) {
-          greeting.categoryIds.forEach((c) => {
-            if (c && typeof c === "object" && (c._id || c.id)) {
-              extraMap[String(c._id || c.id)] = c;
-            }
-          });
-        }
-        setExtraCategoryInfo(extraMap);
-        setFormGreetingCategoryIds(
-          Array.isArray(greeting.categoryIds)
-            ? greeting.categoryIds.map((c) => String(c?._id || c))
-            : []
-        );
-
-        setFormBestSellingTitle(
-          result.bestSellingTitle || "Best Selling Categories"
-        );
-        setFormBestSellingCategoryIds(
-          Array.isArray(result.bestSellingCategoryIds)
-            ? result.bestSellingCategoryIds.map((c) => String(c?._id || c))
-            : []
-        );
-
-        const savedSections = Array.isArray(result.categorySectionBanners)
-          ? result.categorySectionBanners
-          : [];
-        const validHeaders = availableHeaders.filter(
-          (h) =>
-            h.name?.trim().toLowerCase() !== "all" &&
-            h.slug?.trim().toLowerCase() !== "all"
-        );
-
-        const initialSections = validHeaders.map((h) => {
-          const found = savedSections.find(
-            (s) => String(s.headerId) === String(h._id)
-          );
-          if (found && Array.isArray(found.banners) && found.banners.length > 0) {
-            return {
-              headerId: h._id,
-              headerName: h.name,
-              banners: [
-                { ...found.banners[0], isUploading: false, isDefault: false },
-              ],
-            };
-          }
-          const defBanner = getDefaultSectionBannerForCategory(h.name, h.slug);
-          return {
-            headerId: h._id,
-            headerName: h.name,
-            banners: [
-              defBanner
-                ? {
-                    imageUrl: defBanner,
-                    title: h.name,
-                    isUploading: false,
-                    isDefault: true,
-                  }
-                : emptyBannerItem(),
-            ],
-          };
-        });
-        setFormSectionBanners(initialSections);
 
         // Deals of the Day (the home page of the app): the products the admin picked
         setFormTopDealsTitle(result.topDealsTitle || "");
@@ -563,92 +303,10 @@ export default function HeroCategoriesPerPage() {
       setEditingRow(row);
       loadConfigIntoState(row);
       // Reset active tab if current tab is not applicable to target page
-      if (row.pageType !== "home" && (activeTab === "greetingCategories" || activeTab === "sectionBanners" || activeTab === "bestSelling")) {
+      if (row.pageType !== "home" && activeTab !== "topDeals") {
         setActiveTab("topDeals");
       }
     }
-  };
-
-  const updateBannerItem = (idx, changes) => {
-    setFormBanners((prev) => {
-      const next = [...prev];
-      next[idx] = { ...next[idx], ...changes };
-      return next;
-    });
-  };
-
-  const addBannerItem = () => {
-    setFormBanners((prev) => [...prev, emptyBannerItem()]);
-  };
-
-  const removeBannerItem = (idx) => {
-    setFormBanners((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleBannerFileChange = async (idx, file) => {
-    if (!file) return;
-    updateBannerItem(idx, { isUploading: true });
-    try {
-      const fd = new FormData();
-      fd.append("image", file);
-      const res = await adminApi.uploadExperienceBanner(fd);
-      const url = res.data?.result?.url || res.data?.url;
-      if (!url) throw new Error("Upload failed");
-      updateBannerItem(idx, { imageUrl: url, isUploading: false, isDefault: false });
-      showToast("Banner image uploaded", "success");
-    } catch (e) {
-      console.error(e);
-      updateBannerItem(idx, { isUploading: false });
-      showToast("Failed to upload banner image", "error");
-    }
-  };
-
-  const updateSectionBannerItem = (secIdx, changes) => {
-    setFormSectionBanners((prev) => {
-      const next = [...prev];
-      const sec = { ...next[secIdx] };
-      const current = sec.banners?.[0] || emptyBannerItem();
-      sec.banners = [{ ...current, ...changes, isDefault: false }];
-      next[secIdx] = sec;
-      return next;
-    });
-  };
-
-  const handleSectionBannerFileChange = async (secIdx, file) => {
-    if (!file) return;
-    updateSectionBannerItem(secIdx, { isUploading: true });
-    try {
-      const fd = new FormData();
-      fd.append("image", file);
-      const res = await adminApi.uploadExperienceBanner(fd);
-      const url = res.data?.result?.url || res.data?.url;
-      if (!url) throw new Error("Upload failed");
-      updateSectionBannerItem(secIdx, { imageUrl: url, isUploading: false, isDefault: false });
-      showToast("Section banner image uploaded successfully", "success");
-    } catch (e) {
-      console.error(e);
-      updateSectionBannerItem(secIdx, { isUploading: false });
-      showToast("Failed to upload section banner image", "error");
-    }
-  };
-
-  const toggleGreetingCategory = (catId) => {
-    const idStr = String(catId);
-    setFormGreetingCategoryIds((prev) =>
-      prev.includes(idStr) ? prev.filter((id) => id !== idStr) : [...prev, idStr]
-    );
-  };
-
-  const moveGreetingCategory = (idx, direction) => {
-    setFormGreetingCategoryIds((prev) => {
-      const targetIdx = idx + direction;
-      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
-      const copy = [...prev];
-      const temp = copy[idx];
-      copy[idx] = copy[targetIdx];
-      copy[targetIdx] = temp;
-      return copy;
-    });
   };
 
   /** The dropdown gives the whole new list of chosen sub categories: new ones become cards, removed ones are dropped. */
@@ -746,31 +404,12 @@ export default function HeroCategoriesPerPage() {
       await adminApi.setHeroConfig({
         pageType: editingRow.pageType,
         headerId: editingRow.headerId || undefined,
-        categoryIds: formCategoryIds,
-        greetingSection:
-          editingRow.pageType === "home"
-            ? {
-                enabled: formGreetingEnabled,
-                title: formGreetingTitle.trim(),
-                titleColor: formGreetingTitleColor.trim() || "#242424",
-                bgColor:
-                  formGreetingBgColor.trim() ||
-                  "linear-gradient(135deg, #ffe078 0%, #ffeb9c 50%, #fff2bc 100%)",
-                cardBgColor: formGreetingCardBgColor.trim() || "#ffffff",
-                cardNameBgColor: formGreetingCardNameBgColor.trim() || "#2563eb",
-                cardNameTextColor:
-                  formGreetingCardNameTextColor.trim() || "#FFFFFF",
-                categoryIds: formGreetingCategoryIds,
-              }
-            : undefined,
         topDealsTitle: formTopDealsTitle,
         topDealsProductIds: formTopDealsProductIds,
         topDealsBgColor: formTopDealsBgColor,
         topDealsTextColor: formTopDealsTextColor,
         topDealsProductNameColor: formTopDealsProductNameColor,
         topDealsPriceColor: formTopDealsPriceColor,
-        bestSellingTitle: formBestSellingTitle,
-        bestSellingCategoryIds: formBestSellingCategoryIds,
         curatedDeals: {
           enabled: formCuratedDealsEnabled,
           title: formCuratedDealsTitle.trim(),
@@ -791,14 +430,7 @@ export default function HeroCategoriesPerPage() {
       });
 
       // Synchronize with platform settings for full dual compatibility
-      if (editingRow.pageType === "home") {
-        try {
-          await adminApi.updateSettings({
-            bestSellingTitle: formBestSellingTitle,
-            bestSellingCategoryIds: formBestSellingCategoryIds,
-          });
-        } catch (_) {}
-      } else if (editingRow.pageType === "header" && editingRow.headerId) {
+      if (editingRow.pageType === "header" && editingRow.headerId) {
         try {
           await adminApi.updateSettings({
             categoryTopDeals: {
@@ -834,18 +466,11 @@ export default function HeroCategoriesPerPage() {
           p.id === editingRow.id
             ? {
                 ...p,
-                customTitle:
-                  editingRow.pageType === "home"
-                    ? formBestSellingTitle
-                    : formTopDealsTitle,
+                customTitle: formTopDealsTitle,
                 dealProductCount: formTopDealsProductIds.length,
                 curatedTitle: formCuratedDealsTitle.trim() || "Category Deals",
                 curatedCount: formCuratedItems.length,
                 curatedEnabled: formCuratedDealsEnabled,
-                greetingTitle:
-                  formGreetingTitle.trim() || "Good Afternoon, {name}! ☀️",
-                greetingCount: formGreetingCategoryIds.length,
-                greetingEnabled: formGreetingEnabled,
               }
             : p
         )
@@ -857,55 +482,6 @@ export default function HeroCategoriesPerPage() {
       setSaving(false);
     }
   };
-
-  const categoryNameMap = useMemo(() => {
-    const map = new Map();
-    (headers || []).forEach((h) => {
-      map.set(String(h._id || h.id), { ...h, type: "header" });
-    });
-    (allCategories || []).forEach((c) => {
-      map.set(String(c._id || c.id), { ...c, type: "category" });
-    });
-    (allSubcategories || []).forEach((s) => {
-      map.set(String(s._id || s.id), { ...s, type: "subcategory" });
-    });
-    return map;
-  }, [headers, allCategories, allSubcategories]);
-
-  const allSelectableGreetingItems = useMemo(() => {
-    const list = [];
-    const seen = new Set();
-
-    (allCategories || []).forEach((c) => {
-      const idStr = String(c._id || c.id);
-      if (!seen.has(idStr)) {
-        seen.add(idStr);
-        list.push({
-          _id: idStr,
-          name: c.name,
-          image: c.image || c.icon,
-          group: c.headerName ? `Main in ${c.headerName}` : "Main Category",
-          type: "category",
-        });
-      }
-    });
-
-    (allSubcategories || []).forEach((s) => {
-      const idStr = String(s._id || s.id);
-      if (!seen.has(idStr)) {
-        seen.add(idStr);
-        list.push({
-          _id: idStr,
-          name: s.name,
-          image: s.image || s.icon,
-          group: s.parentName ? `${s.headerName} › ${s.parentName}` : s.headerName || "Subcategory",
-          type: "subcategory",
-        });
-      }
-    });
-
-    return list;
-  }, [allCategories, allSubcategories]);
 
   const scopedAvailableSubcategories = (allSubcategories || []).filter((s) => {
     if (!editingRow) return false;
@@ -919,12 +495,6 @@ export default function HeroCategoriesPerPage() {
   });
 
   // What each dropdown offers (value = id; the small grey line tells where the item lives)
-  const greetingOptions = allSelectableGreetingItems.map((c) => ({
-    value: c._id,
-    label: c.name,
-    sub: c.group,
-    image: c.image || "",
-  }));
   const topDealOptions = categoryProducts.map((p) => ({
     value: String(p._id || p.id),
     label: p.name,
@@ -932,12 +502,6 @@ export default function HeroCategoriesPerPage() {
     image: p.mainImage || p.image || p.variants?.[0]?.images?.[0] || "",
   }));
   const curatedOptions = scopedAvailableSubcategories.map((x) => ({
-    value: String(x._id || x.id),
-    label: x.name,
-    sub: [x.headerName, x.parentName].filter(Boolean).join(" > "),
-    image: x.image || x.icon || "",
-  }));
-  const bestSellingOptions = (allSubcategories || []).map((x) => ({
     value: String(x._id || x.id),
     label: x.name,
     sub: [x.headerName, x.parentName].filter(Boolean).join(" > "),
@@ -962,18 +526,6 @@ export default function HeroCategoriesPerPage() {
           icon: HiOutlineSparkles,
           count: formCuratedItems.length,
         },
-        {
-          id: "greetingCategories",
-          label: "Welcome & Categories (website)",
-          icon: HiOutlineSun,
-          count: formGreetingCategoryIds.length,
-        },
-        {
-          id: "bestSelling",
-          label: "Best Selling (website)",
-          icon: HiOutlineStar,
-          count: formBestSellingCategoryIds.length,
-        },
       ];
     } else {
       return [
@@ -983,22 +535,12 @@ export default function HeroCategoriesPerPage() {
           icon: HiOutlineBolt,
           count: formTopDealsProductIds.length,
         },
-        {
-          id: "curatedDeals",
-          label: "Deal Cards (website)",
-          icon: HiOutlineSparkles,
-          count: formCuratedItems.length,
-        },
       ];
     }
   }, [
     editingRow,
-    formBanners,
-    formGreetingCategoryIds,
     formCuratedItems,
-    formSectionBanners,
     formTopDealsProductIds,
-    formBestSellingCategoryIds,
   ]);
 
   if (loading) {
@@ -1028,7 +570,7 @@ export default function HeroCategoriesPerPage() {
                 Page Content (Hero)
               </h1>
               <p className="text-xs text-slate-500 font-medium">
-                Choose a page, then decide what customers see on it: welcome box, deal cards, best selling and products. Slider and strip banners are in <a href="/admin/banner-manager" className="font-bold text-indigo-600 underline">Banner Manager</a>.
+                Choose a page, then decide what customers see on it: Deals of the Day and the Weekly Deals cards. Slider and strip banners are in <a href="/admin/banner-manager" className="font-bold text-indigo-600 underline">Banner Manager</a>.
               </p>
             </div>
           </div>
@@ -1079,20 +621,6 @@ export default function HeroCategoriesPerPage() {
               Pick the page you want to change. Then use the tabs below.
             </p>
           </div>
-
-          {editingRow && (
-            <div className="flex items-center gap-2 px-4 py-2.5 bg-indigo-50/60 rounded-xl border border-indigo-100 text-xs font-semibold text-indigo-900">
-              <span className="font-bold text-indigo-700">{editingRow.label}</span>
-              <span className="text-indigo-400">•</span>
-              <span>
-                {editingRow.pageType === "home"
-                  ? `${formBanners.length} top banner${formBanners.length === 1 ? "" : "s"}`
-                  : formBanners[0]?.imageUrl
-                  ? "Custom banner active"
-                  : "Default banner"}
-              </span>
-            </div>
-          )}
         </div>
       </Card>
 
@@ -1137,360 +665,6 @@ export default function HeroCategoriesPerPage() {
       </div>
 
       {/* Slider banners moved to Admin CMS > Banner Manager */}
-      {activeTab === "greetingCategories" && editingRow?.pageType === "home" && (
-        <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-black text-slate-900">
-                  Welcome Box & Categories
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 text-indigo-700">
-                  Home page
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                The welcome box under the top banners: a greeting, then a row of category cards. Only the categories you select are shown.
-              </p>
-            </div>
-            <div className="w-full sm:w-52">
-              <ThemedSelect
-                value={formGreetingEnabled ? "active" : "hidden"}
-                onChange={(e) => setFormGreetingEnabled(e.target.value === "active")}
-                data-testid="greeting-visibility"
-                className={showHideCls}
-              >
-                {SECTION_VISIBILITY_OPTIONS}
-              </ThemedSelect>
-            </div>
-          </div>
-
-          {/* Greeting Config Inputs */}
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">
-                Welcome text <span className="text-slate-400 font-normal">(write {"{name}"} to show the customer name)</span>
-              </label>
-              <input
-                value={formGreetingTitle}
-                onChange={(e) => setFormGreetingTitle(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
-                placeholder="Good Afternoon, {name}! ☀️"
-              />
-            </div>
-
-            {/* The welcome box itself: its background and the colour of the welcome text */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5" data-testid="welcome-box-colors">
-              <ColorField
-                testId="greeting-bg"
-                label="Welcome box background"
-                tag="Whole box"
-                value={formGreetingBgColor}
-                onChange={setFormGreetingBgColor}
-                fallback="#ffeb9c"
-                placeholder="#ffeb9c or linear-gradient(...)"
-                presets={[
-                  "linear-gradient(135deg, #ffe078 0%, #ffeb9c 50%, #fff2bc 100%)",
-                  "#ffffff",
-                  "#f1f5f9",
-                  "#dcfce7",
-                  "#dbeafe",
-                  "#fce7f3",
-                  "#0f172a",
-                ]}
-              />
-              <ColorField
-                testId="greeting-title-color"
-                label="Welcome text color"
-                tag="Text"
-                value={formGreetingTitleColor}
-                onChange={setFormGreetingTitleColor}
-                fallback="#242424"
-                placeholder="#242424"
-                presets={["#242424", "#ffffff", "#0f172a", "#7c2d12", "#14532d", "#1e3a8a"]}
-              />
-            </div>
-
-            {/* 3 Color Pickers: Top BG, Bottom Name Bar BG, Name Bar Text Color */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {/* 1. Card Top Image BG */}
-              <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800">
-                    Card picture background
-                  </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Top part</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={formGreetingCardBgColor || "#ffffff"}
-                    onChange={(e) => setFormGreetingCardBgColor(e.target.value)}
-                    className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
-                  />
-                  <input
-                    value={formGreetingCardBgColor}
-                    onChange={(e) => setFormGreetingCardBgColor(e.target.value)}
-                    className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
-                    placeholder="#ffffff"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5 pt-1">
-                  {["#ffffff", "#dfece5", "#f1f5f9", "#fef3c7", "#ede9fe", "#fee2e2"].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setFormGreetingCardBgColor(c)}
-                      className={cn(
-                        "w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110",
-                        formGreetingCardBgColor === c && "ring-2 ring-indigo-500 ring-offset-1"
-                      )}
-                      style={{ backgroundColor: c }}
-                      title={c}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* 2. Name Bar BG Color (Bottom) */}
-              <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800">
-                    Card name strip color
-                  </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Bottom part</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={formGreetingCardNameBgColor || "#2563eb"}
-                    onChange={(e) => setFormGreetingCardNameBgColor(e.target.value)}
-                    className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
-                  />
-                  <input
-                    value={formGreetingCardNameBgColor}
-                    onChange={(e) => setFormGreetingCardNameBgColor(e.target.value)}
-                    className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
-                    placeholder="#2563eb"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5 pt-1">
-                  {["#2563eb", "#3dae54", "#dc2626", "#7c3aed", "#0f172a", "#d97706"].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setFormGreetingCardNameBgColor(c)}
-                      className={cn(
-                        "w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110",
-                        formGreetingCardNameBgColor === c && "ring-2 ring-indigo-500 ring-offset-1"
-                      )}
-                      style={{ backgroundColor: c }}
-                      title={c}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* 3. Name Bar Text Color */}
-              <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800">
-                    Card name text color
-                  </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Text</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={ensureValidHex(formGreetingCardNameTextColor, "#ffffff")}
-                    onChange={(e) => setFormGreetingCardNameTextColor(e.target.value.toLowerCase())}
-                    className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
-                  />
-                  <input
-                    value={formGreetingCardNameTextColor}
-                    onChange={(e) => setFormGreetingCardNameTextColor(e.target.value)}
-                    className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
-                    placeholder="#ffffff"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5 pt-1">
-                  {["#ffffff", "#000000", "#334155", "#fef08a", "#bbf7d0", "#fecaca"].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setFormGreetingCardNameTextColor(c)}
-                      className={cn(
-                        "w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110",
-                        ensureValidHex(formGreetingCardNameTextColor) === c && "ring-2 ring-indigo-500 ring-offset-1"
-                      )}
-                      style={{ backgroundColor: c }}
-                      title={c}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Live preview: the welcome box as the customer sees it */}
-            <div
-              className="rounded-2xl border border-black/10 p-3.5 sm:p-4 space-y-3 overflow-hidden"
-              style={{ background: formGreetingBgColor || "#ffeb9c" }}
-              data-testid="welcome-preview"
-            >
-              <span
-                className="text-sm font-extrabold block"
-                style={{ color: formGreetingTitleColor || "#242424" }}
-                data-testid="welcome-preview-title"
-              >
-                {(formGreetingTitle || "Welcome, {name}!").replace(/\{name\}/gi, "Rahul")}
-              </span>
-              <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
-                {(formGreetingCategoryIds.length > 0
-                  ? formGreetingCategoryIds.slice(0, 4).map((id) => {
-                      const c = categoryNameMap.get(String(id)) || extraCategoryInfo[String(id)];
-                      return { name: c?.name || "Category", image: c?.image || c?.icon || "" };
-                    })
-                  : [{ name: "Sample category", image: "" }]
-                ).map((c, i) => (
-                  <div
-                    key={i}
-                    className="w-24 shrink-0 rounded-xl overflow-hidden shadow-sm border border-black/5 flex flex-col"
-                    style={{ backgroundColor: formGreetingCardBgColor || "#ffffff" }}
-                  >
-                    <div className="w-full h-14 flex items-center justify-center p-1" style={{ backgroundColor: formGreetingCardBgColor || "#ffffff" }}>
-                      {c.image ? <img src={c.image} alt="" className="h-full w-full object-contain" /> : <span className="text-xl">🧸</span>}
-                    </div>
-                    <div className="w-full py-1.5 px-1.5 text-center" style={{ backgroundColor: formGreetingCardNameBgColor || "#2563eb" }}>
-                      <span className="text-[10px] font-bold tracking-tight truncate block" style={{ color: formGreetingCardNameTextColor || "#ffffff" }}>
-                        {c.name}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Reordering Row for Selected Categories */}
-          {formGreetingCategoryIds.length > 0 && (
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2">
-              <span className="text-xs font-bold text-slate-700 block">
-                Order on the app ({formGreetingCategoryIds.length} selected). Use the arrows to move:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {formGreetingCategoryIds.map((catId, idx) => {
-                  const cat =
-                    categoryNameMap.get(String(catId)) ||
-                    extraCategoryInfo[String(catId)];
-                  const catName = cat?.name || "Category";
-                  const catImg = cat?.image || cat?.icon;
-                  return (
-                    <div
-                      key={catId}
-                      className="flex items-center gap-2 pl-2.5 pr-1.5 py-1.5 rounded-xl text-xs font-bold shadow-2xs border transition-all"
-                      style={{
-                        backgroundColor: formGreetingCardNameBgColor || "#2563eb",
-                        color: formGreetingCardNameTextColor || "#ffffff",
-                        borderColor: "rgba(0,0,0,0.12)",
-                      }}
-                    >
-                      {catImg && (
-                        <img
-                          src={catImg}
-                          alt={catName}
-                          className="w-4 h-4 object-contain rounded-sm"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
-                          }}
-                        />
-                      )}
-                      <span className="truncate max-w-[160px]">{catName}</span>
-                      <div className="flex items-center gap-0.5 ml-1 border-l border-white/30 pl-1.5">
-                        <button
-                          type="button"
-                          onClick={() => moveGreetingCategory(idx, -1)}
-                          disabled={idx === 0}
-                          className="p-0.5 hover:opacity-75 disabled:opacity-30 cursor-pointer"
-                          style={{ color: formGreetingCardNameTextColor || "#ffffff" }}
-                          title="Move Left"
-                        >
-                          <HiOutlineArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => moveGreetingCategory(idx, 1)}
-                          disabled={idx === formGreetingCategoryIds.length - 1}
-                          className="p-0.5 hover:opacity-75 disabled:opacity-30 cursor-pointer"
-                          style={{ color: formGreetingCardNameTextColor || "#ffffff" }}
-                          title="Move Right"
-                        >
-                          <HiOutlineArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleGreetingCategory(catId)}
-                          className="p-0.5 hover:opacity-75 ml-0.5 cursor-pointer"
-                          style={{ color: formGreetingCardNameTextColor || "#ffffff" }}
-                          title="Remove"
-                        >
-                          <HiOutlineXMark className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Which categories the welcome box shows */}
-          <div className="space-y-2 pt-2">
-            <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
-              Categories to show
-            </label>
-            <p className="text-[11px] text-slate-400">
-              Open the list and tick the categories. Only the ticked ones are shown on the app. If you tick none, all main categories are shown.
-            </p>
-            <MultiSelectDropdown
-              triggerClassName="max-w-xs"
-              data-testid="greeting-categories"
-              options={greetingOptions}
-              values={formGreetingCategoryIds}
-              onChange={setFormGreetingCategoryIds}
-              placeholder="Select categories"
-              searchPlaceholder="Search categories..."
-              showChips={false}
-              noun="categories selected"
-            />
-          </div>
-
-          {/* Bottom Save Action Bar */}
-          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 font-medium">
-              Press Save to show these changes on the app.
-            </span>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
-            >
-              {saving ? (
-                <>
-                  <HiOutlineArrowPath className="h-4 w-4 animate-spin" />
-                  <span>Saving Changes...</span>
-                </>
-              ) : (
-                <>
-                  <HiOutlineCheck className="h-4 w-4 stroke-[2.5]" />
-                  <span>Save Configuration</span>
-                </>
-              )}
-            </button>
-          </div>
-        </Card>
-      )}
-
       {/* ── 6. TAB 2 (CATEGORY ONLY): TOP DEALS ON PRODUCTS ── */}
       {activeTab === "topDeals" && editingRow && (
         <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
@@ -2029,69 +1203,6 @@ export default function HeroCategoriesPerPage() {
         </Card>
       )}
 
-      {/* ── TAB (HOME ONLY): BEST SELLING CATEGORIES (shown right after the Weekly Deals cards) ── */}
-      {activeTab === "bestSelling" && editingRow?.pageType === "home" && (
-        <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6">
-          <div className="pb-4 border-b border-slate-100">
-            <h2 className="text-base font-black text-slate-900">Best Selling Categories</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              The two-row picture slider on the Home page, right after the deal cards. Only the sub categories you select are shown.
-            </p>
-          </div>
-
-          <div className="space-y-1.5 max-w-md">
-            <label className="text-xs font-bold text-slate-700">Section heading</label>
-            <input
-              value={formBestSellingTitle}
-              onChange={(e) => setFormBestSellingTitle(e.target.value)}
-              data-testid="bestselling-title"
-              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 outline-none focus:border-indigo-500"
-              placeholder="Best Selling Categories"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-xs font-black text-slate-700 uppercase tracking-wider block">
-              Sub categories to show
-            </label>
-            <p className="text-[11px] text-slate-400">
-              Open the list and tick the sub categories. They show in the order you tick them. If you tick none, the app picks popular ones by itself.
-            </p>
-            <MultiSelectDropdown
-              triggerClassName="max-w-xs"
-              data-testid="bestselling-categories"
-              options={bestSellingOptions}
-              values={formBestSellingCategoryIds}
-              onChange={setFormBestSellingCategoryIds}
-              placeholder="Select sub categories"
-              searchPlaceholder="Search sub categories..."
-              noun="sub categories selected"
-            />
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 font-medium">Press Save to show these on the Home page.</span>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
-            >
-              {saving ? (
-                <>
-                  <HiOutlineArrowPath className="h-4 w-4 animate-spin" />
-                  <span>Saving Changes...</span>
-                </>
-              ) : (
-                <>
-                  <HiOutlineCheck className="h-4 w-4 stroke-[2.5]" />
-                  <span>Save Configuration</span>
-                </>
-              )}
-            </button>
-          </div>
-        </Card>
-      )}
     </div>
   );
 }

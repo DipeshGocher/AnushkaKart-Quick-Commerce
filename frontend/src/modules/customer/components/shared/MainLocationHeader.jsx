@@ -242,6 +242,7 @@ const MainLocationHeader = ({
   activeCategory,
   onCategorySelect,
   isScrolled: isScrolledProp,
+  hideTabs = false, // the header category tabs are not shown (the home page has its own category tiles)
 }) => {
   const { t, language, setLanguage, languages } = useTranslation();
   const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false);
@@ -792,6 +793,8 @@ const MainLocationHeader = ({
             </div>
           </div>
 
+          {!hideTabs && (
+          <>
           {/* Categories Navigation Row (Icons & Names exactly like image) */}
           <div className="relative w-full max-w-none px-0 sm:px-4 lg:px-8 xl:px-12 2xl:px-16 overflow-visible">
             {/* Scroll arrows: desktop only */}
@@ -884,6 +887,8 @@ const MainLocationHeader = ({
               </button>
             )}
           </div>
+          </>
+          )}
 
           {/* Background Decorative patterns */}
           <div className="absolute top-0 right-0 w-80 h-80 bg-white/5 rounded-full blur-[100px] -mr-40 -mt-40 pointer-events-none" />

@@ -35,7 +35,7 @@ const DEFAULT_CATEGORY_THEMES = {
     bottomBgColor: "#0d9488", // Medical Teal
   },
   all: {
-    title: "Top Category Deals",
+    title: "Weekly Deals",
     bottomBgColor: "#2563eb", // Flipkart Royal Blue
   },
 };

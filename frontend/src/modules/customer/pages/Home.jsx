@@ -15,26 +15,21 @@ import { useTranslation } from "@core/context/LanguageContext";
 import { usePageTranslation } from "@/core/hooks/usePageTranslation";
 import { useDynamicTranslation } from "@/core/hooks/useDynamicTranslation";
 import { ICON_COMPONENTS } from "../constants/homeConstants";
-import AllCategoriesGreeting from "../components/home/AllCategoriesGreeting";
 import CuratedCategoryDealsSection from "../components/home/CuratedCategoryDealsSection";
-import TopDealsOnProducts from "../components/home/TopDealsOnProducts";
-import HeaderCategoryProductsSection from "../components/home/HeaderCategoryProductsSection";
+import HomeHeaderTiles from "../components/home/HomeHeaderTiles";
+import DealsOfTheDaySection from "../components/home/DealsOfTheDaySection";
+import { pickDealProducts } from "../utils/dealProducts";
 import NewArrivalsSection from "../components/home/NewArrivalsSection";
-import quickCommerceBanner from "@/assets/quick_commerce_banner.webp";
 import ForYouProductsSection from "../components/home/ForYouProductsSection";
-import HeaderCategoryPageView from "../components/home/HeaderCategoryPageView";
+import HeaderPageScreen from "../components/home/HeaderPageScreen";
 import DeferredSection from "../components/shared/DeferredSection";
 import PageSkeleton from '@/shared/components/PageSkeleton';
 import NotFoundPage from '@/shared/components/NotFoundPage';
-import { getDefaultHomeHeroBanners } from '@shared/constants/homeHeroDefaults';
 import { clearAllCache, invalidateCache } from "@core/api/dedupe";
 
 // Home re-renders when its own state changes (location, active header, loading flags).
 // The big sections only need to re-render when their own inputs change.
-const MemoGreeting = memo(AllCategoriesGreeting);
 const MemoCuratedDeals = memo(CuratedCategoryDealsSection);
-const MemoTopDeals = memo(TopDealsOnProducts);
-const MemoHeaderProducts = memo(HeaderCategoryProductsSection);
 const MemoNewArrivals = memo(NewArrivalsSection);
 const MemoForYou = memo(ForYouProductsSection);
 
@@ -62,7 +57,7 @@ const ALL_CATEGORY = {
 };
 
 const EMPTY_HERO_CONFIG = {
-  banners: { items: getDefaultHomeHeroBanners() },
+  banners: { items: [] },
   categoryIds: [],
 };
 
@@ -605,9 +600,13 @@ const Home = () => {
   // Same array between renders, so the memoised sections below do not re-render for nothing.
   const curatedSubCategories = useMemo(() => Object.values(displaySubcategoryMap || {}), [displaySubcategoryMap]);
   const homeBanners = useMemo(() => {
-    const configured = (heroConfig.banners?.items || []).filter((b) => b && b.imageUrl && b.status !== "inactive");
-    return configured.length > 0 ? configured : getDefaultHomeHeroBanners();
+    // only the banners added in Banner Manager (no banner -> no space)
+    return (heroConfig.banners?.items || []).filter((b) => b && b.imageUrl && b.status !== "inactive");
   }, [heroConfig]);
+
+  // Deals of the Day of the home page (Admin CMS > Page Content > Home Page > Deals of the Day)
+  const homeDealProducts = useMemo(() => pickDealProducts({ selected: heroConfig?.topDealsProductIds || [] }), [heroConfig]);
+  const homeDealsTitle = (heroConfig?.topDealsTitle || "").trim() || "Deals Of The Day";
 
   const isMobile = useMemo(() => isMobileOrWebView(), []);
   const opacity = useTransform(scrollY, (heroVisible && !isMobile) ? [0, 300] : [0, 0], [1, 0.6]);
@@ -640,12 +639,13 @@ const Home = () => {
 
   return (
     <div
-      className="min-h-screen bg-white pt-[194px] sm:pt-[200px] md:pt-[168px]"
+      className="min-h-screen bg-white pt-[150px] sm:pt-[154px] md:pt-[100px]"
     >
       <MainLocationHeader 
         categories={displayCategories} 
         activeCategory={activeCategory} 
         onCategorySelect={handleCategorySelect}
+        hideTabs
       />
 
       {isLoading && !cachedHomePageData && categories.length <= 1 ? (
@@ -673,12 +673,12 @@ const Home = () => {
         })()}
 
         {isAllCategorySelected && (
-          <MemoGreeting
-            categories={allMainCategories}
-            firstName={firstName}
-            greetingConfig={heroConfig?.greetingSection}
-          />
+          <HomeHeaderTiles headers={displayCategories} onSelect={handleCategorySelect} />
         )}
+        {isAllCategorySelected && (
+          <DealsOfTheDaySection products={homeDealProducts} title={homeDealsTitle} />
+        )}
+        {/* Weekly Deals (the admin picks the cards and can rename it) */}
         {isAllCategorySelected && feedReady && (
           <MemoCuratedDeals
             pageType="home"
@@ -687,21 +687,6 @@ const Home = () => {
           />
         )}
         {/* Everything below starts loading only when it is about to scroll into view */}
-        {isAllCategorySelected && feedReady && (
-          <DeferredSection id="home-top-deals" minHeight={300}>
-            <MemoTopDeals
-              latitude={currentLocation?.latitude}
-              longitude={currentLocation?.longitude}
-              subcategoryMap={displaySubcategoryMap}
-              categoryMap={displayCategoryMap}
-            />
-          </DeferredSection>
-        )}
-        {isAllCategorySelected && feedReady && (
-          <DeferredSection id="home-header-products" minHeight={420}>
-            <MemoHeaderProducts latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} heroConfig={heroConfig} />
-          </DeferredSection>
-        )}
         {isAllCategorySelected && feedReady && (
           <DeferredSection id="home-new-arrivals" minHeight={320}>
             <div className="w-full max-w-none px-0 sm:px-4 md:px-6 lg:px-8 xl:px-12 2xl:px-16">
@@ -722,8 +707,10 @@ const Home = () => {
             return !target || target === 'all';
           });
 
-          const bannerImg = allBanner?.image ? applyCloudinaryTransform(allBanner.image, IMAGE_PRESETS.BANNER) : quickCommerceBanner;
-          const bannerLink = allBanner?.buttonLink || allBanner?.link || "/category/all";
+          // no banner added in Banner Manager -> nothing is shown (and no empty space)
+          if (!allBanner?.image) return null;
+          const bannerImg = applyCloudinaryTransform(allBanner.image, IMAGE_PRESETS.BANNER);
+          const bannerLink = allBanner.buttonLink || allBanner.link || "/category/all";
 
           const handleBannerClick = () => {
             if (!bannerLink) return;
@@ -767,10 +754,9 @@ const Home = () => {
 
         {!isAllCategorySelected && (
           <div className="w-full max-w-none px-0 sm:px-4 md:px-6 lg:px-8 xl:px-12 2xl:px-16">
-            <HeaderCategoryPageView
+            <HeaderPageScreen
               headerCategory={activeCategory}
               categoryMap={displayCategoryMap}
-              subcategoryMap={displaySubcategoryMap}
               currentLocation={currentLocation}
             />
           </div>
