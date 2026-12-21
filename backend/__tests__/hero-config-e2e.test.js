@@ -8,6 +8,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 import Category from "../app/models/category.js";
+import Product from "../app/models/product.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
@@ -95,6 +96,23 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     const home = await publicHome();
     expect(home.banners.items.map((b) => b.status)).toEqual(["active", "inactive", "active"]);
     expect(home.categorySectionBanners[0].banners[0].status).toBe("inactive");
+  });
+
+  it("Deals of the Day: the products come with their live stock (not sold out when they have stock, sold out when they do not)", async () => {
+    const mk = (name, extra) => Product.collection.insertOne({ name, slug: name.toLowerCase().replace(/ /g, "-"), price: 100, status: "active", approvalStatus: "approved", isDeleted: false, ...extra });
+    const a = (await mk("Plain In Stock", { stock: 7 })).insertedId;
+    const b = (await mk("Plain Empty", { stock: 0 })).insertedId;
+    const v = (await mk("Phone With Variants", { stock: 0, variants: [{ name: "A", sku: "A1", price: 100, stock: 0 }, { name: "B", sku: "B1", price: 100, stock: 4 }] })).insertedId;
+    await put({ pageType: "home", banners: { items: [] }, topDealsProductIds: [String(a), String(b), String(v)] });
+    const stockOf = async () => Object.fromEntries((await publicHome()).topDealsProductIds.map((p) => [p.name, { stock: p.stock, variants: (p.variants || []).map((x) => x.stock) }]));
+    let got = await stockOf();
+    expect(got["Plain In Stock"].stock).toBe(7);
+    expect(got["Plain Empty"].stock).toBe(0);
+    expect(got["Phone With Variants"].variants).toEqual([0, 4]);
+    // the seller adds stock: the page (which is cached) shows it at once
+    await Product.collection.updateOne({ _id: b }, { $set: { stock: 3 } });
+    got = await stockOf();
+    expect(got["Plain Empty"].stock).toBe(3);
   });
 
   it("only an admin can change it", async () => {

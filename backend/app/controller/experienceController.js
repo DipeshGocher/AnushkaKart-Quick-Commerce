@@ -439,9 +439,26 @@ const HERO_CATEGORY_POPULATE = [
   },
   {
     path: "topDealsProductIds",
-    select: "name slug price salePrice originalPrice images image mainImage isTopDeal status inStock sku brand conditionType rating approvalStatus isDeleted",
+    select: "name slug price salePrice originalPrice images image mainImage isTopDeal status inStock sku brand conditionType rating approvalStatus isDeleted stock variants",
   },
 ];
+
+// Copies of the populated deal products with their current stock + variants (never changes the cached copy).
+const withLiveStock = async (products) => {
+  const list = Array.isArray(products) ? products : [];
+  const ids = list.map((p) => p && typeof p === "object" && p._id).filter(Boolean);
+  if (ids.length === 0) return list;
+  try {
+    const fresh = await Product.find({ _id: { $in: ids } }).select("stock variants").lean();
+    const byId = new Map(fresh.map((p) => [String(p._id), p]));
+    return list.map((p) => {
+      const live = p && typeof p === "object" ? byId.get(String(p._id)) : null;
+      return live ? { ...p, stock: live.stock, variants: live.variants || [] } : p;
+    });
+  } catch {
+    return list;
+  }
+};
 
 export const getPublicHeroConfig = async (req, res) => {
   try {
@@ -484,12 +501,16 @@ export const getPublicHeroConfig = async (req, res) => {
       getTTL("homepage"),
     );
 
+    // The page is cached, but the stock of the deal products must always be the live one: a product that is back
+    // in stock must stop saying "Sold out" at once (and a sold-out one must say it at once).
+    const dealProducts = await withLiveStock(config?.topDealsProductIds);
+
     const payload = config
       ? {
           banners: config.banners || { items: [] },
           categoryIds: config.categoryIds || [],
           topDealsTitle: config.topDealsTitle || "",
-          topDealsProductIds: config.topDealsProductIds || [],
+          topDealsProductIds: dealProducts,
           topDealsBgColor: config.topDealsBgColor || "",
           topDealsTextColor: config.topDealsTextColor || "",
           topDealsProductNameColor: config.topDealsProductNameColor || "",
