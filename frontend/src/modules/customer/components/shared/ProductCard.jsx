@@ -64,6 +64,7 @@ const ProductCard = ({ product, className, priority = false }) => {
   }, [product]);
 
   const isSoldOut = totalStock <= 0;
+  const isRefurbished = product?.conditionType === "refurbished";
   const isLowStock = totalStock > 0 && totalStock <= 2;
 
   const { currentPrice, originalPrice, hasDiscount, discountPercent } = getProductPriceInfo(product);
@@ -208,7 +209,7 @@ const ProductCard = ({ product, className, priority = false }) => {
               e.currentTarget.onerror = null;
               e.currentTarget.classList.add("opacity-40");
             }}
-            className="w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
+            className={cn("w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-105", isRefurbished && "pb-8")}
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-slate-300">
@@ -216,27 +217,27 @@ const ProductCard = ({ product, className, priority = false }) => {
           </div>
         )}
 
-        {/* Floating Rating Badge at Bottom-Left */}
-        <div className="absolute bottom-2 left-2 z-10 bg-white rounded-[8px] px-2 py-1 flex items-center gap-1 shadow-xs select-none">
-          <span className="text-[11px] sm:text-[12px] font-semibold text-[#333333] leading-none">
-            {ratingVal}
-          </span>
-          <Star size={10} className="fill-[#008F5A] text-[#008F5A]" />
-          <span className="text-[10px] sm:text-[11px] font-normal text-[#707070] leading-none">
-            ({reviewCount})
-          </span>
-        </div>
+        {isRefurbished ? (
+          /* Refurbished: no rating. A black label, full width, at the bottom of the picture (the picture is lifted so nothing is cut) */
+          <div
+            data-testid="refurbished-tag"
+            className="absolute inset-x-0 bottom-0 z-10 bg-black py-1.5 text-center text-[10px] sm:text-[11px] font-black uppercase leading-none tracking-wider text-white select-none"
+          >
+            Refurbished
+          </div>
+        ) : (
+          /* Floating Rating Badge at Bottom-Left */
+          <div className="absolute bottom-2 left-2 z-10 bg-white rounded-[8px] px-2 py-1 flex items-center gap-1 shadow-xs select-none">
+            <span className="text-[11px] sm:text-[12px] font-semibold text-[#333333] leading-none">
+              {ratingVal}
+            </span>
+            <Star size={10} className="fill-[#008F5A] text-[#008F5A]" />
+            <span className="text-[10px] sm:text-[11px] font-normal text-[#707070] leading-none">
+              ({reviewCount})
+            </span>
+          </div>
+        )}
       </div>
-
-      {/* Refurbished tag: the only difference from a new product on the card */}
-      {product?.conditionType === "refurbished" && (
-        <span
-          data-testid="refurbished-tag"
-          className="mt-2 ml-0.5 inline-block rounded-md bg-amber-100 px-2 py-1 text-[10px] font-black uppercase leading-none tracking-wide text-amber-800 select-none"
-        >
-          Refurbished
-        </span>
-      )}
 
       {/* ── 2. PRODUCT TITLE: always ONE line, as much as fits, then "..." ── */}
       <h3

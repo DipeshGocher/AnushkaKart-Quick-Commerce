@@ -443,6 +443,14 @@ const HERO_CATEGORY_POPULATE = [
   },
 ];
 
+// The brand logos strip of the Home page: shown unless the admin hides it; the background is a plain #hex colour.
+const MARQUEE_DEFAULT_BG = "#F1F5F9";
+const isHexColor = (v) => typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
+const marqueeOf = (m) => ({
+  enabled: m?.enabled !== false,
+  bgColor: isHexColor(m?.bgColor) ? m.bgColor.trim() : MARQUEE_DEFAULT_BG,
+});
+
 // Copies of the populated deal products with their current stock + variants (never changes the cached copy).
 const withLiveStock = async (products) => {
   const list = Array.isArray(products) ? products : [];
@@ -518,6 +526,7 @@ export const getPublicHeroConfig = async (req, res) => {
           bestSellingTitle: config.bestSellingTitle || "",
           bestSellingCategoryIds: config.bestSellingCategoryIds || [],
           categorySectionBanners: config.categorySectionBanners || [],
+          brandMarquee: marqueeOf(config.brandMarquee),
           curatedDeals: config.curatedDeals || {
             enabled: true,
             title: "",
@@ -549,6 +558,7 @@ export const getPublicHeroConfig = async (req, res) => {
           bestSellingTitle: "",
           bestSellingCategoryIds: [],
           categorySectionBanners: [],
+          brandMarquee: marqueeOf(null),
           curatedDeals: {
             enabled: true,
             title: "",
@@ -610,6 +620,7 @@ export const getAdminHeroConfig = async (req, res) => {
         bestSellingTitle: "",
         bestSellingCategoryIds: [],
         categorySectionBanners: [],
+        brandMarquee: marqueeOf(null),
         curatedDeals: {
           enabled: true,
           title: "",
@@ -653,6 +664,7 @@ export const upsertHeroConfig = async (req, res) => {
       categorySectionBanners,
       curatedDeals,
       greetingSection,
+      brandMarquee,
     } = req.body;
 
     if (!["home", "header"].includes(pageType)) {
@@ -773,6 +785,13 @@ export const upsertHeroConfig = async (req, res) => {
                 sortOrder: typeof it.sortOrder === "number" ? it.sortOrder : idx,
               }))
           : [],
+      };
+    }
+
+    if (brandMarquee && typeof brandMarquee === "object") {
+      update.brandMarquee = {
+        enabled: brandMarquee.enabled !== false,
+        bgColor: isHexColor(brandMarquee.bgColor) ? brandMarquee.bgColor.trim() : MARQUEE_DEFAULT_BG,
       };
     }
 

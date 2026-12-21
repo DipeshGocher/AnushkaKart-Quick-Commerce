@@ -5,9 +5,10 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils"
 
 // Banner strip of the home page (web ExperienceBannerCarousel with peekNext): each banner is 84% of the
 // screen wide so the next one peeks in; the height follows the picture.
-export default function HeroCarousel({ items, onPressItem }) {
+export default function HeroCarousel({ items, onPressItem, fullWidth = false }) {
   const { width } = useWindowDimensions();
-  const itemWidth = Math.round(width * 0.84);
+  // fullWidth: one banner at a time, with a 16 px margin on both sides (the category pages)
+  const itemWidth = fullWidth ? width - 32 : Math.round(width * 0.84);
   const gap = 12;
   const [index, setIndex] = useState(0);
   const [ratios, setRatios] = useState({});
@@ -28,7 +29,7 @@ export default function HeroCarousel({ items, onPressItem }) {
         keyExtractor={(item, i) => `${item.imageUrl}-${i}`}
         snapToInterval={itemWidth + gap}
         decelerationRate="fast"
-        contentContainerStyle={{ paddingHorizontal: 13, gap }}
+        contentContainerStyle={{ paddingHorizontal: fullWidth ? 16 : 13, gap }}
         onViewableItemsChanged={onViewable}
         viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
         renderItem={({ item, index: i }) => (

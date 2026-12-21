@@ -4,7 +4,7 @@ import CategoryIcon from "@shared/components/CategoryIcon";
 
 // Header categories as a grid on the home page (same as the app): the first two are big tiles,
 // the others are small tiles, three in a row. A tap opens the page of that header category.
-const PASTELS = ["#EAF4FF", "#EEEBFF", "#FDF1E3", "#E7F8EE", "#FDECEF", "#E8F7F9", "#FFF6D9", "#F1F5F9"];
+const PASTELS = ["#F1F7FF", "#F3F1FF", "#FEF7EE", "#EFFAF3", "#FEF3F5", "#EFF9FB", "#FFFAE8", "#F6F8FB"];
 
 export const isAllHeader = (h) =>
   String(h?.slug || h?.name || "").toLowerCase() === "all" || h?._id === "all" || h?.id === "all";

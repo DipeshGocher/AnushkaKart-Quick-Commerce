@@ -31,6 +31,7 @@ function ProductCard({ product, style }) {
     return Math.max(0, Number(product?.stock ?? 0));
   }, [product]);
   const isSoldOut = totalStock <= 0;
+  const isRefurbished = product?.conditionType === "refurbished";
   const isLowStock = totalStock > 0 && totalStock <= 2;
 
   const { currentPrice, originalPrice, hasDiscount, discountPercent } = getProductPriceInfo(product);
@@ -52,7 +53,7 @@ function ProductCard({ product, style }) {
 
   return (
     <Pressable onPress={() => openProduct(product)} style={[styles.card, style]}>
-      <View style={styles.imageBox}>
+      <View style={[styles.imageBox, isRefurbished && { paddingBottom: 30 }]}>
         {deliveryBadge && deliveryBadge.type === "unserviceable" ? (
           <View style={[styles.stockBadge, { backgroundColor: "#EF4444" }]}>
             <Text style={styles.stockBadgeText}>{(deliveryBadge.label || "❌ Out of Zone").toUpperCase()}</Text>
@@ -84,18 +85,18 @@ function ProductCard({ product, style }) {
           <Heart size={15} color={wishlisted ? "#EF4444" : "#64748B"} fill={wishlisted ? "#EF4444" : "none"} />
         </Pressable>
 
-        <View style={styles.rating}>
-          <Text style={styles.ratingVal}>{ratingVal}</Text>
-          <Star size={10} color="#008F5A" fill="#008F5A" />
-          <Text style={styles.ratingCount}>{`(${reviewCount})`}</Text>
-        </View>
+        {isRefurbished ? (
+          <View style={styles.refurb}>
+            <Text style={styles.refurbText}>REFURBISHED</Text>
+          </View>
+        ) : (
+          <View style={styles.rating}>
+            <Text style={styles.ratingVal}>{ratingVal}</Text>
+            <Star size={10} color="#008F5A" fill="#008F5A" />
+            <Text style={styles.ratingCount}>{`(${reviewCount})`}</Text>
+          </View>
+        )}
       </View>
-
-      {product?.conditionType === "refurbished" && (
-        <View style={styles.refurb}>
-          <Text style={styles.refurbText}>REFURBISHED</Text>
-        </View>
-      )}
 
       <Text numberOfLines={1} style={styles.title}>
         {!!brandName && <Text style={styles.brand}>{`${brandName} `}</Text>}
@@ -131,8 +132,8 @@ const styles = StyleSheet.create({
   rating: { position: "absolute", bottom: 8, left: 8, zIndex: 10, backgroundColor: "#FFFFFF", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, flexDirection: "row", alignItems: "center", gap: 4 },
   ratingVal: { fontSize: 11, fontFamily: fonts.semibold, color: "#333333" },
   ratingCount: { fontSize: 10, fontFamily: fonts.regular, color: "#707070" },
-  refurb: { marginTop: 8, marginLeft: 2, alignSelf: "flex-start", backgroundColor: "#FEF3C7", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
-  refurbText: { fontSize: 10, fontFamily: fonts.black, color: "#92400E", letterSpacing: 0.5 },
+  refurb: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 10, backgroundColor: "#000000", paddingVertical: 6, alignItems: "center" },
+  refurbText: { fontSize: 10, fontFamily: fonts.black, color: "#FFFFFF", letterSpacing: 0.8 },
   title: { marginTop: 10, paddingHorizontal: 2, fontSize: 14, fontFamily: fonts.regular, color: "#707070", letterSpacing: -0.2 },
   brand: { fontFamily: fonts.bold, color: "#333333" },
   variant: { marginTop: 2, paddingHorizontal: 2, fontSize: 12, fontFamily: fonts.regular, color: "#707070" },

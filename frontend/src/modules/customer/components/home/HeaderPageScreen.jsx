@@ -151,8 +151,8 @@ export default function HeaderPageScreen({ headerCategory, categoryMap, currentL
             items={banners}
             fullWidth
             edgeToEdge={false}
-            peekNext={banners.length > 1}
-            stretchSingle={banners.length === 1}
+            peekNext={false}
+            stretchSingle
             autoPlayInterval={0}
             showDots={banners.length > 1}
             showContentOverlay={false}
@@ -172,19 +172,19 @@ export default function HeaderPageScreen({ headerCategory, categoryMap, currentL
           {mains.length > 0 && (
             <section className="mx-auto mt-4 w-full max-w-[1100px]" data-testid="main-categories">
               <h2 className="px-4 text-[18px] font-bold leading-6 tracking-tight text-slate-900">{`Select your ${headerCategory?.name || "category"}`}</h2>
-              <div className="mt-2.5 grid grid-cols-5 gap-x-2.5 gap-y-3 px-4 md:grid-cols-8 lg:grid-cols-10">
+              <div className="mt-2.5 grid grid-cols-4 gap-x-2.5 gap-y-3 px-4 md:grid-cols-6 lg:grid-cols-8">
                 {mains.map((cat) => {
                   const img = cat.image || cat.icon;
                   return (
                     <button key={idOf(cat)} type="button" onClick={() => openMain(cat)} aria-label={cat.name} data-testid={`main-tile-${cat.slug || idOf(cat)}`} className="min-w-0 text-center cursor-pointer">
-                      <span className="flex aspect-[1/0.85] w-full items-center justify-center overflow-hidden rounded-lg bg-[#F6F5F1] p-1.5">
+                      <span className="flex aspect-[1/0.72] w-full items-center justify-center overflow-hidden rounded-[10px] bg-[#F6F5F1] p-[3px]">
                         {img && typeof img === "string" ? (
                           <img src={applyCloudinaryTransform(img, IMAGE_PRESETS.CATEGORY_FILL)} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
                         ) : (
                           <CategoryIcon iconId={cat.iconId} alt={cat.name} className="h-6 w-6 text-slate-600" style={{ color: "#475569" }} />
                         )}
                       </span>
-                      <span className="mt-1.5 line-clamp-2 block text-[10px] font-medium leading-[13px] text-slate-900 md:text-[12px] md:leading-4">{cat.name}</span>
+                      <span className="mt-1.5 line-clamp-2 block text-[11px] font-medium leading-[13px] text-slate-900 md:text-[12px] md:leading-4">{cat.name}</span>
                     </button>
                   );
                 })}

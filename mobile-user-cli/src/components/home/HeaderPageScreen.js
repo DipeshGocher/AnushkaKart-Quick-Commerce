@@ -161,7 +161,8 @@ export default function HeaderPageScreen() {
     else router.navigate("/");
   };
 
-  const tileW = Math.floor((width - 32 - 40) / 5);
+  const tileW = Math.floor((width - 32 - 30) / 4); // main categories: 4 in a row
+  const brandW = Math.floor((width - 32 - 40) / 5); // brands: 5 in a row
   const goHome = () => router.navigate("/");
   const showProducts = !!hasProducts || dealProducts.length > 0;
   const noContent = hasProducts !== null && mains.length === 0 && !showProducts;
@@ -198,9 +199,9 @@ export default function HeaderPageScreen() {
             contentContainerStyle={{ paddingBottom: 24 }}
           >
             {cmsBanners.length > 1 ? (
-              <HeroCarousel items={cmsBanners} onPressItem={(b) => handleBannerPress(b, { router })} />
+              <HeroCarousel fullWidth items={cmsBanners} onPressItem={(b) => handleBannerPress(b, { router })} />
             ) : single ? (
-              <View style={{ marginTop: 6, paddingHorizontal: 10 }}>
+              <View style={{ marginTop: 12, paddingHorizontal: 16 }}>
                 <SectionBanner source={single.source} onPress={() => handleBannerPress(single.link, { router })} />
               </View>
             ) : null}
@@ -221,7 +222,7 @@ export default function HeaderPageScreen() {
                   const img = cat.image || cat.icon;
                   return (
                     <Pressable key={idOf(cat)} onPress={() => openMain(cat)} style={{ width: tileW }} accessibilityLabel={cat.name}>
-                      <View style={[styles.catTile, { height: Math.round(tileW * 0.85), backgroundColor: TILE_BG }]}>
+                      <View style={[styles.catTile, { height: Math.round(tileW * 0.72), backgroundColor: TILE_BG }]}>
                         {img ? (
                           <Image source={{ uri: applyCloudinaryTransform(img, IMAGE_PRESETS.CATEGORY_FILL) }} style={{ width: "100%", height: "100%" }} contentFit="contain" transition={120} />
                         ) : (
@@ -235,7 +236,7 @@ export default function HeaderPageScreen() {
               </View>
               </View>
             )}
-            <BrandStrip headerId={headerId} cardW={tileW} />
+            <BrandStrip headerId={headerId} cardW={brandW} />
             {showProducts ? (
               <>
             <DealsOfTheDay products={dealProducts} title={dealsTitle} />
@@ -299,6 +300,6 @@ const styles = StyleSheet.create({
   searchText: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: "#64748B" },
   catGrid: { flexDirection: "row", flexWrap: "wrap", columnGap: 10, rowGap: 12, paddingHorizontal: 16 },
   sectionTitle: { paddingHorizontal: 16, marginTop: 16, marginBottom: 10, fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: "#0F172A", letterSpacing: -0.3 },
-  catTile: { width: "100%", borderRadius: 8, alignItems: "center", justifyContent: "center", padding: 6, overflow: "hidden" },
-  catName: { marginTop: 5, fontFamily: fonts.medium, fontSize: 10, lineHeight: 13, color: "#0F172A", textAlign: "center" },
+  catTile: { width: "100%", borderRadius: 10, alignItems: "center", justifyContent: "center", padding: 3, overflow: "hidden" },
+  catName: { marginTop: 5, fontFamily: fonts.medium, fontSize: 11, lineHeight: 13, color: "#0F172A", textAlign: "center" },
 });

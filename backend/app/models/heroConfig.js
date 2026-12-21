@@ -106,6 +106,11 @@ const heroConfigSchema = new mongoose.Schema(
         },
       ],
     },
+    // The brand logos strip that scrolls right to left on the Home page (after Deals of the Day)
+    brandMarquee: {
+      enabled: { type: Boolean, default: true },
+      bgColor: { type: String, trim: true, default: "#F1F5F9" },
+    },
     // Good Afternoon greeting & category tiles customization on Home ("All") page
     greetingSection: {
       enabled: { type: Boolean, default: true },

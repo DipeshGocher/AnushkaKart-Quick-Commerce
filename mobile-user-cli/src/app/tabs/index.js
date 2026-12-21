@@ -6,6 +6,7 @@ import MainHeader from "../../components/home/MainHeader";
 import HeroCarousel from "../../components/home/HeroCarousel";
 import HomeHeaderTiles, { openHeaderPage } from "../../components/home/HomeHeaderTiles";
 import DealsOfTheDay, { pickDealProducts } from "../../components/home/DealsOfTheDay";
+import BrandMarquee from "../../components/home/BrandMarquee";
 import CuratedDeals from "../../components/home/CuratedDeals";
 import { SectionBanner } from "../../components/home/SectionBanner";
 import NewArrivals from "../../components/home/NewArrivals";
@@ -144,6 +145,7 @@ export default function HomeScreen() {
           <HeroCarousel items={homeBanners} onPressItem={onBannerPress} />
           <HomeHeaderTiles headers={tabs} />
           <DealsOfTheDay products={dealProducts} title={dealsTitle} />
+          <BrandMarquee config={heroConfig.brandMarquee} />
           <CuratedDeals heroConfig={heroConfig} subCategories={subCategories} />
           <DeferredSection id="home-new-arrivals" minHeight={320}>
             <NewArrivals latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} />

@@ -115,6 +115,21 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect(got["Plain Empty"].stock).toBe(3);
   });
 
+  it("brand logos strip: shown with a default colour, the admin can change the colour and hide it", async () => {
+    // nothing saved yet -> shown, default colour
+    expect((await publicHome()).brandMarquee).toEqual({ enabled: true, bgColor: "#F1F5F9" });
+    await put({ pageType: "home", banners: { items: [] }, brandMarquee: { enabled: true, bgColor: "#112233" } });
+    expect((await publicHome()).brandMarquee).toEqual({ enabled: true, bgColor: "#112233" });
+    // saving something else (the deals) keeps the strip as it is
+    await put({ pageType: "home", topDealsTitle: "Deals" });
+    expect((await publicHome()).brandMarquee).toEqual({ enabled: true, bgColor: "#112233" });
+    // a colour that is not #hex falls back to the default instead of saving rubbish
+    await put({ pageType: "home", brandMarquee: { enabled: true, bgColor: "red; background:url(x)" } });
+    expect((await publicHome()).brandMarquee.bgColor).toBe("#F1F5F9");
+    await put({ pageType: "home", brandMarquee: { enabled: false, bgColor: "#abcdef" } });
+    expect((await publicHome()).brandMarquee).toEqual({ enabled: false, bgColor: "#abcdef" });
+  });
+
   it("only an admin can change it", async () => {
     const res = await request(app).put("/api/admin/experience/hero").send({ pageType: "home", banners: { items: [] } });
     expect([401, 403]).toContain(res.status);

@@ -7,10 +7,10 @@ import { fonts } from "../../theme";
 
 // Header categories as a grid on the home page (they used to be the tabs in the blue header):
 // the first two are big tiles, the others are small tiles, three in a row.
-const PASTELS = ["#EAF4FF", "#EEEBFF", "#FDF1E3", "#E7F8EE", "#FDECEF", "#E8F7F9", "#FFF6D9", "#F1F5F9"];
+const PASTELS = ["#F1F7FF", "#F3F1FF", "#FEF7EE", "#EFFAF3", "#FEF3F5", "#EFF9FB", "#FFFAE8", "#F6F8FB"];
 
 // "#2563eb" -> a very light version of it (mixed with white)
-function tint(hex, strength = 0.88) {
+function tint(hex, strength = 0.94) {
   if (typeof hex !== "string" || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) return null;
   const v = hex.length === 4 ? hex.slice(1).split("").map((c) => c + c).join("") : hex.slice(1);
   const mix = (i) => Math.round(parseInt(v.slice(i, i + 2), 16) * (1 - strength) + 255 * strength);

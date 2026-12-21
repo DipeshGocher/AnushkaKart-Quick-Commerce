@@ -18,6 +18,7 @@ import { ICON_COMPONENTS } from "../constants/homeConstants";
 import CuratedCategoryDealsSection from "../components/home/CuratedCategoryDealsSection";
 import HomeHeaderTiles from "../components/home/HomeHeaderTiles";
 import DealsOfTheDaySection from "../components/home/DealsOfTheDaySection";
+import BrandMarquee from "../components/home/BrandMarquee";
 import { pickDealProducts } from "../utils/dealProducts";
 import NewArrivalsSection from "../components/home/NewArrivalsSection";
 import ForYouProductsSection from "../components/home/ForYouProductsSection";
@@ -678,6 +679,7 @@ const Home = () => {
         {isAllCategorySelected && (
           <DealsOfTheDaySection products={homeDealProducts} title={homeDealsTitle} />
         )}
+        {isAllCategorySelected && <BrandMarquee config={heroConfig?.brandMarquee} />}
         {/* Weekly Deals (the admin picks the cards and can rename it) */}
         {isAllCategorySelected && feedReady && (
           <MemoCuratedDeals

@@ -70,10 +70,6 @@ export default function HeroCategoriesPerPage() {
   // Custom Top Deals & Best Selling states
   const [formTopDealsTitle, setFormTopDealsTitle] = useState("");
   const [formTopDealsProductIds, setFormTopDealsProductIds] = useState([]);
-  const [formTopDealsBgColor, setFormTopDealsBgColor] = useState("");
-  const [formTopDealsTextColor, setFormTopDealsTextColor] = useState("");
-  const [formTopDealsProductNameColor, setFormTopDealsProductNameColor] = useState("");
-  const [formTopDealsPriceColor, setFormTopDealsPriceColor] = useState("");
 
   // Products available for category top deals selection
   const [categoryProducts, setCategoryProducts] = useState([]);
@@ -86,6 +82,10 @@ export default function HeroCategoriesPerPage() {
   const [formCuratedBottomBgColor, setFormCuratedBottomBgColor] = useState("");
   const [formCuratedTextColor, setFormCuratedTextColor] = useState("#FFFFFF");
   const [formCuratedItems, setFormCuratedItems] = useState([]);
+
+  // Brand logos strip of the Home page (moves right to left)
+  const [formMarqueeEnabled, setFormMarqueeEnabled] = useState(true);
+  const [formMarqueeBg, setFormMarqueeBg] = useState("#F1F5F9");
 
   const [saving, setSaving] = useState(false);
 
@@ -186,10 +186,6 @@ export default function HeroCategoriesPerPage() {
   const loadConfigIntoState = async (row) => {
     setFormTopDealsTitle("");
     setFormTopDealsProductIds([]);
-    setFormTopDealsBgColor("");
-    setFormTopDealsTextColor("");
-    setFormTopDealsProductNameColor("");
-    setFormTopDealsPriceColor("");
     setCategoryProducts([]);
     setFormCuratedDealsEnabled(true);
     setFormCuratedDealsTitle("");
@@ -197,6 +193,8 @@ export default function HeroCategoriesPerPage() {
     setFormCuratedBottomBgColor("");
     setFormCuratedTextColor("#FFFFFF");
     setFormCuratedItems([]);
+    setFormMarqueeEnabled(true);
+    setFormMarqueeBg("#F1F5F9");
 
     try {
       const res = await adminApi.getHeroConfig({
@@ -206,6 +204,8 @@ export default function HeroCategoriesPerPage() {
       const result = res.data?.result || res.data || {};
 
       if (row.pageType === "home") {
+        setFormMarqueeEnabled(result.brandMarquee?.enabled !== false);
+        setFormMarqueeBg(ensureValidHex(result.brandMarquee?.bgColor, "#F1F5F9"));
 
         // Deals of the Day (the home page of the app): the products the admin picked
         setFormTopDealsTitle(result.topDealsTitle || "");
@@ -214,10 +214,6 @@ export default function HeroCategoriesPerPage() {
             ? result.topDealsProductIds.map((p) => String(p?._id || p))
             : []
         );
-        setFormTopDealsBgColor(result.topDealsBgColor || "");
-        setFormTopDealsTextColor(result.topDealsTextColor || "");
-        setFormTopDealsProductNameColor(result.topDealsProductNameColor || "");
-        setFormTopDealsPriceColor(result.topDealsPriceColor || "");
         setProductsLoading(true);
         try {
           const prodRes = await adminApi.getProducts({ limit: 200, allProducts: "true" });
@@ -239,10 +235,6 @@ export default function HeroCategoriesPerPage() {
             ? result.topDealsProductIds.map((p) => String(p?._id || p))
             : []
         );
-        setFormTopDealsBgColor(result.topDealsBgColor || "");
-        setFormTopDealsTextColor(result.topDealsTextColor || "");
-        setFormTopDealsProductNameColor(result.topDealsProductNameColor || "");
-        setFormTopDealsPriceColor(result.topDealsPriceColor || "");
 
         // Fetch products for category top deals selection
         setProductsLoading(true);
@@ -406,10 +398,7 @@ export default function HeroCategoriesPerPage() {
         headerId: editingRow.headerId || undefined,
         topDealsTitle: formTopDealsTitle,
         topDealsProductIds: formTopDealsProductIds,
-        topDealsBgColor: formTopDealsBgColor,
-        topDealsTextColor: formTopDealsTextColor,
-        topDealsProductNameColor: formTopDealsProductNameColor,
-        topDealsPriceColor: formTopDealsPriceColor,
+        ...(editingRow.pageType === "home" ? { brandMarquee: { enabled: formMarqueeEnabled, bgColor: ensureValidHex(formMarqueeBg, "#F1F5F9") } } : {}),
         curatedDeals: {
           enabled: formCuratedDealsEnabled,
           title: formCuratedDealsTitle.trim(),
@@ -437,8 +426,6 @@ export default function HeroCategoriesPerPage() {
               [editingRow.headerId]: {
                 title: formTopDealsTitle,
                 productIds: formTopDealsProductIds,
-                bgColor: formTopDealsBgColor,
-                textColor: formTopDealsTextColor,
               },
             },
           });
@@ -526,6 +513,12 @@ export default function HeroCategoriesPerPage() {
           icon: HiOutlineSparkles,
           count: formCuratedItems.length,
         },
+        {
+          id: "brandMarquee",
+          label: "Brand Strip",
+          icon: HiOutlinePhoto,
+          count: formMarqueeEnabled ? "On" : "Off",
+        },
       ];
     } else {
       return [
@@ -541,6 +534,7 @@ export default function HeroCategoriesPerPage() {
     editingRow,
     formCuratedItems,
     formTopDealsProductIds,
+    formMarqueeEnabled,
   ]);
 
   if (loading) {
@@ -675,7 +669,7 @@ export default function HeroCategoriesPerPage() {
             <p className="text-xs text-slate-500 mt-0.5">
               {editingRow.pageType === "home"
                 ? "Shown in the app on the Home page as \"Deals Of The Day\". Only the products you select are shown."
-                : "Shown in the app on this page as \"Deals Of The Day\", and as the coloured Top Deals strip on the website. Only the products you select are shown."}
+                : "Shown in the app on this page as \"Deals Of The Day\". Only the products you select are shown."}
             </p>
           </div>
 
@@ -692,113 +686,6 @@ export default function HeroCategoriesPerPage() {
               />
             </div>
 
-            {editingRow.pageType !== "home" && (<>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {/* 1. Section Background Color / Gradient */}
-              <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800">
-                    Strip background
-                  </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Background</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={ensureValidHex(formTopDealsBgColor, "#2563eb")}
-                    onChange={(e) => setFormTopDealsBgColor(e.target.value.toLowerCase())}
-                    className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
-                  />
-                  <input
-                    value={formTopDealsBgColor}
-                    onChange={(e) => setFormTopDealsBgColor(e.target.value)}
-                    className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
-                    placeholder="#2563eb or linear-gradient(...)"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5 pt-1">
-                  {["#2563eb", "#059669", "#dc2626", "#7c3aed", "#0f172a", "#d97706"].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setFormTopDealsBgColor(c)}
-                      className={cn(
-                        "w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110",
-                        formTopDealsBgColor === c && "ring-2 ring-indigo-500 ring-offset-1"
-                      )}
-                      style={{ backgroundColor: c }}
-                      title={c}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* 2. Title & Card Text Color */}
-              <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800">
-                    Strip text color
-                  </label>
-                  <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Text</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={ensureValidHex(formTopDealsTextColor, "#ffffff")}
-                    onChange={(e) => setFormTopDealsTextColor(e.target.value.toLowerCase())}
-                    className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
-                  />
-                  <input
-                    value={formTopDealsTextColor}
-                    onChange={(e) => setFormTopDealsTextColor(e.target.value)}
-                    className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
-                    placeholder="#ffffff"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5 pt-1">
-                  {["#ffffff", "#0f172a", "#fef08a", "#bbf7d0", "#fecaca", "#ede9fe"].map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setFormTopDealsTextColor(c)}
-                      className={cn(
-                        "w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110",
-                        formTopDealsTextColor === c && "ring-2 ring-indigo-500 ring-offset-1"
-                      )}
-                      style={{ backgroundColor: c }}
-                      title={c}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Mini Live Preview */}
-            <div
-              className="p-3.5 sm:p-4 rounded-2xl border border-black/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm transition-all"
-              style={{
-                background: formTopDealsBgColor || "#2563eb",
-              }}
-            >
-              <div>
-                <span
-                  className="text-sm font-extrabold block drop-shadow-xs"
-                  style={{ color: formTopDealsTextColor || "#ffffff" }}
-                >
-                  {formTopDealsTitle || `Top deals on ${editingRow.label}`}
-                </span>
-                <span
-                  className="text-[11px] font-medium opacity-90 block mt-0.5"
-                  style={{ color: formTopDealsTextColor || "#ffffff" }}
-                >
-                  How the strip looks on the app
-                </span>
-              </div>
-              <div className="flex-shrink-0 flex items-center gap-2 self-center sm:self-auto bg-white/10 p-2 rounded-xl backdrop-blur-xs border border-white/20">
-                <span className="text-xs font-bold text-white">🛍️ Featured Deals Slider</span>
-              </div>
-            </div>
-            </>)}
           </div>
 
           {/* Which products the strip shows */}
@@ -845,6 +732,82 @@ export default function HeroCategoriesPerPage() {
                   <span>Save Configuration</span>
                 </>
               )}
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {/* ── BRAND STRIP (Home page): the logos of all brands moving right to left ── */}
+      {activeTab === "brandMarquee" && editingRow && editingRow.pageType === "home" && (
+        <Card className="p-6 bg-white border border-slate-200/80 rounded-2xl shadow-sm space-y-6" data-testid="marquee-card">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+              <h2 className="text-base font-black text-slate-900">Brand Strip</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                On the Home page, after Deals of the Day, the logos of all your brands move from right to left. Brands are added in Admin &gt; Brands (only brands with a logo are shown).
+              </p>
+            </div>
+            <div className="w-full sm:w-52">
+              <ThemedSelect
+                value={formMarqueeEnabled ? "active" : "hidden"}
+                onChange={(e) => setFormMarqueeEnabled(e.target.value === "active")}
+                data-testid="marquee-visibility"
+                className={showHideCls}
+              >
+                {SECTION_VISIBILITY_OPTIONS}
+              </ThemedSelect>
+            </div>
+          </div>
+
+          <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-2 max-w-xl">
+            <label className="text-xs font-bold text-slate-800">Strip background colour</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={ensureValidHex(formMarqueeBg, "#F1F5F9")}
+                onChange={(e) => setFormMarqueeBg(e.target.value.toLowerCase())}
+                data-testid="marquee-color"
+                className="w-9 h-9 rounded-xl border border-slate-300 p-0.5 cursor-pointer bg-white flex-shrink-0"
+              />
+              <input
+                value={formMarqueeBg}
+                onChange={(e) => setFormMarqueeBg(e.target.value)}
+                className="flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 outline-none focus:border-indigo-500"
+                placeholder="#F1F5F9"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 pt-1">
+              {["#F1F5F9", "#FFFFFF", "#FEF3C7", "#DBEAFE", "#DCFCE7", "#FCE7F3", "#0F172A"].map((col) => (
+                <button
+                  key={col}
+                  type="button"
+                  onClick={() => setFormMarqueeBg(col)}
+                  className={cn("w-5 h-5 rounded-full border border-slate-300 transition-transform hover:scale-110", ensureValidHex(formMarqueeBg, "#F1F5F9").toLowerCase() === col.toLowerCase() && "ring-2 ring-indigo-500 ring-offset-1")}
+                  style={{ backgroundColor: col }}
+                  title={col}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-2xl overflow-hidden border border-black/10" style={{ backgroundColor: ensureValidHex(formMarqueeBg, "#F1F5F9") }}>
+            <div className="flex gap-3 py-3.5 px-3 overflow-hidden">
+              {["Brand 1", "Brand 2", "Brand 3", "Brand 4", "Brand 5", "Brand 6"].map((n) => (
+                <div key={n} className="h-[44px] w-[84px] shrink-0 rounded-[10px] bg-white flex items-center justify-center text-[10px] font-bold text-slate-400">{n}</div>
+              ))}
+            </div>
+            <p className="px-3 pb-2 text-[10px] font-semibold text-slate-500">How the strip looks (the real logos move from right to left)</p>
+          </div>
+
+          <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span className="text-xs text-slate-500 font-medium">Press Save to change the Brand Strip on the Home page.</span>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-indigo-100 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
+            >
+              {saving ? "Saving Changes..." : "Save Configuration"}
             </button>
           </div>
         </Card>
