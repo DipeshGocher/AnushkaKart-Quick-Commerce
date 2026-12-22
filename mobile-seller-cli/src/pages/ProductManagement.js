@@ -123,7 +123,9 @@ export default function ProductManagement() {
     return () => clearTimeout(h);
   }, [searchTerm]);
 
-  const [filterCategory, setFilterCategory] = useState("all");
+  const [filterHeader, setFilterHeader] = useState("all"); // header category (Mobile, Electronics, ...)
+  const [filterMain, setFilterMain] = useState("all"); // main category of that header
+  const filterCategory = filterMain !== "all" ? filterMain : filterHeader; // what the server is asked for
   const [filterStatus, setFilterStatus] = useState("All");
   const [sortBy, setSortBy] = useState("newest");
   const [priceMin, setPriceMin] = useState("");
@@ -244,14 +246,20 @@ export default function ProductManagement() {
     }
   };
 
-  const categoryOptions = useMemo(() => {
-    const out = [{ value: "all", label: "All Categories" }];
-    dbCategories.forEach((h) => {
-      out.push({ value: String(h._id || h.id), label: `All ${h.name}` });
-      (h.children || []).forEach((c) => out.push({ value: String(c._id || c.id), label: `${h.name} › ${c.name}` }));
-    });
-    return out;
-  }, [dbCategories]);
+  // 1st dropdown: the header categories only. 2nd dropdown (only after a header is chosen): the main categories of that header.
+  const headerOptions = useMemo(
+    () => [{ value: "all", label: "All Categories" }, ...dbCategories.map((h) => ({ value: String(h._id || h.id), label: h.name }))],
+    [dbCategories],
+  );
+  const mainOptions = useMemo(() => {
+    const h = dbCategories.find((x) => String(x._id || x.id) === filterHeader);
+    if (!h) return [];
+    return [{ value: "all", label: `All ${h.name}` }, ...(h.children || []).map((c) => ({ value: String(c._id || c.id), label: c.name }))];
+  }, [dbCategories, filterHeader]);
+  const changeHeader = (v) => {
+    setFilterHeader(v);
+    setFilterMain("all");
+  };
 
   const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
   const cards = [
@@ -285,7 +293,10 @@ export default function ProductManagement() {
 
       <View style={s.tools}>
         <SearchBox value={searchTerm} onChangeText={setSearchTerm} placeholder="Search by name, SKU or slug..." />
-        <SelectField value={filterCategory} options={categoryOptions} onChange={setFilterCategory} label="Category" />
+        <SelectField value={filterHeader} options={headerOptions} onChange={changeHeader} label="Category" />
+        {filterHeader !== "all" && mainOptions.length > 1 ? (
+          <SelectField value={filterMain} options={mainOptions} onChange={setFilterMain} label="Main category" />
+        ) : null}
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Pressable onPress={() => setIsFilterOpen(true)} style={[s.filterBtn, filtersActive && { borderColor: colors.brand500 }]}>
             <Filter size={16} color={colors.slate600} />
@@ -365,7 +376,8 @@ export default function ProductManagement() {
               variant="outline"
               style={{ flex: 1 }}
               onPress={() => {
-                setFilterCategory("all");
+                setFilterHeader("all");
+                setFilterMain("all");
                 setFilterStatus("All");
                 setPriceMin("");
                 setPriceMax("");

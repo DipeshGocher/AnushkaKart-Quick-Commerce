@@ -10,7 +10,7 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils"
 let cached = null;
 let cachedAt = 0;
 const SPEED = 75; // pixels per second
-const GAP = 28;
+const GAP = 14;
 const isHex = (v) => typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
 
 export default function BrandMarquee({ config }) {
@@ -81,5 +81,5 @@ const styles = StyleSheet.create({
   track: { flexDirection: "row", alignSelf: "flex-start" },
   set: { flexDirection: "row", flexShrink: 0 },
   // just the logo picture on the strip colour: no box, no card behind it
-  card: { width: 92, height: 40, marginRight: GAP, alignItems: "center", justifyContent: "center" },
+  card: { width: 76, height: 40, marginRight: GAP, alignItems: "center", justifyContent: "center" },
 });

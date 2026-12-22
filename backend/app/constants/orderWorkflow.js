@@ -42,6 +42,23 @@ export const RETURN_PICKUP_RADIUS_MULTIPLIER = () =>
   parseFloat(process.env.RETURN_PICKUP_RADIUS_MULTIPLIER || "1.5");
 
 /**
+ * Is this order still waiting to be confirmed (by the seller, or by the admin for the seller)? A UPI QR order whose
+ * payment the admin has not verified yet counts too. Such an order may only be looked at (details, customer, address,
+ * price) or cancelled: booking a courier or choosing a rider has to wait until it is confirmed.
+ */
+export function isAwaitingConfirmation(order) {
+  if (!order) return false;
+  const status = String(order.status || "").toLowerCase();
+  if (status === "cancelled" || status === "delivered") return false;
+  if (status === "pending") return true;
+  if (order.workflowStatus === WORKFLOW_STATUS.CREATED || order.workflowStatus === WORKFLOW_STATUS.SELLER_PENDING) return true;
+  return order.paymentMode === "UPI_QR" && order.paymentStatus === "AWAITING_VERIFICATION";
+}
+
+export const CONFIRM_FIRST_MESSAGE =
+  "This order is still pending. Confirm the order first; after that you can book the courier or assign a rider.";
+
+/**
  * Map workflow -> legacy `status` string (existing enum on Order schema).
  */
 export function legacyStatusFromWorkflow(workflowStatus) {

@@ -176,7 +176,9 @@ const ProductManagement = () => {
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  const [filterCategory, setFilterCategory] = useState("all");
+  const [filterHeader, setFilterHeader] = useState("all"); // header category (Mobile, Electronics, ...)
+  const [filterMain, setFilterMain] = useState("all"); // main category of that header
+  const filterCategory = filterMain !== "all" ? filterMain : filterHeader; // what the server is asked for
   const [filterStatus, setFilterStatus] = useState("All");
   const [sortBy, setSortBy] = useState("newest");
   const [priceMin, setPriceMin] = useState("");
@@ -526,24 +528,38 @@ const ProductManagement = () => {
           <div className="grid grid-cols-2 sm:flex sm:flex-nowrap gap-2 shrink-0 w-full lg:w-auto">
             <div className="relative col-span-2 sm:col-auto sm:flex-none">
               <select
-                value={filterCategory}
-                onChange={(e) => setFilterCategory(e.target.value)}
+                value={filterHeader}
+                onChange={(e) => { setFilterHeader(e.target.value); setFilterMain("all"); }}
+                data-testid="filter-header"
                 className="w-full sm:w-auto pl-3.5 pr-9 py-2.5 bg-white ring-1 ring-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-primary/20 outline-none appearance-none cursor-pointer truncate"
               >
                 <option value="all">All Categories</option>
                 {categories.map((h) => (
-                  <optgroup key={h._id || h.id} label={h.name}>
-                    <option value={h._id || h.id}>All {h.name}</option>
-                    {(h.children || []).map((c) => (
-                      <option key={c._id || c.id} value={c._id || c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
+                  <option key={h._id || h.id} value={h._id || h.id}>
+                    {h.name}
+                  </option>
                 ))}
               </select>
               <HiChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
             </div>
+            {filterHeader !== "all" && (categories.find((h) => String(h._id || h.id) === filterHeader)?.children || []).length > 0 && (
+              <div className="relative col-span-2 sm:col-auto sm:flex-none">
+                <select
+                  value={filterMain}
+                  onChange={(e) => setFilterMain(e.target.value)}
+                  data-testid="filter-main"
+                  className="w-full sm:w-auto pl-3.5 pr-9 py-2.5 bg-white ring-1 ring-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:ring-2 focus:ring-primary/20 outline-none appearance-none cursor-pointer truncate"
+                >
+                  <option value="all">All {categories.find((h) => String(h._id || h.id) === filterHeader)?.name}</option>
+                  {(categories.find((h) => String(h._id || h.id) === filterHeader)?.children || []).map((c) => (
+                    <option key={c._id || c.id} value={c._id || c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <HiChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+              </div>
+            )}
 
             <button
               onClick={() => setIsFilterOpen((prev) => !prev)}
@@ -741,7 +757,8 @@ const ProductManagement = () => {
             <button
               type="button"
               onClick={() => {
-                setFilterCategory("all");
+                setFilterHeader("all");
+                setFilterMain("all");
                 setFilterStatus("All");
                 setPriceMin("");
                 setPriceMax("");

@@ -1,4 +1,4 @@
-import { getCourierBookingView } from "../../shared/utils/courierBooking.js";
+import { getCourierBookingView, isAwaitingConfirmation } from "../../shared/utils/courierBooking.js";
 
 const courier = (status, shiprocket, extra = {}) => ({
   fulfillmentType: "SHIPROCKET",
@@ -102,5 +102,28 @@ describe("courier booking view (one button for seller and admin)", () => {
   it("never offers a separate Schedule Pickup action", () => {
     const v = getCourierBookingView(courier("confirmed", { shipmentId: "1", awb: "A1", currentStatus: "AWB_ASSIGNED" }));
     expect(JSON.stringify(v)).not.toMatch(/schedule pickup/i);
+  });
+
+  describe("a pending order has no booking button", () => {
+    it("pending status: message only, no Book Courier, no Retry, no label", () => {
+      const v = getCourierBookingView(courier("pending", {}));
+      expect(v.kind).toBe("AWAITING_CONFIRMATION");
+      expect(v.showBookButton).toBe(false);
+      expect(v.showPrintLabel).toBe(false);
+      expect(v.message).toMatch(/Confirm the order first/);
+    });
+
+    it("also when the workflow says seller-pending, or the UPI payment is not approved yet", () => {
+      expect(getCourierBookingView(courier("confirmed", {}, { workflowStatus: "SELLER_PENDING" })).kind).toBe("AWAITING_CONFIRMATION");
+      expect(getCourierBookingView(courier("confirmed", {}, { paymentMode: "UPI_QR", paymentStatus: "AWAITING_VERIFICATION" })).kind).toBe("AWAITING_CONFIRMATION");
+    });
+
+    it("after confirm the button is back; cancelled / delivered are never 'pending'", () => {
+      expect(getCourierBookingView(courier("confirmed", {}, { workflowStatus: "SELLER_ACCEPTED" })).showBookButton).toBe(true);
+      expect(isAwaitingConfirmation({ status: "cancelled", workflowStatus: "SELLER_PENDING" })).toBe(false);
+      expect(isAwaitingConfirmation({ status: "delivered" })).toBe(false);
+      expect(isAwaitingConfirmation({ status: "pending" })).toBe(true);
+      expect(isAwaitingConfirmation(null)).toBe(false);
+    });
   });
 });

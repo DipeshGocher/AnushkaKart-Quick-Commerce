@@ -22,7 +22,7 @@ import {
 import { createSocketTokenReader } from '@core/utils/authStorage';
 import { STORAGE_KEYS } from '@core/utils/storage';
 import { getStatusOptions } from '@/shared/utils/orderStatus';
-import { getCourierBookingView } from '@/shared/utils/courierBooking';
+import { getCourierBookingView, isAwaitingConfirmation } from '@/shared/utils/courierBooking';
 import { returnGroupOfOrder } from '@/shared/utils/adminOrderViews';
 import {
     ChevronLeft,
@@ -878,6 +878,7 @@ const OrderDetail = () => {
                                                 </button>
                                             )}
 
+                                            {booking.kind !== "AWAITING_CONFIRMATION" && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -892,6 +893,7 @@ const OrderDetail = () => {
                                             >
                                                 Manual Status Update
                                             </button>
+                                            )}
                                         </div>
                                     </>
                                 );
@@ -1003,7 +1005,12 @@ const OrderDetail = () => {
                                     </div>
                                 </div>
 
-                                {order.status !== 'delivered' && order.status !== 'cancelled' && (
+                                {isAwaitingConfirmation(order) && (
+                                    <p data-testid="rider-confirm-first" className="mt-2 text-[11px] font-bold border rounded-xl px-3 py-2 text-blue-800 bg-blue-50 border-blue-100">
+                                        This order is still pending. Confirm it first; then you can assign a rider.
+                                    </p>
+                                )}
+                                {order.status !== 'delivered' && order.status !== 'cancelled' && !isAwaitingConfirmation(order) && (
                                     <button
                                         type="button"
                                         onClick={handleOpenAssignRiderModal}

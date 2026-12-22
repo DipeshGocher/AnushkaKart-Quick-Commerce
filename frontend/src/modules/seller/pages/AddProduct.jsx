@@ -1357,10 +1357,27 @@ const AddProduct = () => {
                 </ThemedSelect>
               </div>
 
+              {template.hasCondition && formData.header && (
+                <div className="space-y-2" data-testid="condition-section">
+                  <label className={stepLabelCls}>
+                    4. Is this phone New or Refurbished? <span className="text-rose-500">*</span>
+                  </label>
+                  <ThemedSelect
+                    value={formData.conditionType || "new"}
+                    onChange={(e) => setFormData({ ...formData, conditionType: e.target.value })}
+                    data-testid="condition-select"
+                    className={stepSelectCls}>
+                    <option value="new">New (sealed box)</option>
+                    <option value="refurbished">Refurbished (used, checked)</option>
+                  </ThemedSelect>
+                  <p className="text-[11px] text-slate-500">A new and a refurbished phone are two separate products. Add them one by one.</p>
+                </div>
+              )}
+
               {formData.header && (
                 <div className="space-y-2" data-testid="brand-section">
                   <label className={stepLabelCls}>
-                    4. Brand{" "}
+                    {template.hasCondition ? 5 : 4}. Brand{" "}
                     {template.needsBrandFromList ? (
                       <span className="text-rose-500">*</span>
                     ) : (
@@ -1375,23 +1392,6 @@ const AddProduct = () => {
                     mustPickFromList={template.needsBrandFromList}
                     loading={brandsLoading}
                   />
-                </div>
-              )}
-
-              {template.hasCondition && formData.header && (
-                <div className="space-y-2" data-testid="condition-section">
-                  <label className={stepLabelCls}>
-                    5. Is this phone New or Refurbished? <span className="text-rose-500">*</span>
-                  </label>
-                  <ThemedSelect
-                    value={formData.conditionType || "new"}
-                    onChange={(e) => setFormData({ ...formData, conditionType: e.target.value })}
-                    data-testid="condition-select"
-                    className={stepSelectCls}>
-                    <option value="new">New (sealed box)</option>
-                    <option value="refurbished">Refurbished (used, checked)</option>
-                  </ThemedSelect>
-                  <p className="text-[11px] text-slate-500">A new and a refurbished phone are two separate products. Add them one by one.</p>
                 </div>
               )}
             </div>

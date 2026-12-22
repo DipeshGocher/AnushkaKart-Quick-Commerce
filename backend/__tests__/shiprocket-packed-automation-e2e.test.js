@@ -513,7 +513,7 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
       await payByQrAndApprove(orderId);
       let o = await Order.findOne({ orderId }).lean();
       expect(o.fulfillmentType).toBe("SHIPROCKET");
-      expect(o.status).toBe("confirmed"); // the admin's QR approval hands the order to the seller
+      expect(o.status).toBe("pending"); // the admin's QR approval only places the order; the seller still has to confirm it
       expect(calls.length).toBe(0); // nothing is booked until the seller acts
 
       const confirmed = await setStatus(orderId, "confirmed");
@@ -535,6 +535,61 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
       const booking = calls.find((c) => c.url === "/orders/create/adhoc").body;
       expect(booking).toMatchObject({ order_id: orderId, billing_pincode: "411001", billing_city: "Pune", payment_method: "Prepaid", sub_total: 3000 });
       expect(booking.order_items).toEqual([expect.objectContaining({ name: "Galaxy A15", units: 2, selling_price: 1500 })]);
+    });
+
+    it("a PENDING courier order cannot be booked, packed or given a rider; after confirm it can (any way in: fulfill, process, pickup, manual status)", async () => {
+      const adminTok = asAdmin();
+      const sellerTok = () => asSeller(ctx.seller);
+      const placed = await checkout("411001", "Pune", "Maharashtra", "COD");
+      expect(placed.status).toBe(201);
+      const orderId = placed.body.result.order.orderId;
+      const state = () => Order.findOne({ orderId }).lean();
+      expect((await state()).status).toBe("pending");
+
+      // Book Courier button (seller and admin) and the other courier routes
+      for (const who of [sellerTok(), adminTok]) {
+        const r = await request(app).post(`/api/shipping/shiprocket/fulfill/${orderId}`).set("Authorization", who);
+        expect(r.status).toBe(409);
+        expect(r.body.message).toMatch(/Confirm the order first/);
+      }
+      expect((await request(app).post(`/api/shipping/shiprocket/process/${orderId}`).set("Authorization", sellerTok())).status).toBe(409);
+      expect((await request(app).post(`/api/shipping/shiprocket/process/${orderId}`).set("Authorization", adminTok)).status).toBe(409);
+      expect((await request(app).post(`/api/shipping/shiprocket/manual-status/${orderId}`).set("Authorization", adminTok).send({ status: "PICKED UP" })).status).toBe(409);
+      // Packing a pending order is not allowed either (it has to be confirmed first)
+      expect((await setStatus(orderId, "packed")).status).toBe(400);
+      // Admin choosing a rider for a pending order
+      const rider = await request(app).put(`/api/orders/status/${orderId}`).set("Authorization", adminTok).send({ deliveryBoyId: String(new mongoose.Types.ObjectId()) });
+      expect(rider.status).toBe(409);
+
+      let o = await state();
+      expect(o.status).toBe("pending");
+      expect(o.deliveryBoy || null).toBeNull();
+      expect(o.shiprocket?.shipmentId || null).toBeNull();
+      expect(calls.length).toBe(0); // Shiprocket was never called
+
+      // Cancel is still possible on a pending order (seller or admin); checked on a second order below.
+      // After confirm the same button works.
+      expect((await setStatus(orderId, "confirmed")).status).toBe(200);
+      const ok = await request(app).post(`/api/shipping/shiprocket/fulfill/${orderId}`).set("Authorization", adminTok);
+      expect(ok.status).toBe(200);
+      expect(calls.length).toBeGreaterThan(0);
+      o = await state();
+      expect(["confirmed", "packed"]).toContain(o.status);
+      expect(o.shiprocket.shipmentId).toBeTruthy();
+    });
+
+    it("a courier order whose UPI payment is not approved yet cannot be booked either, but can still be cancelled", async () => {
+      const placed = await checkout("411001", "Pune", "Maharashtra", "UPI_QR");
+      expect(placed.status).toBe(201);
+      const orderId = placed.body.result.order.orderId;
+      const utr = await request(app).post(`/api/orders/${orderId}/payment/submit-utr`).set("Authorization", customerTok()).send({ utrNumber: "502938491077" });
+      expect(utr.status).toBe(200);
+      const r = await request(app).post(`/api/shipping/shiprocket/fulfill/${orderId}`).set("Authorization", asAdmin());
+      expect(r.status).toBe(409);
+      expect(calls.length).toBe(0);
+      const cancel = await request(app).put(`/api/orders/status/${orderId}`).set("Authorization", asAdmin()).send({ status: "cancelled" });
+      expect(cancel.status).toBe(200);
+      expect((await Order.findOne({ orderId }).lean()).status).toBe("cancelled");
     });
 
     it("local customer (Mauranipur): the same steps use the rider flow and never touch Shiprocket", async () => {

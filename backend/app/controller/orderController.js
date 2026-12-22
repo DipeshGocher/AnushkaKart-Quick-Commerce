@@ -9,7 +9,7 @@ import User from "../models/customer.js";
 import OrderOtp from "../models/orderOtp.js";
 import handleResponse from "../utils/helper.js";
 import getPagination from "../utils/pagination.js";
-import { WORKFLOW_STATUS, DEFAULT_SELLER_TIMEOUT_MS } from "../constants/orderWorkflow.js";
+import { WORKFLOW_STATUS, DEFAULT_SELLER_TIMEOUT_MS, isAwaitingConfirmation, CONFIRM_FIRST_MESSAGE } from "../constants/orderWorkflow.js";
 import { ORDER_PAYMENT_STATUS } from "../constants/finance.js";
 import {
   afterPlaceOrderV2,
@@ -480,6 +480,11 @@ export const updateOrderStatus = async (req, res) => {
     const canonicalOrderId = order.orderId;
     const currentStatus = String(order.status || "pending").toLowerCase();
     const newStatus = status ? String(status).toLowerCase() : null;
+
+    // A rider can only be chosen for a CONFIRMED order (a pending order is still waiting for the seller / UPI check).
+    if (deliveryBoyId && isAwaitingConfirmation(order)) {
+      return handleResponse(res, 409, CONFIRM_FIRST_MESSAGE);
+    }
 
     // ─────────────────────────────────────────────────────────────
     // STRICT FORWARD-ONLY STATE MACHINE VALIDATION

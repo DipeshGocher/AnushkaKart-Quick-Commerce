@@ -7,7 +7,7 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "@/core/utils/imageUtils
 // background colour and can hide it: Admin CMS > Page Content > Home Page > Brand Strip). It pauses while the mouse is on it.
 let cached = null;
 let cachedAt = 0;
-const SECONDS_PER_LOGO = 1.7;
+const SECONDS_PER_LOGO = 1.25;
 const isHex = (v) => typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
 
 export default function BrandMarquee({ config }) {
@@ -47,7 +47,7 @@ export default function BrandMarquee({ config }) {
         type="button"
         aria-label={b.name}
         onClick={() => navigate(`/brand/${b.slug}`)}
-        className="mr-7 flex h-[40px] w-[92px] shrink-0 items-center justify-center cursor-pointer md:h-[48px] md:w-[110px] md:mr-10"
+        className="mr-3.5 flex h-[40px] w-[76px] shrink-0 items-center justify-center cursor-pointer md:h-[48px] md:w-[92px] md:mr-5"
       >
         <img src={applyCloudinaryTransform(b.logo, IMAGE_PRESETS.CATEGORY_TILE)} alt={b.name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
       </button>

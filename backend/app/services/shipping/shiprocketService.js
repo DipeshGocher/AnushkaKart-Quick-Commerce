@@ -5,7 +5,7 @@ import Seller from "../../models/seller.js";
 import mongoose from "mongoose";
 import axios from "axios";
 import crypto from "node:crypto";
-import { WORKFLOW_STATUS } from "../../constants/orderWorkflow.js";
+import { WORKFLOW_STATUS, isAwaitingConfirmation, CONFIRM_FIRST_MESSAGE } from "../../constants/orderWorkflow.js";
 import { emitOrderStatusUpdate } from "../orderSocketEmitter.js";
 import { applyDeliveredSettlement } from "../orderSettlement.js";
 import { applyWeightDiscrepancyToSeller } from "../finance/weightDiscrepancyService.js";
@@ -378,12 +378,12 @@ export async function processShiprocketOrder(orderParam) {
     err.statusCode = 409;
     throw err;
   }
-  if (order.workflowVersion >= 2 &&
-      [WORKFLOW_STATUS.CREATED, WORKFLOW_STATUS.SELLER_PENDING].includes(order.workflowStatus)) {
-    order.workflowStatus = WORKFLOW_STATUS.SELLER_ACCEPTED;
-    order.status = "confirmed";
-    order.orderStatus = "confirmed";
-    order.sellerAcceptedAt = new Date();
+  // A courier can only be booked for a CONFIRMED order. (This used to confirm a pending order silently, which skipped
+  // the seller's confirmation and the UPI payment check.)
+  if (isAwaitingConfirmation(order)) {
+    const err = new Error(CONFIRM_FIRST_MESSAGE);
+    err.statusCode = 409;
+    throw err;
   }
   if (isValidShipmentId(order.shiprocket?.shipmentId)) {
     return { success: true, mode: "EXISTING", message: "Shiprocket shipment already exists", shipment: order.shiprocket };
@@ -1448,6 +1448,11 @@ export async function updateShiprocketManualStatus(orderId, { status, remarks = 
   if (!order) {
     const err = new Error("Order not found");
     err.statusCode = 404;
+    throw err;
+  }
+  if (isAwaitingConfirmation(order)) {
+    const err = new Error(CONFIRM_FIRST_MESSAGE);
+    err.statusCode = 409;
     throw err;
   }
 

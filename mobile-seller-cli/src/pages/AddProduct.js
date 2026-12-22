@@ -654,14 +654,15 @@ export default function AddProduct() {
               <Field label="3. Sub category" optional>
                 <SelectField value={formData.subcategory} options={subOptions} disabled={!formData.category || availableSubcategories.length === 0} onChange={(v) => setFormData((prev) => ({ ...prev, subcategory: v }))} placeholder="Skip, no sub category" label="Sub category" />
               </Field>
-              {formData.header ? (
-                <Field label="4. Brand" required={template.needsBrandFromList} optional={!template.needsBrandFromList}>
-                  <BrandPicker brands={brands} brandId={formData.brandId} brandText={formData.brandId ? "" : formData.brand} onChange={changeBrand} mustPickFromList={template.needsBrandFromList} loading={brandsLoading} />
+              {/* order: header > main > sub > New / Refurbished (phones) > brand */}
+              {template.hasCondition && formData.header ? (
+                <Field label="4. Is this phone New or Refurbished?" required hint="A new and a refurbished phone are two separate products. Add them one by one.">
+                  <SelectField value={formData.conditionType || "new"} options={CONDITIONS} onChange={(v) => setFormData((prev) => ({ ...prev, conditionType: v }))} label="Condition" />
                 </Field>
               ) : null}
-              {template.hasCondition && formData.header ? (
-                <Field label="5. Is this phone New or Refurbished?" required hint="A new and a refurbished phone are two separate products. Add them one by one.">
-                  <SelectField value={formData.conditionType || "new"} options={CONDITIONS} onChange={(v) => setFormData((prev) => ({ ...prev, conditionType: v }))} label="Condition" />
+              {formData.header ? (
+                <Field label={`${template.hasCondition ? 5 : 4}. Brand`} required={template.needsBrandFromList} optional={!template.needsBrandFromList}>
+                  <BrandPicker brands={brands} brandId={formData.brandId} brandText={formData.brandId ? "" : formData.brand} onChange={changeBrand} mustPickFromList={template.needsBrandFromList} loading={brandsLoading} />
                 </Field>
               ) : null}
             </View>

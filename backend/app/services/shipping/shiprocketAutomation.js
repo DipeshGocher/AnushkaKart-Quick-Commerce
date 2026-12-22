@@ -16,6 +16,7 @@
 
 import mongoose from "mongoose";
 import Order from "../../models/order.js";
+import { isAwaitingConfirmation, CONFIRM_FIRST_MESSAGE } from "../../constants/orderWorkflow.js";
 import {
   processShiprocketOrder,
   assignShiprocketAwb,
@@ -94,6 +95,10 @@ export async function autoFulfillShiprocketOrder(orderParam, options = {}) {
   }
   if (order.status === "cancelled" || order.status === "delivered") {
     throw httpError(`Order is already ${String(order.status).toUpperCase()}; no courier action is possible.`, 409);
+  }
+
+  if (isAwaitingConfirmation(order)) {
+    throw httpError(CONFIRM_FIRST_MESSAGE, 409);
   }
 
   if (!(await acquireLock(order._id))) {

@@ -7,6 +7,7 @@
  *  - "Retry" stays visible for as long as the booking is not finished (it used to disappear once the AWB existed).
  *  - There is no separate "Schedule Pickup" button: the one booking button already does that step.
  *  - "Print Label" is offered as soon as the shipment has an AWB.
+ *  - A PENDING order (not confirmed yet, or UPI payment not approved yet) has no booking button at all: confirm it first.
  */
 
 const PICKUP_DONE_STATUSES = ["PICKUP_SCHEDULED", "PICKUP_QUEUED"];
@@ -22,10 +23,22 @@ const PENDING_AUTOMATION_STATES = ["AWB_PENDING", "PICKUP_PENDING", "LABEL_PENDI
 
 const upper = (v) => String(v || "").toUpperCase();
 
+export const CONFIRM_FIRST_TEXT = "This order is still pending. Confirm the order first; after that you can book the courier or assign a rider.";
+
+/** Same rule as the server (backend constants/orderWorkflow.js isAwaitingConfirmation). */
+export function isAwaitingConfirmation(order) {
+  if (!order) return false;
+  const status = String(order.status || "").toLowerCase();
+  if (status === "cancelled" || status === "delivered") return false;
+  if (status === "pending") return true;
+  if (order.workflowStatus === "CREATED" || order.workflowStatus === "SELLER_PENDING") return true;
+  return order.paymentMode === "UPI_QR" && order.paymentStatus === "AWAITING_VERIFICATION";
+}
+
 /**
  * @param {object} order order as returned by the API (needs fulfillmentType, status, shiprocket)
  * @returns {null | {
- *   kind: "NOT_BOOKED"|"PENDING"|"READY"|"PAST_PICKUP"|"CLOSED",
+ *   kind: "NOT_BOOKED"|"PENDING"|"READY"|"PAST_PICKUP"|"CLOSED"|"AWAITING_CONFIRMATION",
  *   showBookButton: boolean, bookLabel: string, showPrintLabel: boolean,
  *   message: string, tone: "info"|"warning"|"success"|"none", error: string|null
  * }}
@@ -49,6 +62,10 @@ export function getCourierBookingView(order) {
   };
 
   if (["cancelled", "delivered"].includes(orderStatus)) return { kind: "CLOSED", ...closed };
+
+  if (isAwaitingConfirmation(order)) {
+    return { kind: "AWAITING_CONFIRMATION", ...closed, message: CONFIRM_FIRST_TEXT, tone: "info" };
+  }
 
   const pastPickup =
     PAST_PICKUP_STATUSES.includes(srStatus) ||

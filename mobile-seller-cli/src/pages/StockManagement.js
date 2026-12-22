@@ -632,7 +632,8 @@ const s = StyleSheet.create({
   footText: { flex: 1, fontFamily: fonts.bold, fontSize: 12, color: colors.slate600 },
   priceRow: { padding: 12, borderRadius: radius.lg, borderWidth: 2, borderColor: colors.slate200, backgroundColor: colors.white },
   priceLabel: { fontFamily: fonts.black, fontSize: 10, color: colors.slate600, textTransform: "uppercase", letterSpacing: 0.8 },
-  priceBox: { flexDirection: "row", alignItems: "center", marginTop: 4, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.slate200, borderRadius: radius.md, paddingHorizontal: 8 },
-  rupee: { fontFamily: fonts.black, fontSize: 14, color: colors.slate600 },
-  priceInput: { flex: 1, height: 40, paddingHorizontal: 4, fontFamily: fonts.black, fontSize: 16, color: colors.slate900 },
+  priceBox: { flexDirection: "row", alignItems: "center", height: 46, marginTop: 4, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.slate200, borderRadius: radius.md, paddingHorizontal: 8 },
+  rupee: { fontFamily: fonts.black, fontSize: 14, color: colors.slate600, includeFontPadding: false },
+  // no extra top/bottom padding of the phone: the number sits in the middle of the box (it was pushed up and looked cut)
+  priceInput: { flex: 1, height: 44, paddingHorizontal: 4, paddingVertical: 0, includeFontPadding: false, textAlignVertical: "center", fontFamily: fonts.black, fontSize: 16, color: colors.slate900 },
 });
