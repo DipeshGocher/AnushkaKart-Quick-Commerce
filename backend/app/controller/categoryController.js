@@ -370,6 +370,7 @@ export const createCategory = async (req, res) => {
       invalidate("cache:*:catalog:categories:*"),
       invalidate(buildKey("catalog", "productList", "*")),
       invalidate(buildKey("catalog", "product", "*")),
+      invalidate(buildKey("experience", "hero", "*")), // Home / header page blocks show category names and pictures
     ]).catch(err => {
       console.warn("[Category] Cache invalidation warning:", err.message);
     });
@@ -494,6 +495,7 @@ export const updateCategory = async (req, res) => {
       invalidate("cache:*:catalog:categories:*"),
       invalidate(buildKey("catalog", "productList", "*")),
       invalidate(buildKey("catalog", "product", "*")),
+      invalidate(buildKey("experience", "hero", "*")), // Home / header page blocks show category names and pictures
       invalidateCategoryName(id),
       invalidate(buildKey("catalog", "categoryMeta", String(id))),
     ]).catch(err => {
@@ -537,6 +539,7 @@ export const deleteCategory = async (req, res) => {
       invalidate("cache:*:catalog:categories:*"),
       invalidate(buildKey("catalog", "productList", "*")),
       invalidate(buildKey("catalog", "product", "*")),
+      invalidate(buildKey("experience", "hero", "*")), // Home / header page blocks show category names and pictures
       invalidateCategoryName(id),
       invalidate(buildKey("catalog", "categoryMeta", String(id))),
     ]).catch(err => {

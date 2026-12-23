@@ -9,8 +9,9 @@ import DealsOfTheDay, { pickDealProducts } from "../../components/home/DealsOfTh
 import BrandMarquee from "../../components/home/BrandMarquee";
 import CuratedDeals from "../../components/home/CuratedDeals";
 import { SectionBanner } from "../../components/home/SectionBanner";
-import NewArrivals from "../../components/home/NewArrivals";
-import ForYouSection from "../../components/home/ForYouSection";
+import NewArrivals, { resetNewArrivalsMemo } from "../../components/home/NewArrivals";
+import ForYouSection, { resetForYouMemo } from "../../components/home/ForYouSection";
+import useRefreshOnReturn from "../../utils/useRefreshOnReturn";
 import DeferredSection, { ScrollPositionContext } from "../../components/DeferredSection";
 import { useSettings } from "../../settings/SettingsContext";
 import { useLocation } from "../../location/LocationContext";
@@ -41,6 +42,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     setError("");
@@ -65,6 +67,16 @@ export default function HomeScreen() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // read everything again (deals, categories, New Arrivals, For You): used by pull-to-refresh and when the customer comes back
+  const refreshAll = useCallback(() => {
+    clearApiCache();
+    resetNewArrivalsMemo();
+    resetForYouMemo();
+    setRefreshKey((n) => n + 1);
+    load();
+  }, [load]);
+  useRefreshOnReturn(refreshAll);
 
   // the header categories (an old "All" header is not a page of its own)
   const tabs = useMemo(() => headers.filter((h) => String(h.slug || h.name).toLowerCase() !== "all"), [headers]);
@@ -139,7 +151,7 @@ export default function HomeScreen() {
         <ScrollView
           onScroll={onScroll}
           scrollEventThrottle={64}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); clearApiCache(); load(); }} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); refreshAll(); }} />}
           contentContainerStyle={{ paddingBottom: 24 }}
         >
           <HeroCarousel fullWidth items={homeBanners} onPressItem={onBannerPress} />
@@ -147,7 +159,7 @@ export default function HomeScreen() {
           <DealsOfTheDay products={dealProducts} title={dealsTitle} />
           <BrandMarquee config={heroConfig.brandMarquee} />
           <CuratedDeals heroConfig={heroConfig} subCategories={subCategories} />
-          <DeferredSection id="home-new-arrivals" minHeight={320}>
+          <DeferredSection key={`na-${refreshKey}`} id="home-new-arrivals" minHeight={320}>
             <NewArrivals latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} />
           </DeferredSection>
           {categoriesBanner && (
@@ -155,7 +167,7 @@ export default function HomeScreen() {
               <SectionBanner source={categoriesBanner.source} onPress={() => handleBannerPress({ link: categoriesBanner.link }, { router, onSelectHeader: selectHeader })} />
             </View>
           )}
-          <DeferredSection id="home-for-you" minHeight={500}>
+          <DeferredSection key={`fy-${refreshKey}`} id="home-for-you" minHeight={500}>
             <ForYouSection headers={tabs} latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} loadMoreSignal={loadMoreSignal} />
           </DeferredSection>
         </ScrollView>

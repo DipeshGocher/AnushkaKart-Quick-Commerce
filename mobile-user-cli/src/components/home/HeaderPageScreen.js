@@ -13,8 +13,9 @@ import HeroCarousel from "./HeroCarousel";
 import { SectionBanner } from "./SectionBanner";
 import BrandStrip from "./BrandStrip";
 import DealsOfTheDay, { pickDealProducts } from "./DealsOfTheDay";
-import NewArrivals from "./NewArrivals";
-import ForYouSection from "./ForYouSection";
+import NewArrivals, { resetNewArrivalsMemo } from "./NewArrivals";
+import ForYouSection, { resetForYouMemo } from "./ForYouSection";
+import useRefreshOnReturn from "../../utils/useRefreshOnReturn";
 import DeferredSection, { ScrollPositionContext } from "../DeferredSection";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { handleBannerPress } from "../../utils/bannerLink";
@@ -48,6 +49,15 @@ export default function HeaderPageScreen() {
   const lastLoadMoreAt = useRef(0);
   const [reload, setReload] = useState(0);
   const [hasProducts, setHasProducts] = useState(null); // null = still checking
+
+  // read everything again (also when the customer comes back to this page): a deleted / edited product or category must not linger
+  const refreshAll = useCallback(() => {
+    clearApiCache();
+    resetNewArrivalsMemo();
+    resetForYouMemo();
+    setReload((n) => n + 1);
+  }, []);
+  useRefreshOnReturn(refreshAll);
 
   useEffect(() => {
     let alive = true;
@@ -195,7 +205,7 @@ export default function HeaderPageScreen() {
           <ScrollView
             onScroll={onScroll}
             scrollEventThrottle={64}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); clearApiCache(); setReload((n) => n + 1); setTimeout(() => setRefreshing(false), 800); }} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); refreshAll(); setTimeout(() => setRefreshing(false), 800); }} />}
             contentContainerStyle={{ paddingBottom: 24 }}
           >
             {cmsBanners.length > 1 ? (
@@ -240,7 +250,7 @@ export default function HeaderPageScreen() {
             {showProducts ? (
               <>
             <DealsOfTheDay products={dealProducts} title={dealsTitle} />
-            <DeferredSection id={`header-new-${headerId}`} minHeight={320}>
+            <DeferredSection key={`na-${reload}`} id={`header-new-${headerId}`} minHeight={320}>
               <NewArrivals latitude={currentLocation?.latitude} longitude={currentLocation?.longitude} headerId={headerId} />
             </DeferredSection>
 
@@ -250,9 +260,9 @@ export default function HeaderPageScreen() {
               </View>
             )}
 
-            <DeferredSection id={`header-grid-${headerId}`} minHeight={500}>
+            <DeferredSection key={`fy-${reload}`} id={`header-grid-${headerId}`} minHeight={500}>
               <ForYouSection
-                key={headerId}
+                key={`${headerId}-${reload}`}
                 headers={mains}
                 scopeHeaderId={headerId}
                 allLabel="All"

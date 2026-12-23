@@ -451,21 +451,63 @@ const marqueeOf = (m) => ({
   bgColor: isHexColor(m?.bgColor) ? m.bgColor.trim() : MARQUEE_DEFAULT_BG,
 });
 
-// Copies of the populated deal products with their current stock + variants (never changes the cached copy).
-const withLiveStock = async (products) => {
+// The hero page is cached for a few minutes, but WHAT IT POINTS AT must never be stale: a product / category that the
+// admin or seller deleted, switched off or edited has to disappear / change on the customer's screen at once.
+// So the cached copy only says WHICH products and categories belong on the page; they are read again, live, here.
+const DEAL_PRODUCT_SELECT = "name slug price salePrice originalPrice images image mainImage isTopDeal status inStock sku brand conditionType rating approvalStatus isDeleted stock variants";
+const isSellableProduct = (p) =>
+  !!p && p.isDeleted !== true && (!p.status || p.status === "active") && (!p.approvalStatus || p.approvalStatus === "approved");
+
+const liveDealProducts = async (products) => {
   const list = Array.isArray(products) ? products : [];
-  const ids = list.map((p) => p && typeof p === "object" && p._id).filter(Boolean);
-  if (ids.length === 0) return list;
-  try {
-    const fresh = await Product.find({ _id: { $in: ids } }).select("stock variants").lean();
-    const byId = new Map(fresh.map((p) => [String(p._id), p]));
-    return list.map((p) => {
-      const live = p && typeof p === "object" ? byId.get(String(p._id)) : null;
-      return live ? { ...p, stock: live.stock, variants: live.variants || [] } : p;
-    });
-  } catch {
-    return list;
-  }
+  const ids = list.map((p) => (p && typeof p === "object" ? p._id : p)).filter((id) => id && mongoose.Types.ObjectId.isValid(String(id)));
+  if (ids.length === 0) return [];
+  const fresh = await Product.find({ _id: { $in: ids } }).select(DEAL_PRODUCT_SELECT).lean();
+  const byId = new Map(fresh.map((p) => [String(p._id), p]));
+  return ids.map((id) => byId.get(String(id))).filter(isSellableProduct);
+};
+
+const productIdFromLink = (link) => {
+  const m = String(link || "").match(/^\/product\/([^/?#]+)/i);
+  return m ? m[1] : "";
+};
+
+// Weekly Deals cards: a card whose category or product is gone (or switched off) is dropped.
+const liveCuratedItems = async (items) => {
+  const list = Array.isArray(items) ? items : [];
+  if (list.length === 0) return list;
+  const catIds = list.map((it) => it?.categoryId?._id).filter(Boolean);
+  const prodRefs = list.map((it) => productIdFromLink(it?.linkValue)).filter(Boolean);
+  const prodIds = prodRefs.filter((v) => mongoose.Types.ObjectId.isValid(v));
+  const prodSlugs = prodRefs.filter((v) => !mongoose.Types.ObjectId.isValid(v));
+  const [cats, prods] = await Promise.all([
+    catIds.length ? Category.find({ _id: { $in: catIds } }).select("_id status").lean() : [],
+    prodRefs.length
+      ? Product.find({ $or: [{ _id: { $in: prodIds } }, { slug: { $in: prodSlugs } }] }).select("_id slug status approvalStatus isDeleted").lean()
+      : [],
+  ]);
+  const activeCat = new Set(cats.filter((c) => c.status !== "inactive").map((c) => String(c._id)));
+  const goodProd = new Set();
+  for (const p of prods.filter(isSellableProduct)) { goodProd.add(String(p._id)); if (p.slug) goodProd.add(String(p.slug)); }
+  return list.filter((it) => {
+    if (!it) return false;
+    const pref = productIdFromLink(it.linkValue);
+    if (pref) return goodProd.has(pref);
+    if (it.categoryId && it.categoryId._id) return activeCat.has(String(it.categoryId._id));
+    // a card that pointed to a category which no longer exists (the reference could not be filled in)
+    if (it.categoryId === null && !String(it.linkValue || "").trim()) return false;
+    return true;
+  });
+};
+
+// Greeting-section category tiles: only categories that still exist and are on.
+const liveCategories = async (cats) => {
+  const list = Array.isArray(cats) ? cats : [];
+  const ids = list.map((c) => c && typeof c === "object" && c._id).filter(Boolean);
+  if (ids.length === 0) return list.filter((c) => c && typeof c === "object");
+  const live = await Category.find({ _id: { $in: ids } }).select("_id status").lean();
+  const ok = new Set(live.filter((c) => c.status !== "inactive").map((c) => String(c._id)));
+  return list.filter((c) => c && typeof c === "object" && ok.has(String(c._id)));
 };
 
 export const getPublicHeroConfig = async (req, res) => {
@@ -511,7 +553,11 @@ export const getPublicHeroConfig = async (req, res) => {
 
     // The page is cached, but the stock of the deal products must always be the live one: a product that is back
     // in stock must stop saying "Sold out" at once (and a sold-out one must say it at once).
-    const dealProducts = await withLiveStock(config?.topDealsProductIds);
+    const [dealProducts, curatedItems, greetingCategories] = await Promise.all([
+      liveDealProducts(config?.topDealsProductIds),
+      liveCuratedItems(config?.curatedDeals?.items),
+      liveCategories(config?.greetingSection?.categoryIds),
+    ]);
 
     const payload = config
       ? {
@@ -527,15 +573,17 @@ export const getPublicHeroConfig = async (req, res) => {
           bestSellingCategoryIds: config.bestSellingCategoryIds || [],
           categorySectionBanners: config.categorySectionBanners || [],
           brandMarquee: marqueeOf(config.brandMarquee),
-          curatedDeals: config.curatedDeals || {
-            enabled: true,
-            title: "",
-            cardTopBgColor: "#FAF8F5",
-            cardBottomBgColor: "",
-            cardTextColor: "#FFFFFF",
-            items: [],
-          },
-          greetingSection: config.greetingSection || {
+          curatedDeals: config.curatedDeals
+            ? { ...config.curatedDeals, items: curatedItems }
+            : {
+                enabled: true,
+                title: "",
+                cardTopBgColor: "#FAF8F5",
+                cardBottomBgColor: "",
+                cardTextColor: "#FFFFFF",
+                items: [],
+              },
+          greetingSection: config.greetingSection ? { ...config.greetingSection, categoryIds: greetingCategories } : {
             enabled: true,
             title: "Good Afternoon, {name}! ☀️",
             titleColor: "#242424",

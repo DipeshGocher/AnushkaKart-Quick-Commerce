@@ -115,6 +115,50 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect(got["Plain Empty"].stock).toBe(3);
   });
 
+  it("a product that is deleted / archived / switched off, or edited, changes on the (cached) Home page at once - Deals of the Day and Weekly Deals", async () => {
+    const mk = (name, extra = {}) => Product.collection.insertOne({ name, slug: name.toLowerCase().replace(/ /g, "-"), price: 100, stock: 5, status: "active", approvalStatus: "approved", isDeleted: false, ...extra });
+    const keep = (await mk("Keep Me")).insertedId;
+    const hardGone = (await mk("Hard Deleted")).insertedId;
+    const archived = (await mk("Archived")).insertedId;
+    const off = (await mk("Switched Off")).insertedId;
+    await put({
+      pageType: "home", banners: { items: [] },
+      topDealsProductIds: [keep, hardGone, archived, off].map(String),
+      curatedDeals: { enabled: true, title: "Weekly Deals", items: [
+        { title: "Keep card", offerText: "10% Off", imageUrl: "https://x/k.png", linkValue: `/product/${keep}` },
+        { title: "Deleted card", offerText: "12% Off", imageUrl: "https://x/d.png", linkValue: `/product/${hardGone}` },
+        { title: "Archived card", offerText: "5% Off", imageUrl: "https://x/a.png", linkValue: `/product/${archived}` },
+        { title: "Dairy card", offerText: "7% Off", imageUrl: "https://x/dairy.png", categoryId: String(dairy._id) },
+        { title: "Snacks card", offerText: "8% Off", imageUrl: "https://x/s.png", categoryId: String(snacks._id) },
+      ] },
+    });
+    // the page is read once, so it is cached
+    let home = await publicHome();
+    expect(home.topDealsProductIds.map((p) => p.name).sort()).toEqual(["Archived", "Hard Deleted", "Keep Me", "Switched Off"]);
+    expect(home.curatedDeals.items.length).toBe(5);
+
+    // seller / admin: delete one for good, archive one (it has past orders), switch one off, delete a category
+    await Product.collection.deleteOne({ _id: hardGone });
+    await Product.collection.updateOne({ _id: archived }, { $set: { isDeleted: true, status: "inactive", stock: 0 } });
+    await Product.collection.updateOne({ _id: off }, { $set: { status: "inactive" } });
+    await Category.deleteOne({ _id: snacks._id });
+
+    home = await publicHome();
+    expect(home.topDealsProductIds.map((p) => p.name)).toEqual(["Keep Me"]);
+    expect(home.curatedDeals.items.map((i) => i.title).sort()).toEqual(["Dairy card", "Keep card"]);
+
+    // an edit (name / price) shows at once too
+    await Product.collection.updateOne({ _id: keep }, { $set: { name: "Keep Me v2", price: 250 } });
+    home = await publicHome();
+    expect(home.topDealsProductIds[0]).toMatchObject({ name: "Keep Me v2", price: 250 });
+
+    // a category switched off drops its card; back on it returns
+    await Category.updateOne({ _id: dairy._id }, { $set: { status: "inactive" } });
+    expect((await publicHome()).curatedDeals.items.map((i) => i.title)).toEqual(["Keep card"]);
+    await Category.updateOne({ _id: dairy._id }, { $set: { status: "active" } });
+    expect((await publicHome()).curatedDeals.items.map((i) => i.title).sort()).toEqual(["Dairy card", "Keep card"]);
+  });
+
   it("brand logos strip: shown with a default colour, the admin can change the colour and hide it", async () => {
     // nothing saved yet -> shown, default colour
     expect((await publicHome()).brandMarquee).toEqual({ enabled: true, bgColor: "#F1F5F9" });

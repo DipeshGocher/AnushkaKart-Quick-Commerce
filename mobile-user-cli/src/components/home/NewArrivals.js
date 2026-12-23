@@ -6,6 +6,8 @@ import { extractItems } from "../../utils/productUtils";
 import { fonts } from "../../theme";
 
 const caches = new Map(); // "all" or the header id -> { list, time }
+const FRESH_MS = 20000; // a saved list older than this is read again (a deleted / edited product must not linger)
+export const resetNewArrivalsMemo = () => caches.clear();
 
 export default function NewArrivals({ latitude, longitude, headerId = "" }) {
   const { width: screenW } = useWindowDimensions();
@@ -19,7 +21,7 @@ export default function NewArrivals({ latitude, longitude, headerId = "" }) {
     const memo = caches.get(cacheKey);
     if (memo && memo.list.length > 0) {
       setProducts(memo.list);
-      if (Date.now() - memo.time < 120000) {
+      if (Date.now() - memo.time < FRESH_MS) {
         setLoading(false);
         return undefined;
       }

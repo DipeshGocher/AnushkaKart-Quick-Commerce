@@ -24,9 +24,9 @@ export const customerApi = {
   withdrawWallet: (data) => client.post("/customer/wallet/withdraw", data),
 
   // Catalog
-  getCategories: (params) => getWithDedupe("/categories", params, { ttl: TTL.LONG }),
-  getProducts: (params) => getWithDedupe("/products", params, { ttl: TTL.MEDIUM }),
-  getBrands: (params) => getWithDedupe("/brands", params, { ttl: TTL.LONG }),
+  getCategories: (params) => getWithDedupe("/categories", params, { ttl: TTL.SHORT }),
+  getProducts: (params) => getWithDedupe("/products", params, { ttl: TTL.SHORT }),
+  getBrands: (params) => getWithDedupe("/brands", params, { ttl: TTL.SHORT }),
   getProductById: (id, params) => getWithDedupe(`/products/${id}`, params),
 
   // Sellers & location

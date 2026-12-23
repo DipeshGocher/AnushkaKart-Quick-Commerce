@@ -9,8 +9,9 @@ import { colors, fonts } from "../../theme";
 
 // "For You" tabs + endless product grid (web components/home/ForYouProductsSection.jsx).
 const forYouIcon = require("../../../assets/for_you_flipkart_icon.png");
-const CACHE_TTL = 180000;
+const CACHE_TTL = 30000; // a saved page older than this is loaded again (a deleted / edited product must not linger)
 const cache = new Map();
+export const resetForYouMemo = () => cache.clear();
 const cacheKey = (tabId, lat, lng, scope = "") => {
   const la = Number(lat);
   const lo = Number(lng);

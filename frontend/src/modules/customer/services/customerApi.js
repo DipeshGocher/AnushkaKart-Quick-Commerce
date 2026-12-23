@@ -20,7 +20,7 @@ export const customerApi = {
   saveWalletAccount: (data) => axiosInstance.put("/customer/wallet/account", data),
   withdrawWallet: (data) => axiosInstance.post("/customer/wallet/withdraw", data),
   getCategories: async (params) => {
-    const res = await getWithDedupe("/categories", params, { ttl: TTL.LONG });
+    const res = await getWithDedupe("/categories", params, { ttl: TTL.SHORT });
     try {
       const data =
         res?.data?.results ||
@@ -32,8 +32,8 @@ export const customerApi = {
     } catch (e) {}
     return res;
   },
-  getProducts: (params) => getWithDedupe("/products", params, { ttl: TTL.MEDIUM }),
-  getBrands: (params) => getWithDedupe("/brands", params, { ttl: TTL.LONG }),
+  getProducts: (params) => getWithDedupe("/products", params, { ttl: TTL.SHORT }),
+  getBrands: (params) => getWithDedupe("/brands", params, { ttl: TTL.SHORT }),
   getProductById: (id, params) => getWithDedupe(`/products/${id}`, params),
 
   // Sellers & Location

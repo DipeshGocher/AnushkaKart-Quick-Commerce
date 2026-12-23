@@ -97,6 +97,7 @@ export const commitBulk = async (req, res) => {
         invalidate("cache:*:catalog:categories:*"),
         invalidate(buildKey("catalog", "productList", "*")),
         invalidate(buildKey("catalog", "product", "*")),
+        invalidate(buildKey("experience", "hero", "*")), // Home / header page blocks show category names and pictures
       ]);
     } catch (cacheErr) {
       logger.error("Cache invalidation error", { scope: "bulkCategory", error: cacheErr });
