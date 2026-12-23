@@ -12,14 +12,13 @@ import BrandPicker from "../product/BrandPicker";
 import MobileDetailsForm from "../product/MobileDetailsForm";
 import GroceryDetailsForm from "../product/GroceryDetailsForm";
 import GroceryVariantRows from "../product/GroceryVariantRows";
-import GroceryPhotos, { photosFromProduct, splitPhotos } from "../product/GroceryPhotos";
 import ParcelSizeFields from "../product/ParcelSizeFields";
 import VariantMatrixEditor from "../product/VariantMatrixEditor";
 import { colors, fonts, radius } from "../theme";
 import { pickImages, fileField } from "../utils/pickImages";
 import { parcelConfirmQuestion, validateParcel } from "../utils/parcel";
 import { checkVariantNumbers } from "../utils/productNumbers";
-import { checkGroceryPhotos, checkGroceryVariants, checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor, titleWithBrand } from "../utils/productTemplates";
+import { checkGroceryPhotos, checkGroceryVariants, packPhotoParts, packRowsFromProduct, checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor, titleWithBrand } from "../utils/productTemplates";
 import { frontPhotoField, matrixSubmitParts, optionsStateFromProduct } from "../utils/variantMatrix";
 import { toast } from "../utils/toast";
 
@@ -139,7 +138,7 @@ export default function AddProduct() {
   const [groupFiles, setGroupFiles] = useState({}); // new photos per colour (Size/Color options)
   const [mainImageFile, setMainImageFile] = useState(null);
   const [galleryFiles, setGalleryFiles] = useState([]);
-  const [groceryPhotos, setGroceryPhotos] = useState({ items: [], mainId: null }); // grocery: one common set of photos
+  const [groceryFrontId, setGroceryFrontId] = useState(null); // grocery: id of the pack photo ticked for the front
   const [parcelAsk, setParcelAsk] = useState("");
   const [formData, setFormData] = useState(INITIAL);
   const [dbCategories, setDbCategories] = useState([]);
@@ -205,7 +204,6 @@ export default function AddProduct() {
           return { icon: h.icon || h.id || "", label: h.label || h.name || h.title || "" };
         });
         const idOf = (v) => (v ? String(v._id || v) : "");
-        setGroceryPhotos(photosFromProduct(item.mainImage, item.galleryImages));
         setFormData((prev) => ({
           ...prev,
           name: item.name || "",
@@ -275,6 +273,15 @@ export default function AddProduct() {
   const template = templateFor(formType);
   const isMobile = formType === "mobile";
   const isGrocery = formType === "grocery";
+
+  // grocery: every pack card shows its own photos. Saved packs (links in "images") are turned into photo tiles once.
+  useEffect(() => {
+    if (!isGrocery || !Array.isArray(formData.variants) || !formData.variants.length) return;
+    if (!formData.variants.some((v) => v.photos === undefined)) return;
+    const { rows, frontId } = packRowsFromProduct(formData.variants, formData.mainImage, formData.galleryImages);
+    setFormData((prev) => ({ ...prev, variants: rows }));
+    setGroceryFrontId(frontId);
+  }, [isGrocery, formData.variants, formData.mainImage, formData.galleryImages]);
 
   useEffect(() => {
     const headerId = formData.header;
@@ -359,7 +366,7 @@ export default function AddProduct() {
     }
     if (stepId === "variants") {
       if (isMobile) return checkMobileVariants(formData) || checkMobilePhotos(formData, groupFiles);
-      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || checkGroceryPhotos(groceryPhotos.items);
+      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || checkGroceryPhotos(formData.variants);
       const matrix = matrixSubmitParts(formData, groupFiles);
       if (matrix.error) return matrix.error;
       if (!formData.useOptions) {
@@ -422,7 +429,9 @@ export default function AddProduct() {
         return;
       }
     }
-    const vm = matrixSubmitParts(formData, groupFiles);
+    // grocery: the photos of every pack (new files + saved links) and the front photo
+    const pack = isGrocery ? packPhotoParts(formData.variants, groceryFrontId) : null;
+    const vm = matrixSubmitParts(pack ? { ...formData, variants: pack.variants } : formData, groupFiles);
     if (vm.error) {
       toast.error(vm.error);
       return;
@@ -444,7 +453,8 @@ export default function AddProduct() {
       data.append("brand", formData.brand);
       data.append("brandId", formData.brandId || "");
       data.append("shelfLife", formData.shelfLife);
-      data.append("countryOfOrigin", formData.countryOfOrigin);
+      // grocery: the country is India unless an old product already says something else
+      data.append("countryOfOrigin", isGrocery ? formData.countryOfOrigin || "India" : formData.countryOfOrigin);
       data.append("fssaiLicense", formData.fssaiLicense);
       data.append("status", formData.status);
       data.append("isFeatured", String(formData.isFeatured));
@@ -462,16 +472,21 @@ export default function AddProduct() {
       if (formData.category) data.append("categoryId", formData.category);
       if (formData.subcategory) data.append("subcategoryId", formData.subcategory);
 
-      // grocery: one common set of photos (main + the rest); other forms: the Photos step
-      const gp = isGrocery ? splitPhotos(groceryPhotos) : null;
-      const sendMainFile = isGrocery ? gp.mainFile : mainImageFile;
-      const sendMainUrl = isGrocery ? gp.mainUrl : formData.mainImage;
-      const sendGalleryFiles = isGrocery ? gp.galleryFiles : galleryFiles;
-      const sendGalleryUrls = isGrocery ? gp.galleryUrls : formData.galleryImages;
+      // grocery: the photos belong to the pack cards (front photo = a saved link, or the name of the new file);
+      // other forms: the Photos step
+      const sendMainFile = isGrocery ? null : mainImageFile;
+      const sendMainUrl = isGrocery ? pack.mainUrl : formData.mainImage;
+      const sendGalleryFiles = isGrocery ? [] : galleryFiles;
+      const sendGalleryUrls = isGrocery ? [] : formData.galleryImages;
 
       // main image: the new photo if one was picked, otherwise the saved URL
       if (sendMainFile) data.append("mainImage", fileField(sendMainFile));
       else if (typeof sendMainUrl === "string" && sendMainUrl.trim()) data.append("mainImage", sendMainUrl.trim());
+
+      if (isGrocery) {
+        if (pack.mainField) data.append("mainPhotoField", pack.mainField);
+        data.append("galleryImages", "[]"); // product photos now live in the packs
+      }
 
       // mobile: the seller ticked one NEW variant photo as the front photo -> tell the server which upload it is
       if (isMobile && formData.useOptions) {
@@ -487,6 +502,7 @@ export default function AddProduct() {
       data.append("variants", JSON.stringify(vm.variants));
       data.append("variantOptions", vm.optionsJson);
       vm.files.forEach(({ field, file }) => data.append(field, fileField(file)));
+      if (pack) pack.files.forEach(({ field, file }) => data.append(field, fileField(file)));
       if (!formData.useOptions) {
         Object.keys(variantImageFiles).forEach((vIndex) => {
           (variantImageFiles[vIndex] || []).forEach((file, imgIndex) => {
@@ -878,8 +894,12 @@ export default function AddProduct() {
           {/* ---------------- variants with options */}
           {modalTab === "variants" && formData.useOptions && isGrocery ? (
             <View style={{ gap: 20 }}>
-              <GroceryVariantRows variants={formData.variants} onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))} />
-              <GroceryPhotos value={groceryPhotos} onChange={(v) => { setStepError(""); setGroceryPhotos(v); }} />
+              <GroceryVariantRows
+                variants={formData.variants}
+                frontId={groceryFrontId}
+                onFrontChange={setGroceryFrontId}
+                onChange={({ variantOptions, variants }) => { setStepError(""); setFormData((prev) => ({ ...prev, variantOptions, variants })); }}
+              />
             </View>
           ) : null}
           {modalTab === "variants" && formData.useOptions && !isGrocery ? (

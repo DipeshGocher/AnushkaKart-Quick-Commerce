@@ -1,12 +1,12 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { TEMPLATES, GROCERY_FIXED_KEYS, checkGroceryPhotos, templateFor, formTypeOfHeader, lockedAxesFor, packSizeLabel, parsePackSize, checkGroceryVariants } from "../../shared/utils/productTemplates";
+import { TEMPLATES, GROCERY_FIXED_KEYS, checkGroceryPhotos, packPhotoParts, packRowsFromProduct, dateInputToLabel, dateLabelToInput, templateFor, formTypeOfHeader, lockedAxesFor, packSizeLabel, parsePackSize, checkGroceryVariants } from "../../shared/utils/productTemplates";
 import { matrixSubmitParts } from "../../shared/utils/variantMatrix";
 import GroceryDetailsForm from "../../shared/components/GroceryDetailsForm";
-import GroceryPhotos, { photosFromProduct, splitPhotos } from "../../shared/components/GroceryPhotos";
 import { GROCERY_PACKING_PRESETS, PACKING_PRESETS, matchPreset } from "../../shared/utils/parcel";
 import { iconForSpec } from "../../shared/utils/specIcons";
-import { Leaf, Sprout, Wheat, Warehouse } from "lucide-react";
+import { Calendar, Leaf, Sprout, Wheat, Warehouse } from "lucide-react";
+import GroceryVariantRows from "../../shared/components/GroceryVariantRows";
 
 const row = (size, price, sale, stock) => ({ options: { Quantity: size }, price, salePrice: sale, stock });
 const form = (variants) => ({ useOptions: true, variantOptions: [{ name: "Quantity", values: variants.map((v) => v.options.Quantity), hasImages: false }], variants });
@@ -64,22 +64,28 @@ describe("what is sent to the server", () => {
 });
 
 describe("GroceryDetailsForm", () => {
-  it("shows the key details, shelf life dropdown, country, FSSAI and the add-detail button; no product code", () => {
-    const html = renderToStaticMarkup(<GroceryDetailsForm formData={{ specifications: [{ key: "Diet", value: "Veg" }, { key: "Flavour", value: "Masala" }], shelfLife: "6 Months" }} setFormData={() => {}} />);
+  it("shows the key details, shelf life dropdown, MFD date, FSSAI and the add-detail button; no product code, no veg/non-veg, no country", () => {
+    const html = renderToStaticMarkup(<GroceryDetailsForm formData={{ specifications: [{ key: "Diet", value: "Veg" }, { key: "Manufacturing Date (MFD)", value: "20 Dec 2026" }, { key: "Flavour", value: "Masala" }], shelfLife: "6 Months" }} setFormData={() => {}} />);
     expect(html).toContain("Key details of the product");
-    for (const t of ["Type", "Veg / Non-veg", "Organic", "Ingredients", "How to store", "Shelf life", "Country of origin", "FSSAI license number", "Add detail"]) expect(html).toContain(t);
+    for (const t of ["Type", "Organic", "Ingredients", "How to store", "MFD (Manufacturing date)", "Shelf life", "FSSAI license number", "Add detail"]) expect(html).toContain(t);
+    expect(html).not.toContain("Country of origin");
+    expect(html).toContain('type="date"');
+    expect(html).toContain('value="2026-12-20"');
     expect(html).not.toMatch(/Product Code/i);
-    // the seller's own detail (Flavour) is an extra row, the fixed ones (Diet) are not
+    // the seller's own detail (Flavour) is an extra row; an old "Diet" value is not a fixed box any more, so it shows as an extra row too
     expect(html).toContain("Flavour");
-    expect(html.match(/data-testid="extra-spec-\d"/g)).toHaveLength(1);
+    expect(html.match(/data-testid="extra-spec-\d"/g)).toHaveLength(2);
+    expect(TEMPLATES.grocery.specFields.map((f) => f.key)).not.toContain("Diet");
   });
   it("shelf life has 5-8 ready choices", () => {
     expect(TEMPLATES.grocery.shelfLifeOptions.length).toBeGreaterThanOrEqual(5);
     expect(TEMPLATES.grocery.shelfLifeOptions.length).toBeLessThanOrEqual(8);
-    expect(GROCERY_FIXED_KEYS.has("diet")).toBe(true);
+    expect(GROCERY_FIXED_KEYS.has("manufacturing date (mfd)")).toBe(true);
+    expect(GROCERY_FIXED_KEYS.has("diet")).toBe(false);
   });
   it("each grocery key detail gets a fitting picture on the product page", () => {
     expect(iconForSpec("Diet")).toBe(Leaf);
+    expect(iconForSpec("Manufacturing Date (MFD)")).toBe(Calendar);
     expect(iconForSpec("Organic")).toBe(Sprout);
     expect(iconForSpec("Ingredients")).toBe(Wheat);
     expect(iconForSpec("Storage Instructions")).toBe(Warehouse);
@@ -106,35 +112,63 @@ describe("grocery parcel packings", () => {
   });
 });
 
-describe("grocery photos (one common set)", () => {
+describe("MFD date", () => {
+  it("converts between the date box and the readable label", () => {
+    expect(dateInputToLabel("2026-12-20")).toBe("20 Dec 2026");
+    expect(dateInputToLabel("2026-01-05")).toBe("5 Jan 2026");
+    expect(dateLabelToInput("20 Dec 2026")).toBe("2026-12-20");
+    expect(dateLabelToInput("5 Jan 2026")).toBe("2026-01-05");
+    expect(dateLabelToInput("last week")).toBe("");
+    expect(dateInputToLabel("")).toBe("");
+  });
+});
+
+describe("grocery photos (every pack has its own)", () => {
   const file = (n) => ({ name: n });
-  it("saved photos load with the main one first, without duplicates", () => {
-    const p = photosFromProduct("https://x/a.jpg", ["https://x/a.jpg", "https://x/b.jpg", "blob:no"]);
-    expect(p.items.map((i) => i.url)).toEqual(["https://x/a.jpg", "https://x/b.jpg"]);
-    expect(p.mainId).toBe(p.items[0].id);
+  const row = (id, photos) => ({ id, options: { Quantity: id }, photos });
+  it("saved pack photos load per pack; an old product's own photos go to the first pack", () => {
+    const a = packRowsFromProduct([{ id: "1", images: ["https://x/a.jpg", "blob:no"] }, { id: "2", images: ["https://x/b.jpg"] }], "https://x/b.jpg", []);
+    expect(a.rows[0].photos.map((p) => p.url)).toEqual(["https://x/a.jpg"]);
+    expect(a.rows[1].photos.map((p) => p.url)).toEqual(["https://x/b.jpg"]);
+    expect(a.frontId).toBe(a.rows[1].photos[0].id);
+    const old = packRowsFromProduct([{ id: "1" }, { id: "2" }], "https://x/m.jpg", ["https://x/m.jpg", "https://x/g.jpg"]);
+    expect(old.rows[0].photos.map((p) => p.url)).toEqual(["https://x/m.jpg", "https://x/g.jpg"]);
+    expect(old.rows[1].photos).toEqual([]);
+    expect(old.frontId).toBe(old.rows[0].photos[0].id);
   });
-  it("splits into the main photo and the rest (files and saved links)", () => {
-    const items = [{ id: "1", url: "https://x/a.jpg" }, { id: "2", file: file("n.png") }, { id: "3", url: "https://x/c.jpg" }, { id: "4", file: file("m.png") }];
-    const a = splitPhotos({ items, mainId: "2" });
-    expect(a.mainFile.name).toBe("n.png");
-    expect(a.mainUrl).toBe("");
-    expect(a.galleryFiles.map((f) => f.name)).toEqual(["m.png"]);
-    expect(a.galleryUrls).toEqual(["https://x/a.jpg", "https://x/c.jpg"]);
-    const b = splitPhotos({ items, mainId: "3" });
-    expect(b.mainUrl).toBe("https://x/c.jpg");
-    expect(b.mainFile).toBeNull();
-    // no main chosen: the first photo is the main one
-    expect(splitPhotos({ items, mainId: null }).mainUrl).toBe("https://x/a.jpg");
+  it("sends new files per pack, saved links in images, and the front photo", () => {
+    const rows = [
+      row("500 g", [{ id: "a", url: "https://x/a.jpg" }, { id: "b", file: file("b.png") }]),
+      row("1 kg", [{ id: "c", file: file("c.png") }, { id: "d", file: file("d.png") }]),
+    ];
+    const p = packPhotoParts(rows, "d");
+    expect(p.files.map((f) => f.field)).toEqual(["variantImage_0_0", "variantImage_1_0", "variantImage_1_1"]);
+    expect(p.mainField).toBe("variantImage_1_1");
+    expect(p.mainUrl).toBe("");
+    expect(p.variants[0].images).toEqual(["https://x/a.jpg"]);
+    expect(p.variants[0].photos).toBeUndefined();
+    expect(p.variants[1].images).toEqual([]);
+    const q = packPhotoParts(rows, "a");
+    expect(q.mainUrl).toBe("https://x/a.jpg");
+    expect(q.mainField).toBe("");
+    // nothing ticked: the first photo is the front one
+    expect(packPhotoParts(rows, null).mainUrl).toBe("https://x/a.jpg");
+    expect(p.total).toBe(4);
   });
-  it("at least one photo is needed", () => {
-    expect(checkGroceryPhotos([])).toMatch(/photo/i);
-    expect(checkGroceryPhotos([{ id: "1", url: "https://x/a.jpg" }])).toBeNull();
+  it("at least one photo is needed (in any pack)", () => {
+    expect(checkGroceryPhotos([row("500 g", []), row("1 kg", [])])).toMatch(/photo/i);
+    expect(checkGroceryPhotos([row("500 g", []), row("1 kg", [{ id: "1", url: "https://x/a.jpg" }])])).toBeNull();
   });
-  it("shows the add button, the front tick and the remove button", () => {
-    const html = renderToStaticMarkup(<GroceryPhotos value={{ items: [{ id: "1", url: "https://x/a.jpg", preview: "https://x/a.jpg" }, { id: "2", url: "https://x/b.jpg", preview: "https://x/b.jpg" }], mainId: "1" }} onChange={() => {}} />);
-    expect(html).toContain("Product photos");
+  it("each pack card shows its photos, the front tick, the add and remove buttons", () => {
+    const variants = [
+      { id: "g1", options: { Quantity: "500 g" }, photos: [{ id: "1", url: "https://x/a.jpg", preview: "https://x/a.jpg" }, { id: "2", url: "https://x/b.jpg", preview: "https://x/b.jpg" }] },
+      { id: "g2", options: { Quantity: "1 kg" }, photos: [] },
+    ];
+    const html = renderToStaticMarkup(<GroceryVariantRows variants={variants} frontId="1" onChange={() => {}} />);
+    expect(html).toContain("Photos of this pack");
     expect(html).toContain("✓ Front");
-    expect(html).toContain("photos-add");
-    expect((html.match(/photo-remove-/g) || []).length).toBe(2);
+    expect(html).toContain("pack-0-photos-add");
+    expect(html).toContain("pack-1-photos-add");
+    expect((html.match(/pack-0-photo-remove-/g) || []).length).toBe(2);
   });
 });

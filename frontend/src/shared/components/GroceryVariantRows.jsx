@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ThemedSelect from "./ThemedSelect";
-import { Plus, Trash2 } from "lucide-react";
-import { PACK_UNITS, packSizeLabel, parsePackSize } from "@/shared/utils/productTemplates";
+import { Plus, Trash2, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { MAX_PACK_PHOTOS, PACK_UNITS, newPackPhotoId, packPhotosOf, packSizeLabel, parsePackSize } from "@/shared/utils/productTemplates";
 
 const clean = (v) => String(v == null ? "" : v).trim().replace(/\s+/g, " ");
 
@@ -20,6 +21,7 @@ const newRow = () => ({
   stock: "",
   sku: "",
   images: [],
+  photos: [],
 });
 const keyOfRow = (v, i) => v.id || v.sku || `i${i}`;
 
@@ -27,12 +29,36 @@ const keyOfRow = (v, i) => v.id || v.sku || `i${i}`;
  * Grocery pack sizes as plain cards - one card = one pack size (250 g, 500 g, 1 kg ...):
  *   size (number + unit), actual price (MRP), selling price, stock.
  * The only option is "Quantity"; its list of values is worked out from the cards. The customer sees the pack size
- * as "Selected Quantity: 1 kg" and as "(1 kg)" after the product name. The photos are the product's own photos.
+ * as "Selected Quantity: 1 kg" and as "(1 kg)" after the product name. Every pack has its own photos (select many at
+ * once); tick ✓ one photo of all packs for the front (home screen / product list). The product page slides to the photos
+ * of the chosen pack.
  *
  * Controlled like VariantMatrixEditor: variants in, onChange({ variantOptions, variants }) out.
+ * Photos live in variant.photos = [{ id, file?, url?, preview }]; the front photo id is frontId / onFrontChange(id).
  */
-export default function GroceryVariantRows({ variants, onChange, priceLabel = "Actual price (MRP)", saleLabel = "Selling price" }) {
+export default function GroceryVariantRows({ variants, onChange, frontId = null, onFrontChange, priceLabel = "Actual price (MRP)", saleLabel = "Selling price" }) {
   const [edit, setEdit] = useState({}); // row key -> { amount, unit } while typing ("1." is not a size yet)
+  const inputs = useRef({}); // row index -> hidden file input
+  const allPhotos = variants.flatMap((v) => packPhotosOf(v));
+  const shownFront = allPhotos.some((p) => p.id === frontId) ? frontId : allPhotos[0]?.id || null;
+
+  const addPhotos = (i, fileList) => {
+    const v = variants[i];
+    const have = packPhotosOf(v);
+    const room = MAX_PACK_PHOTOS - have.length;
+    const picked = Array.from(fileList || []).filter((f) => /^image\//.test(f.type || "")).slice(0, Math.max(0, room));
+    if (!picked.length) return;
+    const fresh = picked.map((file) => ({ id: newPackPhotoId(), file, preview: URL.createObjectURL(file) }));
+    patchRow(i, { photos: [...have, ...fresh] });
+    if (!allPhotos.length && onFrontChange) onFrontChange(fresh[0].id);
+  };
+  const removePhoto = (i, id) => {
+    const have = packPhotosOf(variants[i]);
+    const gone = have.find((p) => p.id === id);
+    if (gone?.preview?.startsWith("blob:")) URL.revokeObjectURL(gone.preview);
+    patchRow(i, { photos: have.filter((p) => p.id !== id) });
+    if (id === frontId && onFrontChange) onFrontChange(null);
+  };
 
   const partsOf = (v, i) => {
     const k = keyOfRow(v, i);
@@ -62,7 +88,10 @@ export default function GroceryVariantRows({ variants, onChange, priceLabel = "A
   };
 
   const addRow = () => commit([...variants, newRow()]);
-  const removeRow = (i) => commit(variants.filter((_, idx) => idx !== i));
+  const removeRow = (i) => {
+    if (packPhotosOf(variants[i]).some((p) => p.id === frontId) && onFrontChange) onFrontChange(null);
+    commit(variants.filter((_, idx) => idx !== i));
+  };
 
   // a new product starts with one empty card
   useEffect(() => {
@@ -137,6 +166,46 @@ export default function GroceryVariantRows({ variants, onChange, priceLabel = "A
               <div>
                 <label className={labelCls}>Stock <span className="text-rose-500">*</span></label>
                 <input type="number" inputMode="numeric" min="0" step="1" value={v.stock ?? ""} onChange={(e) => patchRow(i, { stock: e.target.value })} placeholder="20" data-testid={`pack-stock-${i}`} className={inputCls} />
+              </div>
+            </div>
+
+            <div className="border-t border-dashed border-slate-200 pt-3 space-y-2" data-testid={`pack-photos-${i}`}>
+              <div>
+                <p className="text-xs font-black text-slate-900">Photos of this pack</p>
+                <p className="text-[11px] text-slate-500">Select many photos at once (up to {MAX_PACK_PHOTOS}). Tick ✓ the photo to show on the front (home screen and product list). Customers see these photos when they choose this pack.</p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {packPhotosOf(v).map((p, n) => {
+                  const isFront = p.id === shownFront;
+                  return (
+                    <div key={p.id} data-testid={`pack-${i}-photo-${n}`} className={cn("relative h-24 w-24 overflow-hidden rounded-xl border bg-white", isFront ? "border-2 border-emerald-500" : "border-slate-200")}>
+                      <img src={p.preview} alt={`${title} photo ${n + 1}`} className="h-full w-full object-contain p-1" />
+                      <button type="button" onClick={() => removePhoto(i, p.id)} data-testid={`pack-${i}-photo-remove-${n}`} aria-label="Remove photo" className="absolute right-1 top-1 h-5 w-5 rounded-full bg-rose-500 text-white flex items-center justify-center">
+                        <X size={12} />
+                      </button>
+                      {isFront ? (
+                        <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-emerald-600 py-0.5 text-center text-[9px] font-black uppercase text-white" data-testid={`pack-${i}-photo-front-${n}`}>✓ Front</span>
+                      ) : (
+                        <button type="button" onClick={() => onFrontChange && onFrontChange(p.id)} data-testid={`pack-${i}-photo-pick-${n}`} aria-label="Show this photo on the front" title="Show this photo on the front" className="absolute bottom-1 left-1 h-5 w-5 rounded-full border-2 border-slate-300 bg-white/90" />
+                      )}
+                    </div>
+                  );
+                })}
+                {packPhotosOf(v).length < MAX_PACK_PHOTOS && (
+                  <button type="button" onClick={() => inputs.current[i]?.click()} data-testid={`pack-${i}-photos-add`} aria-label="Add photos" className="h-24 w-24 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 hover:border-primary/50 hover:text-primary flex flex-col items-center justify-center gap-1">
+                    <Plus size={22} />
+                    <span className="text-[10px] font-bold">Add photos</span>
+                  </button>
+                )}
+                <input
+                  ref={(el) => { inputs.current[i] = el; }}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  data-testid={`pack-${i}-photos-input`}
+                  onChange={(e) => { addPhotos(i, e.target.files); e.target.value = ""; }}
+                />
               </div>
             </div>
           </div>

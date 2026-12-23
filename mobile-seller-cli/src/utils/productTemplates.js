@@ -67,7 +67,7 @@ TEMPLATES.grocery = {
   // picture that is chosen from its name (same as the mobile key details).
   specFields: [
     { key: "Type", label: "Type", placeholder: "e.g. Multigrain Flour", kind: "text" },
-    { key: "Diet", label: "Veg / Non-veg", kind: "choice", choices: ["Veg", "Non-veg"] },
+    { key: "Manufacturing Date (MFD)", label: "MFD (Manufacturing date)", placeholder: "e.g. 20 Dec 2026", kind: "date" },
     { key: "Organic", label: "Organic", kind: "choice", choices: ["Yes", "No"] },
     { key: "Ingredients", label: "Ingredients", placeholder: "e.g. Whole wheat, oats, soya, corn", kind: "text" },
     { key: "Storage Instructions", label: "How to store", placeholder: "e.g. Store in a cool, dry place", kind: "text" },
@@ -248,7 +248,89 @@ export function checkGroceryVariants(form) {
   return null;
 }
 
-/** Grocery: one common set of photos (at least one) for the whole product. items = [{ id, file?, url? }] */
-export function checkGroceryPhotos(items) {
-  return Array.isArray(items) && items.length > 0 ? null : "Please add at least one photo of the product.";
+// ------------------------------------------------------------------------------------------ grocery pack photos
+// Every pack size (card) has its own photos: row.photos = [{ id, file?, url?, preview }]. One photo of all of them is
+// ticked as the front photo (home screen / product list). The customer page slides to the photos of the chosen pack.
+
+export const MAX_PACK_PHOTOS = 6;
+
+let packPhotoCounter = 0;
+export const newPackPhotoId = () => `pp${Date.now().toString(36)}${(packPhotoCounter += 1)}`;
+
+export const packPhotosOf = (v) => (Array.isArray(v?.photos) ? v.photos : []);
+
+const isHttp = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
+
+/**
+ * Saved product -> pack rows with their photos (+ which photo is the front one).
+ * A product saved before pack photos existed has only product photos: they are shown on the first pack.
+ */
+export function packRowsFromProduct(variants, mainImage, galleryImages) {
+  const rows = (Array.isArray(variants) ? variants : []).map((v) => ({
+    ...v,
+    photos: (Array.isArray(v.images) ? v.images : []).filter(isHttp).map((url) => ({ id: newPackPhotoId(), url, preview: url })),
+  }));
+  if (rows.length && !rows.some((r) => r.photos.length)) {
+    const urls = [];
+    [mainImage, ...(Array.isArray(galleryImages) ? galleryImages : [])].forEach((u) => {
+      if (isHttp(u) && !urls.includes(u)) urls.push(u);
+    });
+    rows[0].photos = urls.slice(0, MAX_PACK_PHOTOS).map((url) => ({ id: newPackPhotoId(), url, preview: url }));
+  }
+  const all = rows.flatMap((r) => r.photos);
+  const front = all.find((p) => p.url === mainImage) || all[0] || null;
+  return { rows, frontId: front ? front.id : null };
+}
+
+/**
+ * What the server gets: pack rows without the photo objects (saved links stay in "images"), the new files as
+ * variantImage_<pack>_<n>, and the front photo (a saved link, or the name of the new file field).
+ */
+export function packPhotoParts(variants, frontId) {
+  const rows = Array.isArray(variants) ? variants : [];
+  const all = rows.flatMap((v) => packPhotosOf(v));
+  const front = all.find((p) => p.id === frontId) || all[0] || null;
+  const files = [];
+  let mainUrl = "";
+  let mainField = "";
+  const out = rows.map((v, i) => {
+    const photos = packPhotosOf(v);
+    let n = 0;
+    photos.forEach((p) => {
+      if (!p.file) return;
+      const field = `variantImage_${i}_${n}`;
+      n += 1;
+      files.push({ field, file: p.file });
+      if (p === front) mainField = field;
+    });
+    if (front && !front.file && photos.includes(front)) mainUrl = front.url || "";
+    const { photos: _drop, ...rest } = v;
+    return { ...rest, images: photos.filter((p) => !p.file && isHttp(p.url)).map((p) => p.url) };
+  });
+  return { variants: out, files, mainUrl, mainField, total: all.length };
+}
+
+/** Grocery: at least one photo (of any pack) so customers can see the product. */
+export function checkGroceryPhotos(variants) {
+  const total = (Array.isArray(variants) ? variants : []).reduce((n, v) => n + packPhotosOf(v).length, 0);
+  return total > 0 ? null : "Please add at least one photo (inside any pack size card).";
+}
+
+// ------------------------------------------------------------------------------------------ manufacturing date
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-12-20" (date box) -> "20 Dec 2026" (what the customer reads). */
+export function dateInputToLabel(iso) {
+  const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return "";
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
+}
+
+/** "20 Dec 2026" -> "2026-12-20" (to fill the date box again); "" when it is not a date of that kind. */
+export function dateLabelToInput(label) {
+  const m = String(label || "").trim().match(/^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})$/);
+  if (!m) return "";
+  const mi = MONTHS.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+  if (mi < 0) return "";
+  return `${m[3]}-${String(mi + 1).padStart(2, "0")}-${String(Number(m[1])).padStart(2, "0")}`;
 }

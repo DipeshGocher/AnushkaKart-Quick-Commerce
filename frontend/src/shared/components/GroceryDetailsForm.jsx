@@ -1,8 +1,8 @@
 import React from "react";
 import ThemedSelect from "./ThemedSelect";
 import { cn } from "@/lib/utils";
-import { Calendar, FileBadge, Globe, Plus, Trash2 } from "lucide-react";
-import { GROCERY_FIXED_KEYS, TEMPLATES, getSpec, setSpec } from "@/shared/utils/productTemplates";
+import { Calendar, FileBadge, Plus, Trash2 } from "lucide-react";
+import { GROCERY_FIXED_KEYS, TEMPLATES, dateInputToLabel, dateLabelToInput, getSpec, setSpec } from "@/shared/utils/productTemplates";
 import { iconForSpec } from "@/shared/utils/specIcons";
 
 const field =
@@ -21,7 +21,7 @@ function Label({ icon: Icon, children }) {
 /**
  * Key details of a grocery product. They show in "More Details" on the product page, each with a picture that is
  * chosen from its name (like the mobile key details). All optional. Below them the seller can add details of their own.
- * Works on formData.specifications, formData.shelfLife, formData.countryOfOrigin and formData.fssaiLicense.
+ * Works on formData.specifications, formData.shelfLife and formData.fssaiLicense (country of origin is India by default).
  */
 export default function GroceryDetailsForm({ formData, setFormData }) {
   const setSpecValue = (key, value) => setFormData((prev) => ({ ...prev, specifications: setSpec(prev.specifications, key, value) }));
@@ -57,7 +57,15 @@ export default function GroceryDetailsForm({ formData, setFormData }) {
         return (
           <div key={f.key} className="space-y-1.5">
             <Label icon={Icon}>{f.label}</Label>
-            {f.kind === "choice" ? (
+            {f.kind === "date" ? (
+              <input
+                type="date"
+                value={dateLabelToInput(getSpec(formData.specifications, f.key))}
+                onChange={(e) => setSpecValue(f.key, dateInputToLabel(e.target.value))}
+                data-testid={`spec-${f.key}`}
+                className={field}
+              />
+            ) : f.kind === "choice" ? (
               <ThemedSelect value={getSpec(formData.specifications, f.key)} onChange={(e) => setSpecValue(f.key, e.target.value)} data-testid={`spec-${f.key}`} className={field}>
                 <option value="">Not said</option>
                 {f.choices.map((c) => (
@@ -87,11 +95,6 @@ export default function GroceryDetailsForm({ formData, setFormData }) {
             <option key={o} value={o}>{o}</option>
           ))}
         </ThemedSelect>
-      </div>
-
-      <div className="space-y-1.5">
-        <Label icon={Globe}>Country of origin</Label>
-        <input value={formData.countryOfOrigin || ""} onChange={(e) => setPlain("countryOfOrigin", e.target.value)} placeholder="e.g. India" maxLength={60} data-testid="country-origin" className={field} />
       </div>
 
       <div className="space-y-1.5">

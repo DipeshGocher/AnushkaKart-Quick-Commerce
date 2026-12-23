@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Calendar, FileBadge, Globe, Plus, Trash2 } from "lucide-react-native";
+import { Calendar, FileBadge, Plus, Trash2 } from "lucide-react-native";
 import { SelectField, TextField } from "../components/ui";
 import { colors, fonts, radius } from "../theme";
 import { GROCERY_FIXED_KEYS, TEMPLATES, getSpec, setSpec } from "../utils/productTemplates";
@@ -17,7 +17,7 @@ function Label({ icon: Icon, children }) {
 /**
  * Key details of a grocery product (port of shared/components/GroceryDetailsForm.jsx). They show in "More Details" on the
  * product page, each with a picture chosen from its name. All optional; below them the seller can add details of their own.
- * Works on formData.specifications, formData.shelfLife, formData.countryOfOrigin and formData.fssaiLicense.
+ * Works on formData.specifications, formData.shelfLife and formData.fssaiLicense (country of origin is India by default).
  */
 export default function GroceryDetailsForm({ formData, setFormData }) {
   const setSpecValue = (key, value) => setFormData((prev) => ({ ...prev, specifications: setSpec(prev.specifications, key, value) }));
@@ -66,10 +66,6 @@ export default function GroceryDetailsForm({ formData, setFormData }) {
       <View style={{ gap: 6 }}>
         <Label icon={Calendar}>Shelf life (how long it stays good)</Label>
         <SelectField value={shelf} options={shelfList} onChange={(v) => setPlain("shelfLife", v)} placeholder="Not said" label="Shelf life" />
-      </View>
-      <View style={{ gap: 6 }}>
-        <Label icon={Globe}>Country of origin</Label>
-        <TextField value={formData.countryOfOrigin || ""} onChangeText={(t) => setPlain("countryOfOrigin", t)} placeholder="e.g. India" maxLength={60} />
       </View>
       <View style={{ gap: 6 }}>
         <Label icon={FileBadge}>FSSAI license number</Label>

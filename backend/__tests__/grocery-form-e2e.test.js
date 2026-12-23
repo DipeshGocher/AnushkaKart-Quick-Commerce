@@ -171,6 +171,31 @@ const PHOTO = "https://img.test/photo.jpg";
       expect(row.conditionType).toBe("new");
       expect(row.specifications.find((s) => s.key === "Diet").value).toBe("Veg");
     });
+    it("every pack keeps its own photos; the ticked new photo is the front photo; old product photos are cleared", async () => {
+      const png = Buffer.from("89504e470d0a1a0a", "hex");
+      const r = post(fields({ mainImage: undefined, mainPhotoField: "variantImage_1_1", galleryImages: "[]" }));
+      r.attach("variantImage_0_0", png, "a.png").attach("variantImage_1_0", png, "b.png").attach("variantImage_1_1", png, "c.png");
+      const res = await r;
+      expect(res.status).toBe(201);
+      const row = await Product.findById(res.body.result._id).lean();
+      const by = (q) => row.variants.find((v) => (v.options.Quantity ?? v.options.get?.("Quantity")) === q);
+      expect(by("500 g").images).toHaveLength(1);
+      expect(by("1 kg").images).toHaveLength(2);
+      expect(row.mainImage).toBe(by("1 kg").images[1]); // the ticked photo
+      expect(row.galleryImages).toEqual([]);
+      // edit: keep the saved link of 500 g, drop the 1 kg photos, add one new photo to 1 kg
+      const keep = by("500 g").images;
+      const vars = [{ options: { Quantity: "500 g" }, price: 45, salePrice: 42, stock: 10, images: keep }, { options: { Quantity: "1 kg" }, price: 81, salePrice: 79, stock: 20, images: [] }];
+      const up = put(row._id, fields({ mainImage: keep[0], galleryImages: "[]", variants: JSON.stringify(vars) }));
+      up.attach("variantImage_1_0", png, "d.png");
+      const res2 = await up;
+      expect(res2.status).toBe(200);
+      const row2 = await Product.findById(row._id).lean();
+      const by2 = (q) => row2.variants.find((v) => (v.options.Quantity ?? v.options.get?.("Quantity")) === q);
+      expect(by2("500 g").images).toEqual(keep);
+      expect(by2("1 kg").images).toHaveLength(1);
+      expect(row2.mainImage).toBe(keep[0]);
+    });
     it("the seller may still choose returnable", async () => {
       const p = await create({ isReturnable: "true" });
       expect((await Product.findById(p._id).lean()).isReturnable).toBe(true);
