@@ -205,8 +205,9 @@ export const WishlistProvider = ({ children }) => {
     setWishlist([]);
   };
 
-  const groceryWishlist = useMemo(() => wishlist.filter((item) => !isRefurbishedItem(item)), [wishlist]);
-  const refurbishedWishlist = useMemo(() => wishlist.filter((item) => isRefurbishedItem(item)), [wishlist]);
+  // One wishlist for everything (new and refurbished); the page shows all of it.
+  const groceryWishlist = wishlist;
+  const refurbishedWishlist = wishlist;
 
   const wishlistValue = useMemo(() => ({
     wishlist,

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { useCart, isRefurbishedItem } from "../context/CartContext";
+import { useCart } from "../context/CartContext";
 import { useAuth } from "../../../core/context/AuthContext";
 import { customerApi } from "../services/customerApi";
 import { useLocation as useAppLocation } from "../context/LocationContext";
@@ -74,14 +74,14 @@ const CheckoutPage = () => {
   // Direct Buy item from Buy Now button
   const [directBuyItem, setDirectBuyItem] = useState(() => {
     const item = location.state?.directBuyItem;
-    if (item && !isRefurbishedItem(item)) {
+    if (item) {
       return item;
     }
     try {
       const saved = sessionStorage.getItem("direct_buy_item");
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed && !isRefurbishedItem(parsed)) return parsed;
+        if (parsed) return parsed;
       }
     } catch (e) {}
     return null;

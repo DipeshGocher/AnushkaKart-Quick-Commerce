@@ -12,7 +12,6 @@ import { customerApi } from "../api/customerApi";
 import { useDeliveryDecision } from "../utils/useDeliveryDecision";
 import { getCourierDeliveryDateText, resolveItemDeliveryInfo, loadLocalPincodes } from "../utils/delivery";
 import { applyCloudinaryTransform } from "../utils/imageUtils";
-import { isRefurbishedItem } from "../utils/productUtils";
 import { toast } from "../utils/toast";
 import { getDirectBuy, clearDirectBuy } from "../cart/directBuy";
 import { setCheckoutData } from "./checkoutData";
@@ -41,7 +40,7 @@ export default function CheckoutScreen() {
   const [directBuyItem, setDirectBuyItem] = useState(() => {
     if (String(params.fromBuyNow || "") !== "1") return null;
     const item = getDirectBuy().item;
-    return item && !isRefurbishedItem(item) ? item : null;
+    return item || null;
   });
   const isDirectBuy = Boolean(directBuyItem);
   const cart = useMemo(() => (directBuyItem ? [directBuyItem] : groceryCart), [directBuyItem, groceryCart]);

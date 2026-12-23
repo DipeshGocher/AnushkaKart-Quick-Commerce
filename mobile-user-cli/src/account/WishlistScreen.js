@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChevronLeft, Heart, Trash2, ArrowRight } from "lucide-react-native";
 import { useWishlist } from "../cart/WishlistContext";
 import ProductCard from "../components/ProductCard";
-import { isRefurbishedItem } from "../utils/productUtils";
 import { fonts } from "../theme";
 
 // Port of customer/pages/WishlistPage.jsx (login required: wrap with RequireAuth in the route file).
@@ -15,7 +14,7 @@ export default function WishlistScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { wishlist, clearWishlist, fetchFullWishlist, isFullDataFetched, loading } = useWishlist();
-  const items = (wishlist || []).filter((p) => p && !isRefurbishedItem(p));
+  const items = (wishlist || []).filter(Boolean);
 
   useEffect(() => {
     if (!isFullDataFetched) fetchFullWishlist();

@@ -305,28 +305,22 @@ export function CartProvider({ children }) {
     }
   }, [isAuthenticated]);
 
-  const groceryCart = useMemo(() => cart.filter((i) => !isRefurbishedItem(i)), [cart]);
-  const refurbishedCart = useMemo(() => cart.filter((i) => isRefurbishedItem(i)), [cart]);
+  // One cart for everything. (The names are old: refurbished phones used to have a separate cart that no screen shows
+  // any more, so a refurbished item was added but the Cart screen stayed empty.)
+  const groceryCart = cart;
+  const refurbishedCart = cart;
 
-  const clearCartSection = useCallback(
-    async (sectionType) => {
-      const isRefurb = sectionType === "refurbished";
-      const itemsToRemove = isRefurb ? refurbishedCart : groceryCart;
-      const remainingItems = isRefurb ? groceryCart : refurbishedCart;
-      if (!itemsToRemove.length) return;
-      setCart(remainingItems);
-      if (!isAuthenticated) return;
-      try {
-        if (remainingItems.length === 0) await customerApi.clearCart();
-        else {
-          for (const item of itemsToRemove) await customerApi.removeFromCart(item.id || item._id, String(item.variantSku || "").trim());
-        }
-      } catch {
-        fetchCart();
-      }
-    },
-    [groceryCart, refurbishedCart, isAuthenticated, fetchCart],
-  );
+  // There is ONE cart (new and refurbished together, one checkout), so clearing "a section" clears the cart.
+  const clearCartSection = useCallback(async () => {
+    if (!cart.length) return;
+    setCart([]);
+    if (!isAuthenticated) return;
+    try {
+      await customerApi.clearCart();
+    } catch {
+      fetchCart();
+    }
+  }, [cart, isAuthenticated, fetchCart]);
 
   const value = useMemo(
     () => ({

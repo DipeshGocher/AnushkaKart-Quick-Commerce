@@ -446,29 +446,15 @@ export const CartProvider = ({ children }) => {
     }
   };
 
-  const clearCartSection = async (sectionType) => {
-    const isRefurb = sectionType === 'refurbished';
-    const itemsToRemove = isRefurb ? refurbishedCart : groceryCart;
-    const remainingItems = isRefurb ? groceryCart : refurbishedCart;
-
-    if (!itemsToRemove || itemsToRemove.length === 0) return;
-
-    // Immediately update local state so UI reflects it
-    setCart(remainingItems);
-
+  // There is ONE cart (new and refurbished items together, one checkout), so clearing "a section" clears the cart.
+  const clearCartSection = async () => {
+    if (!cart || cart.length === 0) return;
+    setCart([]);
     if (isAuthenticated) {
       try {
-        if (remainingItems.length === 0) {
-          await customerApi.clearCart();
-        } else {
-          for (const item of itemsToRemove) {
-            const id = item.id || item._id;
-            const variantSku = String(item.variantSku || '').trim();
-            await customerApi.removeFromCart(id, variantSku);
-          }
-        }
+        await customerApi.clearCart();
       } catch (err) {
-        console.error("Error clearing cart section on backend", err);
+        console.error("Error clearing cart on backend", err);
         fetchCart();
       }
     }
@@ -494,8 +480,10 @@ export const CartProvider = ({ children }) => {
     return items.reduce((total, item) => total + (item.quantity || 0), 0);
   };
 
-  const groceryCart = useMemo(() => cart.filter((item) => !isRefurbishedItem(item)), [cart]);
-  const refurbishedCart = useMemo(() => cart.filter((item) => isRefurbishedItem(item)), [cart]);
+  // One cart for everything. (The names are old: refurbished phones used to have a separate cart that no page shows
+  // any more, so a refurbished item was added but the Cart page stayed empty.)
+  const groceryCart = cart;
+  const refurbishedCart = cart;
 
   const groceryCartTotal = useMemo(() => calculateTotal(groceryCart), [groceryCart]);
   const groceryCartCount = useMemo(() => calculateCount(groceryCart), [groceryCart]);
