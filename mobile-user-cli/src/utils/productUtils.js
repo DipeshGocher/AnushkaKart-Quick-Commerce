@@ -100,18 +100,6 @@ export function extractItems(response) {
     : [];
 }
 
-export const isRefurbishedItem = (item) => {
-  if (!item) return false;
-  if (item.conditionType === "new" && item.catalogType !== "refurbished") return false;
-  return (
-    item.conditionType === "refurbished" ||
-    item.catalogType === "refurbished" ||
-    item.isRefurbished === true ||
-    item.category?.catalogType === "refurbished" ||
-    item.header?.catalogType === "refurbished"
-  );
-};
-
 export const resolveVariantStock = (product, variantSku = "") => {
   if (!product) return 0;
   const normalizedKey = String(variantSku || "").trim();

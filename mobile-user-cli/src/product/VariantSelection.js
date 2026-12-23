@@ -44,8 +44,7 @@ function VariantSelectionSheet() {
 
   const variants = selectedProduct.variants || [];
   const productId = selectedProduct.id || selectedProduct._id;
-  const isRefurbished = selectedProduct.conditionType === "refurbished" || selectedProduct.catalogType === "refurbished" || Boolean(selectedProduct.refurbishedDetails);
-  const accent = isRefurbished ? "#2563EB" : colors.primary;
+  const accent = colors.primary;
 
   const qtyOf = (variantKey) => {
     const item = cart.find((i) => `${i.id || i._id}::${String(i.variantSku || "").trim()}` === `${productId}::${variantKey || ""}`);
@@ -69,7 +68,7 @@ function VariantSelectionSheet() {
     if (qty === 0) {
       addToCart({
         ...selectedProduct,
-        conditionType: isRefurbished ? "refurbished" : selectedProduct.conditionType || "new",
+        conditionType: selectedProduct.conditionType || "new",
         variantSku: variantKey,
         variantName: String(variant?.name || "").trim(),
         price: variant.salePrice > 0 && variant.salePrice < variant.price ? variant.salePrice : variant.price,
@@ -96,7 +95,7 @@ function VariantSelectionSheet() {
           <X size={20} color="#64748B" strokeWidth={2.5} />
         </Pressable>
         <ScrollView>
-          <View style={[styles.head, { backgroundColor: isRefurbished ? "rgba(239,246,255,0.7)" : "rgba(255,247,237,0.5)" }]}>
+          <View style={[styles.head, { backgroundColor: "rgba(255,247,237,0.5)" }]}>
             <View style={styles.headIcon}>
               <Package size={42} color="#F97316" strokeWidth={1.6} />
             </View>
@@ -155,7 +154,7 @@ function VariantSelectionSheet() {
                       <Text style={[styles.pillText, { color: "#94A3B8" }]}>UNAVAILABLE</Text>
                     </View>
                   ) : (
-                    <Pressable onPress={() => increment(variant)} style={[styles.addPill, { backgroundColor: isRefurbished ? "#EFF6FF" : colors.brand50, borderColor: isRefurbished ? "#93C5FD" : colors.brand200 }]}>
+                    <Pressable onPress={() => increment(variant)} style={[styles.addPill, { backgroundColor: colors.brand50, borderColor: colors.brand200 }]}>
                       <Text style={[styles.addText, { color: accent }]}>ADD</Text>
                     </Pressable>
                   )}

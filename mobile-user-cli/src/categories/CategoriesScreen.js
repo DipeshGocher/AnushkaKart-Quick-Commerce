@@ -87,7 +87,7 @@ export default function CategoriesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { groceryCartCount } = useCart();
+  const { cartCount } = useCart();
   const [data, setData] = useState(() => memoryCategoriesCache);
   const [isLoading, setIsLoading] = useState(() => !memoryCategoriesCache);
   const [failed, setFailed] = useState(false);
@@ -203,9 +203,9 @@ export default function CategoriesScreen() {
             </Pressable>
             <Pressable onPress={() => router.push("/cart")} style={styles.iconBtn} accessibilityLabel="Open cart">
               <ShoppingCart size={24} color="#111827" strokeWidth={2.2} />
-              {groceryCartCount > 0 && (
+              {cartCount > 0 && (
                 <View style={styles.cartBadge}>
-                  <Text style={styles.cartBadgeText}>{groceryCartCount}</Text>
+                  <Text style={styles.cartBadgeText}>{cartCount}</Text>
                 </View>
               )}
             </Pressable>

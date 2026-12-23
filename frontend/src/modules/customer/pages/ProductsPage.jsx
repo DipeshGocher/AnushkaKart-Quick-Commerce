@@ -66,7 +66,7 @@ const ProductsPage = () => {
   const { openProduct } = useProductDetail();
   const navigate = useNavigate();
   const location = useRouterLocation();
-  const { groceryCartCount } = useCart();
+  const { cartCount } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { settings } = useSettings();
   const appName = settings?.appName || 'Flipkart';
@@ -371,9 +371,9 @@ const ProductsPage = () => {
             aria-label="View Cart"
           >
             <ShoppingCart size={23} strokeWidth={2} />
-            {groceryCartCount > 0 && (
+            {cartCount > 0 && (
               <span className="absolute -top-1 -right-1 bg-[#ff6161] text-white text-[10px] font-black h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center leading-none border border-white shadow-xs animate-in zoom-in">
-                {groceryCartCount}
+                {cartCount}
               </span>
             )}
           </button>

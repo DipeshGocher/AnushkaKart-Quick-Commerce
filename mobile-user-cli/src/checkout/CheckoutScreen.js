@@ -29,7 +29,7 @@ export default function CheckoutScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
-  const { groceryCart, groceryCartTotal, addToCart, updateQuantity, removeFromCart } = useCart();
+  const { cart: wholeCart, cartTotal: wholeCartTotal, addToCart, updateQuantity, removeFromCart } = useCart();
   const { user } = useAuth();
   const { settings } = useSettings();
   const appName = settings?.storeName || settings?.brandName || "Anushka Connect";
@@ -43,7 +43,7 @@ export default function CheckoutScreen() {
     return item || null;
   });
   const isDirectBuy = Boolean(directBuyItem);
-  const cart = useMemo(() => (directBuyItem ? [directBuyItem] : groceryCart), [directBuyItem, groceryCart]);
+  const cart = useMemo(() => (directBuyItem ? [directBuyItem] : wholeCart), [directBuyItem, wholeCart]);
   const initialFulfillmentParam = buyMeta.initialFulfillmentType || (params.initialFulfillmentType ? String(params.initialFulfillmentType) : "");
   const destinationPincodeParam = buyMeta.destinationPincode || (params.destinationPincode ? String(params.destinationPincode) : "");
 
@@ -56,7 +56,7 @@ export default function CheckoutScreen() {
       directBuyProcessedRef.current = true;
       const productToAdd = directBuyItem.productData || { ...directBuyItem, id: directBuyItem.id || directBuyItem._id, _id: directBuyItem.id || directBuyItem._id };
       try {
-        addToCart(productToAdd, Number(directBuyItem.quantity || 1), directBuyItem.variantSku || "", { skipDeliveryCheck: true, isRefurbished: directBuyItem.conditionType === "refurbished" });
+        addToCart(productToAdd, Number(directBuyItem.quantity || 1), directBuyItem.variantSku || "", { skipDeliveryCheck: true });
       } catch {
         // the cart keeps what it has
       }
@@ -83,8 +83,8 @@ export default function CheckoutScreen() {
 
   const cartTotal = useMemo(() => {
     if (directBuyItem) return Number(directBuyItem.price || directBuyItem.salePrice || 0) * Number(directBuyItem.quantity || 1);
-    return groceryCartTotal;
-  }, [directBuyItem, groceryCartTotal]);
+    return wholeCartTotal;
+  }, [directBuyItem, wholeCartTotal]);
 
   const [currentAddress, setCurrentAddress] = useState({ type: "Home", name: "", address: "", landmark: "", city: "", state: "", pincode: "", phone: "" });
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);

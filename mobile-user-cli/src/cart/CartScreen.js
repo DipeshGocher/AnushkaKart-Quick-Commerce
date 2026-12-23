@@ -24,7 +24,7 @@ const idOf = (item) => item.id || item._id;
 export default function CartScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { groceryCart: activeCart, groceryCartTotal: activeTotal, loading, removeFromCart, updateQuantity } = useCart();
+  const { cart: activeCart, cartTotal: activeTotal, loading, removeFromCart, updateQuantity } = useCart();
   const { addToWishlist } = useWishlist();
   const { currentLocation, isLocationReady } = useLocation() || {};
   const [isLocationOpen, setIsLocationOpen] = useState(false);

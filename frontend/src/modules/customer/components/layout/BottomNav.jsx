@@ -282,7 +282,7 @@ const MiddleCartButton = ({ isActive, count }) => {
 const BottomNav = ({ isHidden: isHiddenProp }) => {
     const location = useLocation();
     const navigate = useNavigate();
-    const { groceryCartCount } = useCart();
+    const { cartCount } = useCart();
     const { isOpen: isProductDetailOpen } = useProductDetail();
 
     const isHidden = isHiddenProp !== undefined ? isHiddenProp : isProductDetailOpen;
@@ -361,7 +361,7 @@ const BottomNav = ({ isHidden: isHiddenProp }) => {
                                 aria-current={isActive ? 'page' : undefined}
                                 style={{ touchAction: 'manipulation' }}
                             >
-                                <MiddleCartButton isActive={isActive} count={groceryCartCount} />
+                                <MiddleCartButton isActive={isActive} count={cartCount} />
                             </button>
                         );
                     }

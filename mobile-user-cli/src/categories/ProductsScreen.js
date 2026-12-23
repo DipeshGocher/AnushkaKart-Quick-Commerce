@@ -43,7 +43,7 @@ export default function ProductsScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const params = useLocalSearchParams();
-  const { groceryCartCount } = useCart();
+  const { cartCount } = useCart();
 
   const initialQuery = String(params.q || params.search || "");
   const [searchQuery, setSearchQuery] = useState(initialQuery);
@@ -255,9 +255,9 @@ export default function ProductsScreen() {
         </View>
         <Pressable onPress={() => router.push("/cart")} style={{ padding: 4 }} accessibilityLabel="View Cart">
           <ShoppingCart size={23} color="#FFFFFF" strokeWidth={2} />
-          {groceryCartCount > 0 && (
+          {cartCount > 0 && (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{groceryCartCount}</Text>
+              <Text style={styles.badgeText}>{cartCount}</Text>
             </View>
           )}
         </Pressable>

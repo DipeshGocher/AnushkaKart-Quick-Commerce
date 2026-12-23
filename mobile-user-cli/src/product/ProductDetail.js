@@ -65,7 +65,7 @@ export default function ProductDetail() {
   const { id: rawId } = useLocalSearchParams();
   const idParam = String(Array.isArray(rawId) ? rawId[0] : rawId || "");
 
-  const { cart, cartCount, groceryCartCount, refurbishedCartCount, addToCart, updateQuantity, removeFromCart } = useCart();
+  const { cart, cartCount, addToCart, updateQuantity, removeFromCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
   const { isAuthenticated } = useAuth();
   const { currentLocation } = useLocation();
@@ -211,13 +211,6 @@ export default function ProductDetail() {
   }, []);
   const showFinanceButton = isFinanceHeader(emiHeaders, activeProduct);
 
-  const isRefurbishedProduct = useMemo(() => {
-    const p = selectedProduct;
-    if (!p) return false;
-    if (p.conditionType === "new" && p.catalogType !== "refurbished") return false;
-    return p.conditionType === "refurbished" || p.isRefurbished || p.catalogType === "refurbished";
-  }, [selectedProduct]);
-
   const allImages = useMemo(() => {
     const prod = activeProduct;
     if (!prod) return [];
@@ -344,7 +337,7 @@ export default function ProductDetail() {
   const onToggleWishlist = () => {
     if (!isAuthenticated) return goLogin();
     const prod = activeProduct;
-    toggleWishlist({ ...prod, id: prod?.id || prod?._id, _id: prod?._id || prod?.id, conditionType: isRefurbishedProduct ? "refurbished" : prod?.conditionType || "new" });
+    toggleWishlist({ ...prod, id: prod?.id || prod?._id, _id: prod?._id || prod?.id, conditionType: prod?.conditionType || "new" });
   };
 
   const handleAddToCart = async () => {
@@ -354,7 +347,7 @@ export default function ProductDetail() {
     if (isSoldOut) return toast.error("This product is currently sold out.");
     setBusy(true);
     try {
-      await addToCart({ ...activeProduct, conditionType: isRefurbishedProduct ? "refurbished" : activeProduct?.conditionType || "new" }, 1, variantKey, {});
+      await addToCart({ ...activeProduct, conditionType: activeProduct?.conditionType || "new" }, 1, variantKey, {});
       router.push("/cart");
     } finally {
       setBusy(false);
@@ -382,7 +375,7 @@ export default function ProductDetail() {
       variant: selectedVariant || null,
       quantity: 1,
       fulfillmentType: isLocal ? "LOCAL" : "SHIPROCKET",
-      conditionType: isRefurbishedProduct ? "refurbished" : t?.conditionType || "new",
+      conditionType: t?.conditionType || "new",
       weight: t.weight,
       dimensions: t.dimensions,
       slug: t.slug || "",
@@ -478,7 +471,7 @@ export default function ProductDetail() {
   const reviewCount = approvedReviews.length;
   const avgRating = reviewCount > 0 ? (approvedReviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / reviewCount).toFixed(1) : null;
 
-  const cartBadge = (isRefurbishedProduct ? refurbishedCartCount : groceryCartCount) || cartCount || 0;
+  const cartBadge = cartCount || 0;
 
   // ---------- no product yet ----------
   if (!activeProduct) {
@@ -560,7 +553,7 @@ export default function ProductDetail() {
 
       <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: 104 + insets.bottom }} showsVerticalScrollIndicator={false}>
         {/* Image carousel */}
-        <LinearGradient colors={isRefurbishedProduct ? ["#EFF6FF", "#F0F9FF", "#FFFFFF"] : ["#FFF2E8", "#FFF7F2", "#FFFFFF"]} style={[styles.carousel, { height: imageHeight, borderBottomColor: isRefurbishedProduct ? "#DBEAFE" : "#FFEDD5" }]}>
+        <LinearGradient colors={["#FFF2E8", "#FFF7F2", "#FFFFFF"]} style={[styles.carousel, { height: imageHeight, borderBottomColor: "#FFEDD5" }]}>
           <FlatList
             ref={carouselRef}
             data={allImages}
@@ -588,7 +581,7 @@ export default function ProductDetail() {
           {allImages.length > 1 && (
             <View style={styles.dots} pointerEvents="none">
               {allImages.map((_, i) => (
-                <View key={i} style={[styles.dot, i === activeImageIndex ? { width: 24, backgroundColor: isRefurbishedProduct ? "#2563EB" : "#2875E8" } : { width: 6, backgroundColor: isRefurbishedProduct ? "#BFDBFE" : "#FED7AA" }]} />
+                <View key={i} style={[styles.dot, i === activeImageIndex ? { width: 24, backgroundColor: "#2875E8" } : { width: 6, backgroundColor: "#FED7AA" }]} />
               ))}
             </View>
           )}

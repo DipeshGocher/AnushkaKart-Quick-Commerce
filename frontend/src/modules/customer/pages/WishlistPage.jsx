@@ -7,14 +7,14 @@ import { ChevronLeft, Heart, Trash2, ArrowRight } from "lucide-react";
 const WishlistPage = () => {
   const navigate = useNavigate();
   const {
-    groceryWishlist,
+    wishlist,
     clearWishlist,
     fetchFullWishlist,
     isFullDataFetched,
     loading,
   } = useWishlist();
 
-  const activeWishlist = groceryWishlist || [];
+  const activeWishlist = wishlist || [];
 
   useEffect(() => {
     if (!isFullDataFetched) {

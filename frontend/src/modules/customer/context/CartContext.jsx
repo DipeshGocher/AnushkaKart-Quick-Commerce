@@ -13,36 +13,11 @@ const loadGuestCart = () => {
     removeStorage(STORAGE_KEYS.CART);
     return [];
   }
-  return parsed.map((item) => {
-    const isRefurb = isRefurbishedItem(item);
-    return {
-      ...item,
-      conditionType: isRefurb ? 'refurbished' : 'new',
-    };
-  });
+  return parsed;
 };
 
-export const isRefurbishedItem = (item) => {
-  if (!item) return false;
-
-  // If explicitly 'new', it is guaranteed to be grocery/standard catalog
-  if (item.conditionType === 'new' && item.catalogType !== 'refurbished') {
-    return false;
-  }
-
-  // Refurbished items have conditionType 'refurbished' or catalogType 'refurbished'
-  if (
-    item.conditionType === 'refurbished' ||
-    item.catalogType === 'refurbished' ||
-    item.isRefurbished === true ||
-    item.category?.catalogType === 'refurbished' ||
-    item.header?.catalogType === 'refurbished'
-  ) {
-    return true;
-  }
-
-  return false;
-};
+// "Refurbished" is only a tag on a product (conditionType) so customers can tell a second-hand phone; the cart,
+// checkout, wishlist, stock and orders treat it exactly like any other product.
 
 export const useCart = () => useContext(CartContext);
 
@@ -91,12 +66,11 @@ export const CartProvider = ({ children }) => {
       const product = item.productId;
       const variantKey = String(item.variantSku || "").trim();
       const { price, salePrice, variantName, variantImage } = resolveVariantPricing(product, variantKey);
-      const isRefurb = isRefurbishedItem(product);
       const availableStock = resolveVariantStock(product, variantKey);
       return {
         ...product,
         id: product?._id ? String(product._id) : "", // Normalize ID to string
-        conditionType: isRefurb ? 'refurbished' : (product?.conditionType || 'new'),
+        conditionType: product?.conditionType || 'new',
         quantity: item.quantity,
         variantSku: variantKey,
         variantName,
@@ -221,10 +195,9 @@ export const CartProvider = ({ children }) => {
       }
     }
 
-    const isRefurb = isRefurbishedItem(product) || (product?.conditionType !== 'new' && typeof window !== 'undefined' && (window.location.pathname.startsWith('/marketplace') || window.location.pathname.startsWith('/refurbished')));
     const variantSku = forceVariantSku ?? String(product?.variantSku || product?.variantName || "").trim();
     const key = `${id}::${variantSku || ""}`;
-    console.log("DEBUG: addToCart product:", { id, name: product?.name, variantSku, key, isRefurb });
+    console.log("DEBUG: addToCart product:", { id, name: product?.name, variantSku, key });
     const { price, salePrice, variantName, variantImage } = resolveVariantPricing(product, variantSku);
 
     const availableStock = resolveVariantStock(product, variantSku);
@@ -266,7 +239,7 @@ export const CartProvider = ({ children }) => {
           }
           return {
             ...item,
-            conditionType: isRefurb ? 'refurbished' : (item.conditionType || 'new'),
+            conditionType: item.conditionType || 'new',
             quantity: item.quantity + defaultQuantity,
             ...(options.kitAddons ? { kitAddons: options.kitAddons } : {}),
           };
@@ -283,7 +256,7 @@ export const CartProvider = ({ children }) => {
         {
           ...product,
           id,
-          conditionType: isRefurb ? 'refurbished' : (product.conditionType || 'new'),
+          conditionType: product.conditionType || 'new',
           variantSku,
           variantName,
           price,
@@ -480,24 +453,11 @@ export const CartProvider = ({ children }) => {
     return items.reduce((total, item) => total + (item.quantity || 0), 0);
   };
 
-  // One cart for everything. (The names are old: refurbished phones used to have a separate cart that no page shows
-  // any more, so a refurbished item was added but the Cart page stayed empty.)
-  const groceryCart = cart;
-  const refurbishedCart = cart;
-
-  const groceryCartTotal = useMemo(() => calculateTotal(groceryCart), [groceryCart]);
-  const groceryCartCount = useMemo(() => calculateCount(groceryCart), [groceryCart]);
-
-  const refurbishedCartTotal = useMemo(() => calculateTotal(refurbishedCart), [refurbishedCart]);
-  const refurbishedCartCount = useMemo(() => calculateCount(refurbishedCart), [refurbishedCart]);
-
   const cartTotal = useMemo(() => calculateTotal(cart), [cart]);
   const cartCount = useMemo(() => calculateCount(cart), [cart]);
 
   const cartValue = useMemo(() => ({
     cart,
-    groceryCart,
-    refurbishedCart,
     addToCart,
     removeFromCart,
     updateQuantity,
@@ -505,13 +465,9 @@ export const CartProvider = ({ children }) => {
     clearCartSection,
     cartTotal,
     cartCount,
-    groceryCartTotal,
-    groceryCartCount,
-    refurbishedCartTotal,
-    refurbishedCartCount,
     loading,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [cart, groceryCart, refurbishedCart, cartTotal, cartCount, groceryCartTotal, groceryCartCount, refurbishedCartTotal, refurbishedCartCount, loading]);
+  }), [cart, cartTotal, cartCount, loading]);
 
   return (
     <CartContext.Provider value={cartValue}>

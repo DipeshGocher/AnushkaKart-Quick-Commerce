@@ -21,8 +21,8 @@ const CartPage = ({ asOverlay = false, onClose }) => {
   const navigate = useNavigate();
   const reduceMotion = useReducedMotion();
   const { 
-    groceryCart, 
-    groceryCartTotal,
+    cart: activeCart,
+    cartTotal: activeTotal,
     loading,
     removeFromCart,
     updateQuantity
@@ -32,9 +32,6 @@ const CartPage = ({ asOverlay = false, onClose }) => {
 
   const [isLocationOpen, setIsLocationOpen] = useState(false);
 
-  // Grocery Cart is strictly grocery products
-  const activeCart = groceryCart;
-  const activeTotal = groceryCartTotal;
 
   // Calculate MRP Total and Savings
   const { totalMrp, totalSavings } = useMemo(() => {

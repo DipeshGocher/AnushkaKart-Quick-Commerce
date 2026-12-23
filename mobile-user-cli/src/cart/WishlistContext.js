@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { customerApi } from "../api/customerApi";
 import { useAuth } from "../auth/AuthContext";
-import { isRefurbishedItem } from "../utils/productUtils";
 
 // Port of frontend/src/modules/customer/context/WishlistContext.jsx.
 const WISHLIST_KEY = "wishlist";
@@ -16,7 +15,7 @@ const mapWishlistProduct = (p) => {
   return {
     ...p,
     id: p._id ? String(p._id) : p.id || "",
-    conditionType: isRefurbishedItem(p) ? "refurbished" : "new",
+    conditionType: p.conditionType || "new",
     image: p.mainImage || p.image,
   };
 };
@@ -74,7 +73,7 @@ export function WishlistProvider({ children }) {
           } catch {
             parsed = [];
           }
-          setWishlist(Array.isArray(parsed) ? parsed.map((i) => ({ ...i, conditionType: isRefurbishedItem(i) ? "refurbished" : "new" })) : []);
+          setWishlist(Array.isArray(parsed) ? parsed : []);
           setIsFullDataFetched(true);
         })
         .catch(() => {})
@@ -111,7 +110,7 @@ export function WishlistProvider({ children }) {
       setWishlist((prev) =>
         currentlyIn
           ? prev.filter((item) => idOf(item) !== String(id).trim())
-          : [...prev, { ...(typeof product === "object" ? product : {}), id: String(id), _id: String(id), conditionType: isRefurbishedItem(product) ? "refurbished" : product?.conditionType || "new" }],
+          : [...prev, { ...(typeof product === "object" ? product : {}), id: String(id), _id: String(id), conditionType: product?.conditionType || "new" }],
       );
       if (isAuthenticated) {
         try {

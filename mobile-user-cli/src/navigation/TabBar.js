@@ -32,7 +32,7 @@ const highlightOf = (routeName) => {
 export default function TabBar({ state, navigation }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { groceryCartCount: cartCount } = useCart();
+  const { cartCount } = useCart();
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(10.4, insets.bottom) }]}>
       {ORDER.map((name) => {

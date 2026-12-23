@@ -31,7 +31,7 @@ const CategoriesPage = () => {
     const sidebarRef = useRef(null);
     const navigate = useNavigate();
     const { settings } = useSettings();
-    const { groceryCartCount } = useCart();
+    const { cartCount } = useCart();
 
     useEffect(() => {
         let isMounted = true;
@@ -288,9 +288,9 @@ const CategoriesPage = () => {
                             aria-label="Open cart"
                         >
                             <ShoppingCart size={24} strokeWidth={2.2} />
-                            {groceryCartCount > 0 && (
+                            {cartCount > 0 && (
                                 <span className="absolute -right-1.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#ef4444] px-1 text-[10.5px] font-bold text-white shadow-2xs">
-                                    {groceryCartCount}
+                                    {cartCount}
                                 </span>
                             )}
                         </button>

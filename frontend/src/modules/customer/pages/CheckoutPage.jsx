@@ -47,9 +47,8 @@ import { cn } from "@/lib/utils";
 
 const CheckoutPage = () => {
   const {
-    groceryCart,
-    groceryCartTotal,
-    groceryCartCount,
+    cart: wholeCart,
+    cartTotal: wholeCartTotal,
     addToCart,
     updateQuantity,
     removeFromCart,
@@ -91,8 +90,8 @@ const CheckoutPage = () => {
 
   const cart = useMemo(() => {
     if (directBuyItem) return [directBuyItem];
-    return groceryCart;
-  }, [directBuyItem, groceryCart]);
+    return wholeCart;
+  }, [directBuyItem, wholeCart]);
 
   const hasNavigatedToPaymentRef = useRef(false);
   const directBuyProcessedRef = useRef(false);
@@ -116,7 +115,7 @@ const CheckoutPage = () => {
           productToAdd,
           Number(directBuyItem.quantity || 1),
           directBuyItem.variantSku || "",
-          { skipDeliveryCheck: true, isRefurbished: directBuyItem.conditionType === 'refurbished' }
+          { skipDeliveryCheck: true }
         );
       } catch (err) {
         console.warn("Could not add directBuyItem to cart on back:", err);
@@ -170,8 +169,8 @@ const CheckoutPage = () => {
       const p = Number(directBuyItem.price || directBuyItem.salePrice || 0);
       return p * Number(directBuyItem.quantity || 1);
     }
-    return groceryCartTotal;
-  }, [directBuyItem, groceryCartTotal]);
+    return wholeCartTotal;
+  }, [directBuyItem, wholeCartTotal]);
 
   const [currentAddress, setCurrentAddress] = useState({
     type: "Home",

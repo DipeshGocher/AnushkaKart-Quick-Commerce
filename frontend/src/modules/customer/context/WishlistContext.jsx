@@ -3,7 +3,6 @@ import { customerApi } from "../services/customerApi";
 import { useAuth } from "../../../core/context/AuthContext";
 import { getJSON, setJSON, remove as removeStorage, STORAGE_KEYS } from "@core/utils/storage";
 
-import { isRefurbishedItem } from "./CartContext";
 
 const WishlistContext = createContext();
 
@@ -13,22 +12,15 @@ const loadGuestWishlist = () => {
     removeStorage(STORAGE_KEYS.WISHLIST);
     return [];
   }
-  return parsed.map((item) => {
-    const isRefurb = isRefurbishedItem(item);
-    return {
-      ...item,
-      conditionType: isRefurb ? 'refurbished' : 'new',
-    };
-  });
+  return parsed;
 };
 
 const mapWishlistProduct = (p) => {
   if (!p) return null;
-  const isRefurb = isRefurbishedItem(p);
   return {
     ...p,
     id: p._id ? String(p._id) : (p.id || ""),
-    conditionType: isRefurb ? 'refurbished' : 'new',
+    conditionType: p.conditionType || 'new',
     image: p.mainImage || p.image,
   };
 };
@@ -104,7 +96,6 @@ export const WishlistProvider = ({ children }) => {
   }, [wishlist, isAuthenticated]);
 
   const addToWishlist = async (product) => {
-    const isRefurb = isRefurbishedItem(product) || (product?.conditionType !== 'new' && typeof window !== 'undefined' && (window.location.pathname.startsWith('/marketplace') || window.location.pathname.startsWith('/refurbished')));
     const id = product?.id || product?._id || (typeof product === 'string' ? product : null);
     if (!id) return;
 
@@ -122,7 +113,7 @@ export const WishlistProvider = ({ children }) => {
     } else {
       setWishlist((prev) => {
         if (prev.some((item) => String(item?.id || item?._id || "").trim() === String(id).trim())) return prev;
-        return [...prev, { ...(typeof product === 'object' ? product : {}), id: String(id), _id: String(id), conditionType: isRefurb ? 'refurbished' : 'new' }];
+        return [...prev, { ...(typeof product === 'object' ? product : {}), id: String(id), _id: String(id), conditionType: (typeof product === 'object' && product?.conditionType) || 'new' }];
       });
     }
   };
@@ -150,7 +141,6 @@ export const WishlistProvider = ({ children }) => {
   const toggleWishlist = async (product) => {
     const id = product?.id || product?._id || (typeof product === 'string' ? product : null);
     if (!id) return;
-    const isRefurb = isRefurbishedItem(product) || (product?.conditionType !== 'new' && typeof window !== 'undefined' && (window.location.pathname.startsWith('/marketplace') || window.location.pathname.startsWith('/refurbished')));
     const currentlyInWishlist = isInWishlist(id);
 
     // Optimistic UI update for instant visual feedback on heart icon
@@ -167,7 +157,7 @@ export const WishlistProvider = ({ children }) => {
             ...(typeof product === 'object' ? product : {}),
             id: String(id),
             _id: String(id),
-            conditionType: isRefurb ? 'refurbished' : (product?.conditionType || 'new'),
+            conditionType: product?.conditionType || 'new',
           },
         ];
       }
@@ -205,14 +195,9 @@ export const WishlistProvider = ({ children }) => {
     setWishlist([]);
   };
 
-  // One wishlist for everything (new and refurbished); the page shows all of it.
-  const groceryWishlist = wishlist;
-  const refurbishedWishlist = wishlist;
 
   const wishlistValue = useMemo(() => ({
     wishlist,
-    groceryWishlist,
-    refurbishedWishlist,
     addToWishlist,
     removeFromWishlist,
     toggleWishlist,
@@ -221,11 +206,9 @@ export const WishlistProvider = ({ children }) => {
     fetchFullWishlist,
     isFullDataFetched,
     count: wishlist.length,
-    groceryWishlistCount: groceryWishlist.length,
-    refurbishedWishlistCount: refurbishedWishlist.length,
     loading,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [wishlist, groceryWishlist, refurbishedWishlist, isFullDataFetched, loading]);
+  }), [wishlist, isFullDataFetched, loading]);
 
   return (
     <WishlistContext.Provider value={wishlistValue}>

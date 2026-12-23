@@ -36,16 +36,6 @@ const VariantSelectionSheet = () => {
         }
     };
 
-    const isRefurbished = React.useMemo(() => {
-        if (!selectedProduct) return false;
-        return (
-            selectedProduct.conditionType === 'refurbished' ||
-            selectedProduct.catalogType === 'refurbished' ||
-            Boolean(selectedProduct.refurbishedDetails) ||
-            (typeof window !== 'undefined' && (window.location.pathname.startsWith('/marketplace') || window.location.pathname.startsWith('/refurbished')))
-        );
-    }, [selectedProduct]);
-
     if (!selectedProduct) return null;
 
     const variants = selectedProduct?.variants || [];
@@ -93,7 +83,7 @@ const VariantSelectionSheet = () => {
         if (qty === 0) {
             addToCart({
                 ...selectedProduct,
-                conditionType: isRefurbished ? 'refurbished' : (selectedProduct.conditionType || 'new'),
+                conditionType: selectedProduct.conditionType || 'new',
                 variantSku: variantKey,
                 variantName: String(variant?.name || "").trim(),
                 price: variant.salePrice > 0 && variant.salePrice < variant.price ? variant.salePrice : variant.price,
@@ -164,9 +154,7 @@ const VariantSelectionSheet = () => {
 
                         <div className="flex-1 overflow-y-auto" ref={scrollRef}>
                             {/* Product header */}
-                            <div className={`w-full flex flex-col items-center justify-center pt-2 pb-6 px-4 ${
-                                isRefurbished ? 'bg-blue-50/70' : 'bg-orange-50/50'
-                            }`}>
+                            <div className="w-full flex flex-col items-center justify-center pt-2 pb-6 px-4 bg-orange-50/50">
                                 <div className="w-24 h-24 md:w-28 md:h-28 rounded-3xl bg-white/80 flex items-center justify-center shadow-sm">
                                     <Package size={42} className="text-orange-500" strokeWidth={1.6} />
                                 </div>
@@ -239,11 +227,7 @@ const VariantSelectionSheet = () => {
                                                         const isMax = qty >= maxAllowed;
                                                         if (qty > 0) {
                                                             return (
-                                                                <div className={`flex items-center rounded-full p-1 shadow-md ${
-                                                                    isRefurbished
-                                                                        ? 'bg-blue-600 shadow-blue-500/20 text-white'
-                                                                        : 'bg-primary shadow-primary/20 text-white'
-                                                                }`}>
+                                                                <div className="flex items-center rounded-full p-1 shadow-md bg-primary shadow-primary/20 text-white">
                                                                     <button
                                                                         onClick={() => handleDecrement(variant)}
                                                                         className="w-7 h-7 flex items-center justify-center text-white hover:bg-white/20 rounded-full transition-colors cursor-pointer"
@@ -288,11 +272,7 @@ const VariantSelectionSheet = () => {
                                                         return (
                                                             <button
                                                                 onClick={() => handleIncrement(variant)}
-                                                                className={`px-5 py-2.5 rounded-full border flex items-center justify-center font-extrabold text-sm transition-all shadow-xs cursor-pointer ${
-                                                                    isRefurbished
-                                                                        ? 'bg-blue-50 text-blue-600 border-blue-300 hover:bg-blue-600 hover:text-white'
-                                                                        : 'bg-brand-50 text-primary border-brand-200 hover:bg-primary hover:text-white'
-                                                                }`}
+                                                                className="px-5 py-2.5 rounded-full border flex items-center justify-center font-extrabold text-sm transition-all shadow-xs cursor-pointer bg-brand-50 text-primary border-brand-200 hover:bg-primary hover:text-white"
                                                             >
                                                                 ADD
                                                             </button>
@@ -320,9 +300,7 @@ const VariantSelectionSheet = () => {
                                 }}
                                 className={`w-full py-3.5 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                                     totalSelectedVariants > 0
-                                        ? isRefurbished
-                                            ? "bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-500/20"
-                                            : "bg-primary hover:bg-brand-600 text-white shadow-md shadow-primary/20"
+                                        ? "bg-primary hover:bg-brand-600 text-white shadow-md shadow-primary/20"
                                         : "bg-slate-100 text-slate-500 hover:bg-slate-200"
                                 }`}
                             >

@@ -4,7 +4,7 @@ import { customerApi } from "../api/customerApi";
 import { useAuth } from "../auth/AuthContext";
 import { useLocation } from "../location/LocationContext";
 import { toast } from "../utils/toast";
-import { isRefurbishedItem, resolveVariantStock, lineImageFor } from "../utils/productUtils";
+import { resolveVariantStock, lineImageFor } from "../utils/productUtils";
 
 // Port of frontend/src/modules/customer/context/CartContext.jsx.
 // Signed-in customer: the server cart is the truth. Guest: the cart is kept on the phone (AsyncStorage "cart").
@@ -39,12 +39,11 @@ const normalizeBackendCart = (items) => {
     const product = item.productId;
     const variantKey = String(item.variantSku || "").trim();
     const { price, salePrice, variantName, variantImage } = resolveVariantPricing(product, variantKey);
-    const isRefurb = isRefurbishedItem(product);
     const availableStock = resolveVariantStock(product, variantKey);
     return {
       ...product,
       id: product?._id ? String(product._id) : "",
-      conditionType: isRefurb ? "refurbished" : product?.conditionType || "new",
+      conditionType: product?.conditionType || "new",
       quantity: item.quantity,
       variantSku: variantKey,
       variantName,
@@ -112,7 +111,7 @@ export function CartProvider({ children }) {
           } catch {
             parsed = [];
           }
-          setCart(Array.isArray(parsed) ? parsed.map((i) => ({ ...i, conditionType: isRefurbishedItem(i) ? "refurbished" : "new" })) : []);
+          setCart(Array.isArray(parsed) ? parsed : []);
         })
         .catch(() => alive && setCart([]))
         .finally(() => {
@@ -174,7 +173,6 @@ export function CartProvider({ children }) {
         }
       }
 
-      const isRefurb = isRefurbishedItem(product);
       const variantSku = forceVariantSku ?? String(product?.variantSku || product?.variantName || "").trim();
       const key = `${id}::${variantSku || ""}`;
       const { price, salePrice, variantName, variantImage } = resolveVariantPricing(product, variantSku);
@@ -206,7 +204,7 @@ export function CartProvider({ children }) {
             if (addonsOnly) return { ...item, kitAddons: options.kitAddons };
             return {
               ...item,
-              conditionType: isRefurb ? "refurbished" : item.conditionType || "new",
+              conditionType: item.conditionType || "new",
               quantity: item.quantity + defaultQuantity,
               ...(options.kitAddons ? { kitAddons: options.kitAddons } : {}),
             };
@@ -218,7 +216,7 @@ export function CartProvider({ children }) {
           {
             ...product,
             id,
-            conditionType: isRefurb ? "refurbished" : product.conditionType || "new",
+            conditionType: product.conditionType || "new",
             variantSku,
             variantName,
             price,
@@ -305,12 +303,8 @@ export function CartProvider({ children }) {
     }
   }, [isAuthenticated]);
 
-  // One cart for everything. (The names are old: refurbished phones used to have a separate cart that no screen shows
-  // any more, so a refurbished item was added but the Cart screen stayed empty.)
-  const groceryCart = cart;
-  const refurbishedCart = cart;
-
-  // There is ONE cart (new and refurbished together, one checkout), so clearing "a section" clears the cart.
+  // "Refurbished" is only a tag on a product (conditionType); the cart treats it like any other product.
+  // There is ONE cart and one checkout, so clearing "a section" clears the cart.
   const clearCartSection = useCallback(async () => {
     if (!cart.length) return;
     setCart([]);
@@ -325,8 +319,6 @@ export function CartProvider({ children }) {
   const value = useMemo(
     () => ({
       cart,
-      groceryCart,
-      refurbishedCart,
       addToCart,
       removeFromCart,
       updateQuantity,
@@ -335,13 +327,9 @@ export function CartProvider({ children }) {
       fetchCart,
       cartTotal: calculateTotal(cart),
       cartCount: calculateCount(cart),
-      groceryCartTotal: calculateTotal(groceryCart),
-      groceryCartCount: calculateCount(groceryCart),
-      refurbishedCartTotal: calculateTotal(refurbishedCart),
-      refurbishedCartCount: calculateCount(refurbishedCart),
       loading,
     }),
-    [cart, groceryCart, refurbishedCart, addToCart, removeFromCart, updateQuantity, clearCart, clearCartSection, fetchCart, loading],
+    [cart, addToCart, removeFromCart, updateQuantity, clearCart, clearCartSection, fetchCart, loading],
   );
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

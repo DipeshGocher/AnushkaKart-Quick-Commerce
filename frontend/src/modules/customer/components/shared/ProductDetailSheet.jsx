@@ -140,10 +140,6 @@ const ProductDetailSheet = () => {
         updateQuantity, 
         removeFromCart, 
         cartTotal,
-        groceryCartCount,
-        refurbishedCartCount,
-        groceryCartTotal,
-        refurbishedCartTotal
     } = useCart();
     const { toggleWishlist: toggleWishlistGlobal, isInWishlist } = useWishlist();
     const { isAuthenticated } = useAuth();
@@ -205,24 +201,6 @@ const ProductDetailSheet = () => {
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
     }, []);
-
-    const isRefurbishedProduct = useMemo(() => {
-        if (!selectedProduct) return false;
-        if (selectedProduct.conditionType === 'new' && selectedProduct.catalogType !== 'refurbished') {
-            return false;
-        }
-        return (
-            selectedProduct.conditionType === 'refurbished' ||
-            selectedProduct.isRefurbished ||
-            selectedProduct.catalogType === 'refurbished' ||
-            (selectedProduct.conditionType !== 'new' && typeof window !== 'undefined' && (
-                window.location.pathname.includes('/marketplace') ||
-                window.location.pathname.startsWith('/marketplace') ||
-                window.location.pathname.includes('/refurbished') ||
-                window.location.pathname.startsWith('/refurbished')
-            ))
-        );
-    }, [selectedProduct]);
 
     const [reviews, setReviews] = useState([]);
     const [reviewLoading, setReviewLoading] = useState(true);
@@ -770,7 +748,7 @@ const ProductDetailSheet = () => {
             ...prod,
             id: prod?.id || prod?._id,
             _id: prod?._id || prod?.id,
-            conditionType: isRefurbishedProduct ? 'refurbished' : (prod?.conditionType || 'new'),
+            conditionType: prod?.conditionType || 'new',
         });
     };
 
@@ -797,7 +775,7 @@ const ProductDetailSheet = () => {
         await addToCart(
             {
                 ...targetProduct,
-                conditionType: isRefurbishedProduct ? 'refurbished' : (targetProduct?.conditionType || 'new'),
+                conditionType: targetProduct?.conditionType || 'new',
             },
             1, 
             String(selectedVariant?.sku || selectedVariant?.name || "").trim(),
@@ -840,7 +818,7 @@ const ProductDetailSheet = () => {
             variant: selectedVariant || null,
             quantity: 1,
             fulfillmentType: fulfillmentType === "LOCAL_RIDERS" || fulfillmentType === "LOCAL" ? "LOCAL" : "SHIPROCKET",
-            conditionType: isRefurbishedProduct ? 'refurbished' : (targetProduct?.conditionType || 'new'),
+            conditionType: targetProduct?.conditionType || 'new',
             weight: targetProduct.weight,
             dimensions: targetProduct.dimensions,
             slug: targetProduct.slug || "",
@@ -1737,7 +1715,7 @@ const ProductDetailSheet = () => {
                                     </motion.div>
 
                                     {/* View Cart */}
-                                    {(isRefurbishedProduct ? refurbishedCartCount : groceryCartCount) > 0 && (
+                                    {cartCount > 0 && (
                                         <motion.div
                                             initial={{ opacity: 0, scale: 0.98 }}
                                             animate={{ opacity: 1, scale: 1 }}
@@ -1748,9 +1726,7 @@ const ProductDetailSheet = () => {
                                                 onClick={closeProduct}
                                                 className={cn(
                                                     "w-[80%] text-white h-[40px] rounded-xl flex items-center justify-between px-4 shadow-md transition-all active:scale-[0.98]",
-                                                    isRefurbishedProduct
-                                                        ? "bg-blue-600 hover:bg-blue-700 shadow-blue-500/25"
-                                                        : "bg-gradient-to-r from-primary to-[var(--brand-500)] shadow-brand-200/40 hover:shadow-lg hover:-translate-y-0.5"
+                                                    "bg-gradient-to-r from-primary to-[var(--brand-500)] shadow-brand-200/40 hover:shadow-lg hover:-translate-y-0.5"
                                                 )}
                                             >
                                                 <div className="flex items-center gap-2">
@@ -1759,7 +1735,7 @@ const ProductDetailSheet = () => {
                                                 </div>
                                                 <div className="flex items-center justify-center gap-1.5 bg-white/10 px-2 py-1 rounded-lg">
                                                     <span className="text-[13px] font-[800] tracking-tight">
-                                                        ₹{isRefurbishedProduct ? refurbishedCartTotal : groceryCartTotal}
+                                                        ₹{cartTotal}
                                                     </span>
                                                     <ChevronRight size={14} strokeWidth={2.5} />
                                                 </div>
@@ -1869,14 +1845,14 @@ const ProductDetailSheet = () => {
                                 aria-label="Cart"
                             >
                                 <ShoppingCart size={22} strokeWidth={2.2} />
-                                {((isRefurbishedProduct ? refurbishedCartCount : groceryCartCount) || cartCount || 0) > 0 && (
+                                {(cartCount || 0) > 0 && (
                                     <span 
                                         className="absolute -top-1 -right-1 bg-[#ff5200] text-white border-2 text-[10px] font-black min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center shadow-xs"
                                         style={{ borderColor: activeHeaderColor }}
                                     >
-                                        {((isRefurbishedProduct ? refurbishedCartCount : groceryCartCount) || cartCount) > 99
+                                        {cartCount > 99
                                             ? '99+'
-                                            : ((isRefurbishedProduct ? refurbishedCartCount : groceryCartCount) || cartCount)}
+                                            : cartCount}
                                     </span>
                                 )}
                             </Link>
@@ -1897,9 +1873,7 @@ const ProductDetailSheet = () => {
                             {/* Product Image Carousel */}
                             <div className={cn(
                                 "relative w-full pt-3 pb-6 h-[360px] sm:h-[440px] border-b",
-                                isRefurbishedProduct
-                                    ? "bg-gradient-to-b from-blue-50/90 via-sky-50/50 to-white border-blue-100/80"
-                                    : "bg-gradient-to-b from-[#FFF2E8] via-[#FFF7F2] to-white border-orange-100/60"
+                                "bg-gradient-to-b from-[#FFF2E8] via-[#FFF7F2] to-white border-orange-100/60"
                             )}>
                                 <div
                                     ref={scrollRef}
@@ -1938,8 +1912,8 @@ const ProductDetailSheet = () => {
                                                 className={cn(
                                                     "h-1.5 rounded-full transition-all duration-300",
                                                     i === activeImageIndex
-                                                        ? (isRefurbishedProduct ? "w-6 bg-blue-600" : "w-6 bg-[#2875E8]")
-                                                        : (isRefurbishedProduct ? "w-1.5 bg-blue-200" : "w-1.5 bg-orange-200")
+                                                        ? "w-6 bg-[#2875E8]"
+                                                        : "w-1.5 bg-orange-200"
                                                 )}
                                             />
                                         ))}
@@ -2007,9 +1981,7 @@ const ProductDetailSheet = () => {
                                                 className={cn(
                                                     "w-[65px] h-[65px] flex-shrink-0 rounded-2xl overflow-hidden transition-all duration-300 border-2",
                                                     i === activeImageIndex
-                                                        ? (isRefurbishedProduct
-                                                            ? "border-[#374151] border-[3px] bg-white"
-                                                            : "border-[#374151] border-[3px] bg-white")
+                                                        ? "border-[#374151] border-[3px] bg-white"
                                                         : "border-[#4b5563] bg-white"
                                                 )}
                                             >
