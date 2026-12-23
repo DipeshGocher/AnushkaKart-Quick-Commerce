@@ -9,7 +9,7 @@ import { handleResponse } from "../utils/helper.js";
 import { buildVariantMatrix, normalizeOptions, mergeUploadedImages } from "../utils/variantMatrix.js";
 import { computeDraftReasons, publishBlockedMessage } from "../utils/draftCheck.js";
 import { checkParcelInput } from "../utils/parcelCheck.js";
-import { applyBrandRules, checkMobileProduct, cleanRefurbishedDetails, headerFormTypeOf } from "../services/product/brandAndFormRules.js";
+import { applyBrandRules, checkMobileProduct, checkGroceryProduct, cleanRefurbishedDetails, headerFormTypeOf } from "../services/product/brandAndFormRules.js";
 import {
   ProductRuleError,
   coercePricing,
@@ -1480,6 +1480,8 @@ export const createProduct = async (req, res) => {
       productData.tags = productData.tags.split(",").map((tag) => tag.trim());
     }
 
+    // Food is not taken back: a new grocery product is not returnable unless the seller said so
+    if (formType === "grocery" && productData.isReturnable === undefined) productData.isReturnable = false;
     if (productData.isReturnable !== undefined) {
       productData.isReturnable = productData.isReturnable === true || productData.isReturnable === "true" || productData.isReturnable === 1 || productData.isReturnable === "1";
     }
@@ -1512,6 +1514,12 @@ export const createProduct = async (req, res) => {
       if (productData.conditionType !== "refurbished") productData.conditionType = "new";
       cleanRefurbishedDetails(productData);
       checkMobileProduct(productData);
+    }
+
+    // A grocery header: pack sizes (500 g, 1 kg ...) with both prices and stock; always a "new" product
+    if (formType === "grocery") {
+      productData.conditionType = "new";
+      checkGroceryProduct(productData);
     }
 
     // Final price / stock check (also covers the Size/Color combinations)
@@ -1949,6 +1957,18 @@ export const updateProduct = async (req, res) => {
           specifications: productData.specifications ?? savedProduct.specifications,
           conditionType: productData.conditionType ?? savedProduct.conditionType,
           refurbishedDetails: productData.refurbishedDetails ?? savedProduct.refurbishedDetails,
+        });
+      }
+    }
+
+    // A grocery header: checked whenever the save touches the pack sizes or the header
+    if (formType === "grocery") {
+      const touchesGrocery = ["variantOptions", "variants", "headerId"].some((k) => productData[k] !== undefined);
+      if (touchesGrocery) {
+        productData.conditionType = "new";
+        checkGroceryProduct({
+          variantOptions: productData.variantOptions ?? savedProduct.variantOptions,
+          variants: productData.variants ?? savedProduct.variants,
         });
       }
     }

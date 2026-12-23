@@ -9,6 +9,18 @@ import { invalidateCategoryName } from "../services/entityNameCache.js";
 import { buildSearchRegex } from "../utils/regex.js";
 import { getErrorStatus } from "../utils/httpError.js";
 
+// The heading each promise-badge symbol carries (same names as the admin dropdown).
+const BADGE_HEADINGS = {
+  return: "Easy Return",
+  cod: "Cash on Delivery",
+  warranty: "Warranty",
+  quality: "Quality Assured",
+  delivery: "Express Delivery",
+  truck: "Doorstep Delivery",
+  ban: "Non-Returnable",
+  clock: "Timely Support",
+};
+
 function normalizeUrl(value) {
   if (!value || typeof value !== "string") return "";
   const normalized = value.trim();
@@ -292,10 +304,11 @@ export const createCategory = async (req, res) => {
     if (Array.isArray(categoryData.trustBadges)) {
       categoryData.trustBadges = categoryData.trustBadges
         .slice(0, 3)
-        .map((b) => ({
-          icon: String(b?.icon || "return").trim().slice(0, 30),
-          title: String(b?.title || "").trim().slice(0, 60),
-        }))
+        .map((b) => {
+          const icon = String(b?.icon || "return").trim().slice(0, 30);
+          // a badge is a symbol; without its own heading it carries the name of the symbol
+          return { icon, title: String(b?.title || "").trim().slice(0, 60) || BADGE_HEADINGS[icon] || "" };
+        })
         .filter((b) => b.title);
     }
 
@@ -307,9 +320,10 @@ export const createCategory = async (req, res) => {
       categoryData.financeEnabled = [true, "true", 1, "1"].includes(categoryData.financeEnabled);
     }
     if (categoryData.productFormType !== undefined) {
-      // only a header can have the mobile form; anything else is the normal form
+      // only a header can have the mobile / grocery form; anything else is the normal form
       const isHeader = categoryData.type === undefined || categoryData.type === "header";
-      categoryData.productFormType = isHeader && String(categoryData.productFormType).trim() === "mobile" ? "mobile" : "standard";
+      const wantedForm = String(categoryData.productFormType).trim();
+      categoryData.productFormType = isHeader && (wantedForm === "mobile" || wantedForm === "grocery") ? wantedForm : "standard";
     }
     
     // Handle Images
@@ -423,10 +437,11 @@ export const updateCategory = async (req, res) => {
     if (Array.isArray(categoryData.trustBadges)) {
       categoryData.trustBadges = categoryData.trustBadges
         .slice(0, 3)
-        .map((b) => ({
-          icon: String(b?.icon || "return").trim().slice(0, 30),
-          title: String(b?.title || "").trim().slice(0, 60),
-        }))
+        .map((b) => {
+          const icon = String(b?.icon || "return").trim().slice(0, 30);
+          // a badge is a symbol; without its own heading it carries the name of the symbol
+          return { icon, title: String(b?.title || "").trim().slice(0, 60) || BADGE_HEADINGS[icon] || "" };
+        })
         .filter((b) => b.title);
     }
 
@@ -438,9 +453,10 @@ export const updateCategory = async (req, res) => {
       categoryData.financeEnabled = [true, "true", 1, "1"].includes(categoryData.financeEnabled);
     }
     if (categoryData.productFormType !== undefined) {
-      // only a header can have the mobile form; anything else is the normal form
+      // only a header can have the mobile / grocery form; anything else is the normal form
       const isHeader = categoryData.type === undefined || categoryData.type === "header";
-      categoryData.productFormType = isHeader && String(categoryData.productFormType).trim() === "mobile" ? "mobile" : "standard";
+      const wantedForm = String(categoryData.productFormType).trim();
+      categoryData.productFormType = isHeader && (wantedForm === "mobile" || wantedForm === "grocery") ? wantedForm : "standard";
     }
 
     if (req.file) {

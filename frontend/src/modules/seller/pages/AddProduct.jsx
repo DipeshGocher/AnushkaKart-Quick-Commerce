@@ -29,11 +29,14 @@ import { checkVariantNumbers } from "@shared/utils/productNumbers";
 import { frontPhotoField, matrixSubmitParts, optionsStateFromProduct } from "@shared/utils/variantMatrix";
 import BrandPicker from "@shared/components/BrandPicker";
 import MobileDetailsForm from "@shared/components/MobileDetailsForm";
+import GroceryVariantRows from "@shared/components/GroceryVariantRows";
+import GroceryDetailsForm from "@shared/components/GroceryDetailsForm";
 import {
   checkMobileBrand,
   checkMobileDetails,
   checkMobileVariants,
   checkMobilePhotos,
+  checkGroceryVariants,
   formTypeOfHeader,
   lockedAxesFor,
   templateFor,
@@ -360,6 +363,7 @@ const AddProduct = () => {
   const formType = formTypeOfHeader(selectedHeader);
   const template = templateFor(formType);
   const isMobile = formType === "mobile";
+  const isGrocery = formType === "grocery";
 
   useEffect(() => {
     const headerId = formData.header;
@@ -411,6 +415,9 @@ const AddProduct = () => {
       brandId: "",
       brand: "",
       conditionType: "new",
+      // grocery items are not returnable unless the seller says so; other forms start returnable again
+      ...(nextTemplate.defaultReturnable === false && template.defaultReturnable !== false ? { isReturnable: false } : {}),
+      ...(nextTemplate.defaultReturnable !== false && template.defaultReturnable === false ? { isReturnable: true } : {}),
       // leaving a mobile: its fixed options are not wanted on a normal product
       ...(template.lockedAxes && !nextTemplate.lockedAxes
         ? {
@@ -450,6 +457,7 @@ const AddProduct = () => {
     }
     if (stepId === "variants") {
       if (isMobile) return checkMobileVariants(formData) || checkMobilePhotos(formData, groupFiles);
+      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || null;
       const matrix = matrixSubmitParts(formData, groupFiles);
       if (matrix.error) return matrix.error;
       if (!formData.useOptions) {
@@ -465,7 +473,11 @@ const AddProduct = () => {
   };
 
   // a mobile has no separate Photos step: its photos are added inside each variant card
-  const steps = isMobile ? STEPS.filter((st) => st.id !== "media") : STEPS;
+  const steps = isMobile
+    ? STEPS.filter((st) => st.id !== "media")
+    : isGrocery
+      ? STEPS.map((st) => (st.id === "variants" ? { ...st, label: "Pack Sizes & Price", short: "Packs" } : st))
+      : STEPS;
   const stepIndex = steps.findIndex((st) => st.id === modalTab);
   const showStep = (index) => {
     setStepError("");
@@ -766,7 +778,7 @@ const AddProduct = () => {
                     }));
                   }}
                   className="w-full px-4 py-2.5 bg-slate-100 border-none rounded-md text-sm font-semibold outline-none ring-primary/5 focus:ring-2 transition-all"
-                  placeholder={isMobile ? "e.g. Samsung Galaxy S24 5G" : "e.g. Premium Basmati Rice"}
+                  placeholder={isMobile ? "e.g. Samsung Galaxy S24 5G" : isGrocery ? "e.g. Aashirvaad Atta (no pack size here)" : "e.g. Premium Basmati Rice"}
                   data-testid="product-title"
                 />
               </div>
@@ -824,6 +836,7 @@ const AddProduct = () => {
               )}
 
 {isMobile && <MobileDetailsForm formData={formData} setFormData={setFormData} />}
+{isGrocery && <GroceryDetailsForm formData={formData} setFormData={setFormData} />}
             </div>
           )}
 
@@ -987,6 +1000,12 @@ const AddProduct = () => {
 
           {modalTab === "variants" && formData.useOptions && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300" data-testid="step-variants">
+              {isGrocery ? (
+                <GroceryVariantRows
+                  variants={formData.variants}
+                  onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))}
+                />
+              ) : (
               <VariantMatrixEditor
                 locked={Boolean(template.lockedAxes)}
                 priceLabel={isMobile ? "Actual price (MRP)" : "Price"}
@@ -1007,6 +1026,7 @@ const AddProduct = () => {
                 onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))}
                 onSwitchToSimple={() => setFormData((prev) => ({ ...prev, useOptions: false, variantOptions: [] }))}
               />
+              )}
             </div>
           )}
 

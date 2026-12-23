@@ -21,13 +21,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { adminApi } from "../../services/adminApi";
 import { toast } from "sonner";
 import { applyCloudinaryTransform } from "@/core/utils/imageUtils";
-import IconSelector from "@shared/components/IconSelector";
-import CategoryIcon from "@shared/components/CategoryIcon";
 import Pagination from "@shared/components/ui/Pagination";
-import { getFontAwesomeIconId } from "@shared/constants/fontAwesomeCategoryIcons";
 import TrustBadgesManager from "../../components/categories/TrustBadgesManager";
 import BulkCategoryUploadModal from "../../components/categories/BulkCategoryUploadModal";
-import { FormCard, FieldLabel, ChoiceCard, SwitchRow, inputClass } from "../../components/categories/CategoryFormParts";
+import { FormCard, FieldLabel, SwitchRow, DropdownChoice, inputClass } from "../../components/categories/CategoryFormParts";
 import { invalidateCache } from "@core/api/dedupe";
 
 const broadcastCategoryUpdate = () => {
@@ -63,6 +60,17 @@ const isAllCategory = (cat) => {
   const name = String(cat.name || "").toLowerCase().trim();
   return slug === "all" || name === "all";
 };
+
+// What the seller fills when adding a product, and how the products travel (dropdowns in the category form)
+const FORM_OPTIONS = [
+  { value: "standard", label: "📝 Normal form", description: "The usual product form. Good for clothes, home items and everything else." },
+  { value: "mobile", label: "📱 Mobile form", description: "For mobile phones: brand from your list, RAM / Storage / Color with selling price and actual price (MRP), key details like display, camera and battery, and New or Refurbished." },
+  { value: "grocery", label: "🛒 Grocery form", description: "For atta, oil, spices, dry fruits and other grocery: the seller adds pack sizes (250 g, 500 g, 1 kg...) and each pack has its own actual price (MRP), selling price and stock. Not returnable by default." },
+];
+const DELIVERY_OPTIONS = [
+  { value: "quick_only", label: "⚡ Fast local delivery only", description: "Delivered by your own riders in about 15 minutes, only inside your local delivery area. Customers outside the area cannot order these. Good for milk, vegetables and other fresh items." },
+  { value: "both", label: "🚚 Local delivery + courier to everywhere", description: "Your own riders deliver inside the local area. For everywhere else, a courier (Shiprocket) delivers and the customer pays the shipping. Good for mobiles, clothes and gadgets." },
+];
 
 const DEFAULT_HEADER_COLOR = "linear-gradient(180deg, #0A24AC 0%, #3023C0 45%, #681FD6 100%)";
 
@@ -121,7 +129,6 @@ const HeaderCategories = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [isIconSelectorOpen, setIsIconSelectorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -146,7 +153,6 @@ const HeaderCategories = () => {
     status: "active",
     type: "header",
     parentId: null,
-    iconId: "",
     adminCommission: "",
     handlingFees: "",
     sortOrder: 0,
@@ -399,7 +405,6 @@ const HeaderCategories = () => {
       type: "header",
       catalogType: "grocery",
       parentId: null,
-      iconId: "",
       adminCommission: "",
       handlingFees: "",
       sortOrder: 0,
@@ -428,11 +433,6 @@ const HeaderCategories = () => {
       type: "header",
       catalogType: item.catalogType || "grocery",
       parentId: item.parentId || null,
-      iconId: !item.iconId
-        ? ""
-        : String(item.iconId).startsWith("fa6svg:")
-          ? item.iconId
-          : getFontAwesomeIconId(item.iconId, item.name),
       adminCommission: item.adminCommission ?? item.adminCommissionValue ?? "",
       handlingFees: item.handlingFees ?? item.handlingFeeValue ?? "",
       sortOrder: item.sortOrder || 0,
@@ -442,7 +442,7 @@ const HeaderCategories = () => {
       trustBadges: Array.isArray(item.trustBadges) ? item.trustBadges : [],
       deliveryMode: item.deliveryMode || "both",
       financeEnabled: item.financeEnabled === true,
-      productFormType: item.productFormType === "mobile" ? "mobile" : "standard",
+      productFormType: ["mobile", "grocery"].includes(item.productFormType) ? item.productFormType : "standard",
     });
     setIsAddModalOpen(true);
   };
@@ -562,9 +562,6 @@ const HeaderCategories = () => {
                     onChange={handleSelectAll}
                   />
                 </th>
-                <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider w-16">
-                  Icon
-                </th>
                 <th className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider w-20">
                   Image
                 </th>
@@ -663,22 +660,6 @@ const HeaderCategories = () => {
                             onChange={() => handleSelect(catId)}
                           />
                         ) : null}
-                      </td>
-                      {/* Icon */}
-                      <td className="py-3 px-4">
-                        <div
-                          className="w-10 h-10 rounded-lg overflow-hidden flex items-center justify-center border border-slate-700/20 shadow-sm"
-                          style={{ background: (categories.find((c) => isAllCategory(c))?.headerColor) || cat.headerColor || DEFAULT_HEADER_COLOR }}
-                        >
-                          <CategoryIcon
-                            iconId={cat.iconId}
-                            imageUrl={null}
-                            alt={cat.name}
-                            className="h-5 w-5 text-white"
-                            style={{ color: "#ffffff" }}
-                            fallbackClassName="w-5 h-5 text-white"
-                          />
-                        </div>
                       </td>
                       {/* Image */}
                       <td className="py-3 px-4">
@@ -816,7 +797,7 @@ const HeaderCategories = () => {
                 onWheel={(e) => e.stopPropagation()}
                 onTouchMove={(e) => e.stopPropagation()}
               >
-                {/* Basic details: name, icon, picture */}
+                {/* Basic details: name, picture */}
                 <FormCard
                   title="Basic details"
                   hint={
@@ -844,41 +825,6 @@ const HeaderCategories = () => {
                     {!isAllCategory(editingItem) && formData.slug && (
                       <p className="text-xs text-gray-400 mt-1.5">Page link (made automatically): /{formData.slug}</p>
                     )}
-                  </div>
-
-                  <div>
-                    <FieldLabel hint="Optional. Shown in white on the top menu. You can leave it empty.">
-                      Icon
-                    </FieldLabel>
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="flex h-14 w-14 items-center justify-center rounded-full border border-black/10 shadow-sm shrink-0"
-                        style={{ background: formData.headerColor || DEFAULT_HEADER_COLOR }}
-                      >
-                        <CategoryIcon
-                          iconId={formData.iconId}
-                          alt={formData.name}
-                          className="h-7 w-7 text-white"
-                          style={{ color: "#ffffff" }}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsIconSelectorOpen(true)}
-                        className="rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-bold text-gray-800 hover:bg-gray-50 transition-colors cursor-pointer"
-                      >
-                        {formData.iconId ? "Change icon" : "Choose an icon"}
-                      </button>
-                      {formData.iconId ? (
-                        <button
-                          type="button"
-                          onClick={() => setFormData({ ...formData, iconId: "" })}
-                          className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm font-semibold text-gray-500 hover:bg-gray-50 transition-colors cursor-pointer"
-                        >
-                          Remove icon
-                        </button>
-                      ) : null}
-                    </div>
                   </div>
 
                   <div>
@@ -1037,22 +983,12 @@ const HeaderCategories = () => {
 
                     {/* Delivery */}
                     <FormCard title="Delivery" hint="How should products in this category reach the customer?">
-                      <div className="space-y-2.5">
-                        <ChoiceCard
-                          emoji="⚡"
-                          selected={formData.deliveryMode === "quick_only"}
-                          onClick={() => setFormData({ ...formData, deliveryMode: "quick_only" })}
-                          title="Fast local delivery only"
-                          description="Delivered by your own riders in about 15 minutes, only inside your local delivery area. Customers outside the area cannot order these. Good for milk, vegetables and other fresh items."
-                        />
-                        <ChoiceCard
-                          emoji="🚚"
-                          selected={(formData.deliveryMode || "both") === "both"}
-                          onClick={() => setFormData({ ...formData, deliveryMode: "both" })}
-                          title="Local delivery + courier to everywhere"
-                          description="Your own riders deliver inside the local area. For everywhere else, a courier (Shiprocket) delivers and the customer pays the shipping. Good for mobiles, clothes and gadgets."
-                        />
-                      </div>
+                      <DropdownChoice
+                        testId="delivery-mode"
+                        value={formData.deliveryMode === "quick_only" ? "quick_only" : "both"}
+                        onChange={(v) => setFormData({ ...formData, deliveryMode: v })}
+                        options={DELIVERY_OPTIONS}
+                      />
                     </FormCard>
 
                     {/* EMI / Finance */}
@@ -1067,22 +1003,12 @@ const HeaderCategories = () => {
 
                     {/* Product form */}
                     <FormCard title="Add Product form" hint="What does the seller fill when adding a product in this category?">
-                      <div className="space-y-2.5">
-                        <ChoiceCard
-                          emoji="📝"
-                          selected={formData.productFormType !== "mobile"}
-                          onClick={() => setFormData({ ...formData, productFormType: "standard" })}
-                          title="Normal form"
-                          description="The usual product form. Good for clothes, grocery, home items and everything else."
-                        />
-                        <ChoiceCard
-                          emoji="📱"
-                          selected={formData.productFormType === "mobile"}
-                          onClick={() => setFormData({ ...formData, productFormType: "mobile" })}
-                          title="Mobile form"
-                          description="For mobile phones: brand from your list, RAM / Storage / Color with selling price and actual price (MRP), key details like display, camera and battery, and New or Refurbished."
-                        />
-                      </div>
+                      <DropdownChoice
+                        testId="product-form-type"
+                        value={["mobile", "grocery"].includes(formData.productFormType) ? formData.productFormType : "standard"}
+                        onChange={(v) => setFormData({ ...formData, productFormType: v })}
+                        options={FORM_OPTIONS}
+                      />
                     </FormCard>
 
                     {/* Charges */}
@@ -1149,21 +1075,6 @@ const HeaderCategories = () => {
               </div>
             </motion.div>
           </div>
-        )}
-      </AnimatePresence>
-
-      {/* ── Icon Selector Modal ── */}
-      <AnimatePresence>
-        {isIconSelectorOpen && (
-          <IconSelector
-            selectedIcon={formData.iconId}
-            catalogType={formData.catalogType}
-            onSelect={(iconId) => {
-              setFormData({ ...formData, iconId });
-              setIsIconSelectorOpen(false);
-            }}
-            onClose={() => setIsIconSelectorOpen(false)}
-          />
         )}
       </AnimatePresence>
 

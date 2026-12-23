@@ -204,7 +204,7 @@ export default function ThemedSelect({
               maxHeight: box.maxHeight,
               ...(box.up ? { bottom: box.bottom } : { top: box.top }),
             }}
-            className="z-[300] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl shadow-slate-900/15"
+            className="z-[3000] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl shadow-slate-900/15"
           >
             {options.map((o, i) => {
               const selected = o.value === String(value ?? "");

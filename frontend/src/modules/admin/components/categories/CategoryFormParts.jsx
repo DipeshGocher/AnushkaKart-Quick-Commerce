@@ -1,4 +1,5 @@
 import React from "react";
+import ThemedSelect from "@shared/components/ThemedSelect";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,28 @@ export function FieldLabel({ children, required = false, hint }) {
 }
 
 /** A big tappable choice (instead of a drop-down with long technical text). */
+/**
+ * One choice from a short list, as a dropdown. The text under it explains the option that is chosen now.
+ * options = [{ value, label, description }]
+ */
+export function DropdownChoice({ value, onChange, options, testId }) {
+  const chosen = options.find((o) => o.value === value) || options[0];
+  return (
+    <div className="space-y-2">
+      <ThemedSelect value={chosen.value} onChange={(e) => onChange(e.target.value)} data-testid={testId} className={inputClass}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </ThemedSelect>
+      <p className="text-xs text-gray-500 leading-relaxed" data-testid={testId ? testId + "-help" : undefined}>
+        {chosen.description}
+      </p>
+    </div>
+  );
+}
+
 export function ChoiceCard({ selected, onClick, title, description, emoji }) {
   return (
     <button

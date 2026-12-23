@@ -55,10 +55,11 @@ const categorySchema = new mongoose.Schema(
       default: "both",
     },
     // Header categories only: which "Add Product" form the seller gets. "mobile" = the mobile form (brand, RAM / storage /
-    // colour variants, key specifications, new or refurbished). Every other header uses the normal form.
+    // colour variants, key specifications, new or refurbished). "grocery" = the grocery form (pack sizes like 500 g / 1 kg,
+    // each with its own MRP, selling price and stock; not returnable by default). Every other header uses the normal form.
     productFormType: {
       type: String,
-      enum: ["standard", "mobile"],
+      enum: ["standard", "mobile", "grocery"],
       default: "standard",
     },
     // Header categories only (e.g. Mobile): show the EMI / finance calculator on their products.

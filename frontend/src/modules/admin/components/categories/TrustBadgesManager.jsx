@@ -15,49 +15,54 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import ThemedSelect from "@shared/components/ThemedSelect";
 
+// A badge is only a symbol. The name of the symbol is its heading (the customer sees the symbol and this heading).
 export const TRUST_BADGE_ICON_OPTIONS = [
-  { value: "return", label: "Return / Replacement", icon: RotateCcw },
+  { value: "return", label: "Easy Return", icon: RotateCcw },
   { value: "cod", label: "Cash on Delivery", icon: Banknote },
-  { value: "warranty", label: "Warranty / Protection", icon: ShieldCheck },
-  { value: "quality", label: "Quality / Assured", icon: Award },
+  { value: "warranty", label: "Warranty", icon: ShieldCheck },
+  { value: "quality", label: "Quality Assured", icon: Award },
   { value: "delivery", label: "Express Delivery", icon: Zap },
-  { value: "truck", label: "Doorstep Truck", icon: Truck },
+  { value: "truck", label: "Doorstep Delivery", icon: Truck },
   { value: "ban", label: "Non-Returnable", icon: Ban },
   { value: "clock", label: "Timely Support", icon: Clock },
 ];
+
+/** The heading a symbol carries (what the customer reads under it). */
+export const headingOfSymbol = (iconValue) => TRUST_BADGE_ICON_OPTIONS.find((o) => o.value === iconValue)?.label || "";
 
 export const TRUST_BADGE_PRESETS = [
   {
     name: "Grocery",
     badges: [
-      { icon: "quality", title: "Quality Assured" },
-      { icon: "cod", title: "Cash on Delivery" },
-      { icon: "return", title: "Doorstep Return" },
+      { icon: "quality" },
+      { icon: "cod" },
+      { icon: "return" },
     ],
   },
   {
     name: "Electronics",
     badges: [
-      { icon: "return", title: "7-Day Replacement" },
-      { icon: "cod", title: "Cash on Delivery" },
-      { icon: "warranty", title: "1 Year Warranty" },
+      { icon: "return" },
+      { icon: "cod" },
+      { icon: "warranty" },
     ],
   },
   {
     name: "Medicine",
     badges: [
-      { icon: "warranty", title: "100% Genuine" },
-      { icon: "cod", title: "Cash on Delivery" },
-      { icon: "delivery", title: "Express Delivery" },
+      { icon: "warranty" },
+      { icon: "cod" },
+      { icon: "delivery" },
     ],
   },
   {
     name: "Fashion",
     badges: [
-      { icon: "return", title: "7-Day Return & Exchange" },
-      { icon: "cod", title: "Cash on Delivery" },
-      { icon: "quality", title: "100% Original" },
+      { icon: "return" },
+      { icon: "cod" },
+      { icon: "quality" },
     ],
   },
 ];
@@ -76,20 +81,20 @@ const TrustBadgesManager = ({
 
   const handleAdd = () => {
     if (badges.length >= maxBadges) return;
-    const defaultIcon = badges.length === 0 ? "return" : badges.length === 1 ? "cod" : "warranty";
-    const newBadge = {
-      icon: defaultIcon,
-      title: "",
-    };
-    onChange([...badges, newBadge]);
+    // the first symbol that is not used yet
+    const free = TRUST_BADGE_ICON_OPTIONS.find((o) => !badges.some((b) => b?.icon === o.value)) || TRUST_BADGE_ICON_OPTIONS[0];
+    onChange([...badges.map(symbolOnly), symbolOnly({ icon: free.value })]);
   };
 
-  // A badge is only a symbol and a heading. Older badges may still carry a "small text": it is dropped on the next edit.
-  const headingOnly = (b) => ({ icon: b?.icon || "return", title: b?.title || "" });
+  // A badge is only a symbol; its heading is the name of the symbol (saved with it, so the shop pages need no change).
+  // Older badges that carry their own heading or a "small text" are tidied to this on the next edit.
+  const symbolOnly = (b) => {
+    const icon = TRUST_BADGE_ICON_OPTIONS.some((o) => o.value === b?.icon) ? b.icon : "return";
+    return { icon, title: headingOfSymbol(icon) };
+  };
 
-  const handleUpdate = (index, field, val) => {
-    const updated = badges.map((b, i) => (i === index ? { ...headingOnly(b), [field]: val } : headingOnly(b)));
-    onChange(updated);
+  const handleUpdate = (index, icon) => {
+    onChange(badges.map((b, i) => (i === index ? symbolOnly({ icon }) : symbolOnly(b))));
   };
 
   const handleRemove = (index) => {
@@ -98,7 +103,7 @@ const TrustBadgesManager = ({
   };
 
   const applyPreset = (presetBadges) => {
-    onChange(presetBadges.slice(0, maxBadges).map(headingOnly));
+    onChange(presetBadges.slice(0, maxBadges).map(symbolOnly));
   };
 
   return (
@@ -120,7 +125,7 @@ const TrustBadgesManager = ({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-            These small boxes (like &quot;Cash on Delivery&quot;) show on every product in this category. You can add up to {maxBadges}.
+            Choose the symbols (like &quot;Cash on Delivery&quot;). They show on every product in this category, each with its name under it. You can add up to {maxBadges}.
           </p>
         </div>
 
@@ -168,7 +173,7 @@ const TrustBadgesManager = ({
                       <IconComp size={15} strokeWidth={2.3} />
                     </div>
                     <span className="text-sm font-bold text-slate-800">
-                      Badge {idx + 1}
+                      {headingOfSymbol(badge.icon) || `Badge ${idx + 1}`}
                     </span>
                   </div>
 
@@ -182,38 +187,20 @@ const TrustBadgesManager = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {/* Icon Selector */}
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 ml-0.5 mb-1 block">
-                      Symbol
-                    </label>
-                    <select
-                      value={badge.icon || "return"}
-                      onChange={(e) => handleUpdate(idx, "icon", e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-primary/20"
-                    >
-                      {TRUST_BADGE_ICON_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Title */}
-                  <div>
-                    <label className="text-[11px] font-bold text-slate-500 ml-0.5 mb-1 block">
-                      Heading *
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 7-Day Return"
-                      value={badge.title || ""}
-                      onChange={(e) => handleUpdate(idx, "title", e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-primary/20 placeholder:text-slate-300"
-                    />
-                  </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 ml-0.5 mb-1 block">Symbol</label>
+                  <ThemedSelect
+                    value={badge.icon || "return"}
+                    onChange={(e) => handleUpdate(idx, e.target.value)}
+                    data-testid={`badge-symbol-${idx}`}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    {TRUST_BADGE_ICON_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </ThemedSelect>
                 </div>
               </div>
             );
@@ -256,8 +243,8 @@ const TrustBadgesManager = ({
                     <IconComp size={15} strokeWidth={2.3} />
                   </div>
                   <div className="flex items-center justify-center gap-0.5 text-[10.5px] font-bold text-slate-900 leading-tight">
-                    <span className="truncate">{b.title || "Badge Title"}</span>
-                    {/detail|return/i.test(b.title || "") && (
+                    <span className="truncate">{headingOfSymbol(b.icon)}</span>
+                    {b.icon === "return" && (
                       <ChevronRight size={10} className="text-slate-400 shrink-0" />
                     )}
                   </div>

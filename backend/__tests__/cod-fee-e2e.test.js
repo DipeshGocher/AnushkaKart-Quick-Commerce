@@ -242,9 +242,15 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     });
   });
 
+  // a courier can only be booked for a CONFIRMED order (the seller has accepted it): confirm it first
+  const confirmed = async (order) => {
+    await Order.updateOne({ _id: order._id }, { $set: { status: "confirmed", workflowStatus: "SELLER_ACCEPTED" } });
+    return Order.findById(order._id);
+  };
+
   describe("courier booking and the platform's books", () => {
     it("the courier is told to collect the COD fee too (it is part of the amount it takes from the customer)", async () => {
-      const o = await Order.findById((await placed(await place("COD")))._id);
+      const o = await confirmed(await placed(await place("COD")));
       await processShiprocketOrder(o);
       const create = calls.find((c) => c.url === "/orders/create/adhoc").body;
       expect(create.payment_method).toBe("COD");
@@ -260,7 +266,7 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
       expect(res.status).toBe(201);
       const quote = calls.filter((c) => c.url === "/courier/serviceability/").pop().params;
       expect([quote.length, quote.breadth, quote.height]).toEqual([31, 21, 6]);
-      const o = await Order.findById((await placed(res))._id);
+      const o = await confirmed(await placed(res));
       await processShiprocketOrder(o);
       const create = calls.find((c) => c.url === "/orders/create/adhoc").body;
       expect([create.length, create.breadth, create.height]).toEqual([31, 21, 6]);

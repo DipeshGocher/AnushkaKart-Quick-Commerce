@@ -10,13 +10,15 @@ import Page from "../components/Page";
 import { Button, Dialog, SelectField, TextField } from "../components/ui";
 import BrandPicker from "../product/BrandPicker";
 import MobileDetailsForm from "../product/MobileDetailsForm";
+import GroceryDetailsForm from "../product/GroceryDetailsForm";
+import GroceryVariantRows from "../product/GroceryVariantRows";
 import ParcelSizeFields from "../product/ParcelSizeFields";
 import VariantMatrixEditor from "../product/VariantMatrixEditor";
 import { colors, fonts, radius } from "../theme";
 import { pickImages, fileField } from "../utils/pickImages";
 import { parcelConfirmQuestion, validateParcel } from "../utils/parcel";
 import { checkVariantNumbers } from "../utils/productNumbers";
-import { checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor, titleWithBrand } from "../utils/productTemplates";
+import { checkGroceryVariants, checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor, titleWithBrand } from "../utils/productTemplates";
 import { frontPhotoField, matrixSubmitParts, optionsStateFromProduct } from "../utils/variantMatrix";
 import { toast } from "../utils/toast";
 
@@ -269,6 +271,7 @@ export default function AddProduct() {
   const formType = formTypeOfHeader(selectedHeader);
   const template = templateFor(formType);
   const isMobile = formType === "mobile";
+  const isGrocery = formType === "grocery";
 
   useEffect(() => {
     const headerId = formData.header;
@@ -317,6 +320,9 @@ export default function AddProduct() {
       brandId: "",
       brand: "",
       conditionType: "new",
+      // grocery items are not returnable unless the seller says so; other forms start returnable again
+      ...(nextTemplate.defaultReturnable === false && template.defaultReturnable !== false ? { isReturnable: false } : {}),
+      ...(nextTemplate.defaultReturnable !== false && template.defaultReturnable === false ? { isReturnable: true } : {}),
       // leaving a mobile: its fixed options are not wanted on a normal product
       ...(template.lockedAxes && !nextTemplate.lockedAxes ? { useOptions: false, variantOptions: [], variants: [blankVariant()] } : {}),
     }));
@@ -350,6 +356,7 @@ export default function AddProduct() {
     }
     if (stepId === "variants") {
       if (isMobile) return checkMobileVariants(formData) || checkMobilePhotos(formData, groupFiles);
+      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || null;
       const matrix = matrixSubmitParts(formData, groupFiles);
       if (matrix.error) return matrix.error;
       if (!formData.useOptions) {
@@ -365,7 +372,11 @@ export default function AddProduct() {
   };
 
   // a mobile has no separate Photos step: its photos are added inside each variant card
-  const steps = isMobile ? STEPS.filter((st) => st.id !== "media") : STEPS;
+  const steps = isMobile
+    ? STEPS.filter((st) => st.id !== "media")
+    : isGrocery
+      ? STEPS.map((st) => (st.id === "variants" ? { ...st, label: "Pack Sizes & Price", short: "Packs" } : st))
+      : STEPS;
   const stepIndex = steps.findIndex((st) => st.id === modalTab);
   const showStep = (index) => {
     setStepError("");
@@ -685,7 +696,7 @@ export default function AddProduct() {
                       }),
                     }))
                   }
-                  placeholder={isMobile ? "e.g. Samsung Galaxy S24 5G" : "e.g. Premium Basmati Rice"}
+                  placeholder={isMobile ? "e.g. Samsung Galaxy S24 5G" : isGrocery ? "e.g. Aashirvaad Atta (no pack size here)" : "e.g. Premium Basmati Rice"}
                 />
               </Field>
               <Field label="Product Code (optional)">
@@ -706,6 +717,7 @@ export default function AddProduct() {
               ) : (
                 <MobileDetailsForm formData={formData} setFormData={setFormData} />
               )}
+              {isGrocery ? <GroceryDetailsForm formData={formData} setFormData={setFormData} /> : null}
 
               {!isMobile ? (
                 <View style={s.more}>
@@ -851,7 +863,10 @@ export default function AddProduct() {
           ) : null}
 
           {/* ---------------- variants with options */}
-          {modalTab === "variants" && formData.useOptions ? (
+          {modalTab === "variants" && formData.useOptions && isGrocery ? (
+            <GroceryVariantRows variants={formData.variants} onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))} />
+          ) : null}
+          {modalTab === "variants" && formData.useOptions && !isGrocery ? (
             <VariantMatrixEditor
               locked={Boolean(template.lockedAxes)}
               priceLabel={isMobile ? "Actual price (MRP)" : "Price"}

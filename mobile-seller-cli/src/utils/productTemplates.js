@@ -2,6 +2,8 @@
  * Product form templates. Every header category has a "product form type" (set by the admin):
  *   standard - the normal form (default)
  *   mobile   - mobile phones: brand from the list, RAM / Storage / Color with prices, key details, New or Refurbished
+ *   grocery  - atta, oil, spices...: pack sizes (250 g, 500 g, 1 kg) each with its own MRP, selling price and stock;
+ *              not returnable by default
  *
  * A new kind of product (laptop ...) is added by ONE more entry in TEMPLATES (+ the same rule on the server,
  * backend/app/services/product/brandAndFormRules.js).
@@ -52,10 +54,59 @@ export const TEMPLATES = {
   },
 };
 
+TEMPLATES.grocery = {
+  id: "grocery",
+  label: "Grocery",
+  needsBrandFromList: false,
+  hasCondition: false,
+  defaultReturnable: false, // food is not taken back; the seller can still switch it on
+  // ONE option: the pack size. The customer sees "Selected Quantity: 1 kg" and "(1 kg)" after the product name.
+  lockedAxes: [{ name: "Quantity", values: [], hasImages: false }],
+  requiredSpecs: [],
+  // small, all optional: they appear as "Product highlights" on the product page
+  specFields: [
+    { key: "Type", label: "Type", placeholder: "e.g. Multigrain Flour", kind: "text" },
+    { key: "Pack Of", label: "Pack of", placeholder: "1", kind: "text" },
+    { key: "Diet", label: "Veg / Non-veg", kind: "choice", choices: ["Veg", "Non-veg"] },
+    { key: "Organic", label: "Organic", kind: "choice", choices: ["Yes", "No"] },
+    { key: "Is Perishable", label: "Perishable (spoils quickly)", kind: "choice", choices: ["Yes", "No"] },
+    { key: "Ingredients", label: "Ingredients", placeholder: "e.g. Whole wheat, oats, soya, corn", kind: "text" },
+  ],
+};
+
 export const templateFor = (formType) => TEMPLATES[formType] || TEMPLATES.standard;
 
-/** "mobile" | "standard" for a header category object of the category tree. */
-export const formTypeOfHeader = (header) => (header?.productFormType === "mobile" ? "mobile" : "standard");
+/** "mobile" | "grocery" | "standard" for a header category object of the category tree. */
+export const formTypeOfHeader = (header) =>
+  header?.productFormType === "mobile" ? "mobile" : header?.productFormType === "grocery" ? "grocery" : "standard";
+
+// ------------------------------------------------------------------------------------------ grocery pack sizes
+
+export const PACK_UNITS = [
+  { value: "g", label: "g" },
+  { value: "kg", label: "kg" },
+  { value: "ml", label: "ml" },
+  { value: "L", label: "L" },
+  { value: "pc", label: "pc" },
+  { value: "pack", label: "pack" },
+];
+const UNIT_WORDS = { g: "g", gm: "g", gram: "g", grams: "g", kg: "kg", kgs: "kg", ml: "ml", l: "L", ltr: "L", litre: "L", liter: "L", pc: "pc", pcs: "pc", piece: "pc", pieces: "pc", pack: "pack", packs: "pack" };
+
+/** Writes a pack size the same way everywhere: (500, "g") -> "500 g". Empty when the number is not valid. */
+export function packSizeLabel(amount, unit) {
+  const n = Number(amount);
+  if (!(n > 0) || !PACK_UNITS.some((u) => u.value === unit)) return "";
+  return `${n} ${unit}`;
+}
+
+/** "500g" / "1 KG" / "1.5 litre" -> { amount: "1.5", unit: "L" }; null when it is not a pack size. */
+export function parsePackSize(value) {
+  const m = clean(value).match(/^(\d+(?:\.\d{1,3})?)\s*([a-zA-Z]+)$/);
+  if (!m) return null;
+  const unit = UNIT_WORDS[m[2].toLowerCase()];
+  if (!unit || !(Number(m[1]) > 0)) return null;
+  return { amount: String(Number(m[1])), unit };
+}
 
 export const getSpec = (specs, name) => {
   const hit = (Array.isArray(specs) ? specs : []).find((s) => keyOf(s?.key) === keyOf(name));
@@ -166,3 +217,28 @@ export const checkMobileForm = (form) => checkMobileBrand(form) || checkMobileVa
 
 /** "Brand + Model" suggestion for the title, so the seller types only the model. */
 export const titleWithBrand = (brandName, model) => [clean(brandName), clean(model)].filter(Boolean).join(" ");
+
+/** Grocery: at least one pack size; every pack has a size, an actual price (MRP), a selling price and stock. Same rules as the server. */
+export function checkGroceryVariants(form) {
+  const variants = form.variants || [];
+  if (variants.length === 0) return "Please add at least one pack size (like 500 g or 1 kg) and fill its price.";
+  const seen = new Set();
+  for (let i = 0; i < variants.length; i += 1) {
+    const v = variants[i];
+    const at = Object.keys(v.options || {}).find((k) => keyOf(k) === "quantity");
+    const size = clean(at ? v.options[at] : "");
+    if (!size) return `Pack ${i + 1}: please enter the pack size (a number and a unit, like 500 g).`;
+    if (!parsePackSize(size)) return `"${size}" is not a valid pack size. Write a number and choose a unit.`;
+    if (seen.has(keyOf(size))) return `The pack size ${size} is added twice. Please keep one.`;
+    seen.add(keyOf(size));
+    const label = size;
+    const mrp = Number(v.price);
+    const selling = Number(v.salePrice);
+    if (!(mrp > 0)) return `${label}: please enter the actual price (MRP).`;
+    if (!(selling > 0)) return `${label}: please enter the selling price.`;
+    if (selling > mrp) return `${label}: the selling price can not be more than the actual price (MRP).`;
+    const stock = Number(v.stock);
+    if (v.stock === "" || v.stock == null || !Number.isInteger(stock) || stock < 0) return `${label}: please enter the stock (0 or more).`;
+  }
+  return null;
+}

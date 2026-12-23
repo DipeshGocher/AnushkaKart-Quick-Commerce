@@ -75,13 +75,13 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect(badges.some((b) => "subtitle" in b)).toBe(false);
   });
 
-  it("the rules that were already there still hold: at most 3 badges, a badge without a heading is dropped", async () => {
+  it("the rules that were already there still hold: at most 3 badges, a badge with no heading of its own gets the name of its symbol", async () => {
     const res = await create([
       { icon: "return", title: "One" }, { icon: "cod", title: "" }, { icon: "warranty", title: "Three" },
       { icon: "quality", title: "Four" }, { icon: "ban", title: "Five" },
     ], "Mobiles");
     expect(res.status).toBe(201);
-    // the first three are looked at, the one without a heading is dropped
-    expect((await saved("Mobiles")).map((b) => b.title)).toEqual(["One", "Three"]);
+    // the first three are looked at; the one without a heading carries the name of its symbol (Cash on Delivery)
+    expect((await saved("Mobiles")).map((b) => b.title)).toEqual(["One", "Cash on Delivery", "Three"]);
   });
 });

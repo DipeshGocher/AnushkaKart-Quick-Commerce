@@ -4,6 +4,8 @@
  *  Brand   - the seller picks a brand of the Brand master, and only one that the admin made for this header
  *            category. A mobile product MUST have one. Other headers: a brand from the list when the admin made
  *            some, else any text (optional). The product keeps `brand` (name) next to `brandId`.
+ *  Grocery - a header with productFormType "grocery" sells by pack size: ONE option "Quantity" (250 g, 500 g, 1 kg ...),
+ *            and every pack has its own actual price (MRP), selling price and stock. Not returnable unless the seller says so.
  *  Mobile  - a header with productFormType "mobile" needs: RAM + Storage + Colour on every variant, a selling price
  *            and an actual price (MRP) on every variant, the key specifications (display, camera, battery) and, for a
  *            refurbished phone, the grade and the warranty.
@@ -23,11 +25,12 @@ const key = (v) => text(v).toLowerCase();
 const isId = (v) => mongoose.Types.ObjectId.isValid(String(v || ""));
 const num = (v) => (v === "" || v == null ? NaN : Number(v));
 
-/** "mobile" | "standard" for this header category */
+/** "mobile" | "grocery" | "standard" for this header category */
 export async function headerFormTypeOf(headerId) {
   if (!isId(headerId)) return "standard";
   const header = await Category.findById(headerId).select("productFormType type").lean();
-  return header?.type === "header" && header.productFormType === "mobile" ? "mobile" : "standard";
+  if (header?.type !== "header") return "standard";
+  return header.productFormType === "mobile" || header.productFormType === "grocery" ? header.productFormType : "standard";
 }
 
 /* ------------------------------------------------------------------------------------------------ brand */
@@ -78,6 +81,53 @@ export async function applyBrandRules(productData, { headerId, formType, current
   } else if (formType === "mobile" && headerChanged) {
     throw new ProductRuleError("Please choose the brand of this mobile from the list.");
   }
+}
+
+/* ------------------------------------------------------------------------------------------------ grocery */
+
+export const GROCERY_AXIS = "Quantity";
+// the unit of a pack size, as the form writes it ("500 g", "1 kg", "250 ml", "1 L", "6 pc", "2 pack")
+export const GROCERY_UNITS = ["g", "kg", "ml", "L", "pc", "pack"];
+const UNIT_WORDS = { g: "g", gm: "g", gram: "g", grams: "g", kg: "kg", kgs: "kg", ml: "ml", l: "L", ltr: "L", litre: "L", liter: "L", pc: "pc", pcs: "pc", piece: "pc", pieces: "pc", pack: "pack", packs: "pack" };
+
+/** "500g" / "1 KG" / "1.5 litre" -> { amount: 1.5, unit: "L", label: "1.5 L" }, or null when it is not a pack size. */
+export function parsePackSize(value) {
+  const m = text(value).match(/^(\d+(?:\.\d{1,3})?)\s*([a-zA-Z]+)$/);
+  if (!m) return null;
+  const unit = UNIT_WORDS[m[2].toLowerCase()];
+  const amount = Number(m[1]);
+  if (!unit || !(amount > 0)) return null;
+  return { amount, unit, label: `${amount} ${unit}` };
+}
+
+/**
+ * Throws ProductRuleError when a product of a grocery header is not complete.
+ * `product` = the final data: { variantOptions, variants }. The pack sizes are the values of the option "Quantity".
+ */
+export function checkGroceryProduct(product) {
+  const axes = Array.isArray(product.variantOptions) ? product.variantOptions : [];
+  if (axes.length !== 1 || key(axes[0]?.name) !== key(GROCERY_AXIS)) {
+    throw new ProductRuleError("A grocery product is sold by pack size. Please add the pack sizes (like 500 g, 1 kg) in the Pack sizes step.");
+  }
+  const variants = Array.isArray(product.variants) ? product.variants : [];
+  if (variants.length === 0) throw new ProductRuleError("Please add at least one pack size with its price and stock.");
+
+  variants.forEach((v, i) => {
+    const hit = Object.keys(v?.options || {}).find((k) => key(k) === key(GROCERY_AXIS));
+    const size = text(hit ? v.options[hit] : "");
+    const label = size || `Pack ${i + 1}`;
+    if (!size) throw new ProductRuleError(`Pack ${i + 1}: please enter the pack size (like 500 g or 1 kg).`);
+    if (!parsePackSize(size)) {
+      throw new ProductRuleError(`"${size}" is not a valid pack size. Write a number and a unit (${GROCERY_UNITS.join(", ")}), like 500 g or 1 kg.`);
+    }
+    const mrp = num(v.price);
+    const selling = num(v.salePrice);
+    if (!(mrp > 0)) throw new ProductRuleError(`${label}: the actual price (MRP) must be more than ₹0.`);
+    if (!(selling > 0)) throw new ProductRuleError(`${label}: the selling price must be more than ₹0.`);
+    if (selling > mrp) throw new ProductRuleError(`${label}: the selling price can not be more than the actual price (MRP).`);
+    const stock = num(v.stock);
+    if (!(stock >= 0) || !Number.isInteger(stock)) throw new ProductRuleError(`${label}: stock must be a whole number (0 or more).`);
+  });
 }
 
 /* ------------------------------------------------------------------------------------------------ mobile */

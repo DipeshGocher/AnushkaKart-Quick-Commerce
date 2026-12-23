@@ -45,6 +45,8 @@ jest.unstable_mockModule("../app/constants/orderWorkflow.js", () => ({
   WORKFLOW_STATUS: {},
   DEFAULT_SELLER_TIMEOUT_MS: () => 0,
   DEFAULT_SELLER_AUTO_CANCEL_MS: () => 0,
+  isAwaitingConfirmation: () => false,
+  CONFIRM_FIRST_MESSAGE: "confirm first",
 }));
 
 jest.unstable_mockModule("../app/services/orderWorkflowService.js", () => ({
