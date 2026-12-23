@@ -1,8 +1,12 @@
-import { AppWindow, BatteryFull, Calendar, Camera, CircleDot, Cpu, FileBadge, Globe, HardDrive, MemoryStick, Monitor, Package, Palette, Ruler, ScanFace, ShieldCheck, Signal, Smartphone, Tag, Volume2, Weight } from "lucide-react-native";
+import { AppWindow, BatteryFull, Calendar, Camera, CircleDot, Cpu, FileBadge, Globe, HardDrive, MemoryStick, Monitor, Package, Palette, Ruler, Leaf, Sprout, Wheat, Warehouse, ScanFace, ShieldCheck, Signal, Smartphone, Tag, Volume2, Weight } from "lucide-react-native";
 
 // Port of frontend/src/shared/utils/specIcons.js: the picture shown with a key detail (Display, Camera, Battery ...),
 // chosen from the NAME of the detail. First rule that matches wins.
 const RULES = [
+  [/storage\s*instruction|how\s*to\s*store|\bstore\b/, Warehouse],
+  [/diet|\bveg\b|non-?veg|vegetarian/, Leaf],
+  [/organic/, Sprout],
+  [/ingredient/, Wheat],
   [/front\s*camera|selfie/, ScanFace],
   [/camera|megapixel|\bmp\b/, Camera],
   [/battery|mah|charging|charger/, BatteryFull],

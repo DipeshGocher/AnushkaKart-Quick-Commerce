@@ -31,12 +31,14 @@ import BrandPicker from "@shared/components/BrandPicker";
 import MobileDetailsForm from "@shared/components/MobileDetailsForm";
 import GroceryVariantRows from "@shared/components/GroceryVariantRows";
 import GroceryDetailsForm from "@shared/components/GroceryDetailsForm";
+import GroceryPhotos, { photosFromProduct, splitPhotos } from "@shared/components/GroceryPhotos";
 import {
   checkMobileBrand,
   checkMobileDetails,
   checkMobileVariants,
   checkMobilePhotos,
   checkGroceryVariants,
+  checkGroceryPhotos,
   formTypeOfHeader,
   lockedAxesFor,
   templateFor,
@@ -134,6 +136,7 @@ const AddProduct = () => {
   const [galleryFiles, setGalleryFiles] = useState([]);
   // Object URL for local preview - must be revoked when changed
   const [mainImagePreview, setMainImagePreview] = useState(null);
+  const [groceryPhotos, setGroceryPhotos] = useState({ items: [], mainId: null }); // grocery: one common set of photos
 
   const makeSku = (name, index = 1) => {
     const prefix =
@@ -284,6 +287,7 @@ const AddProduct = () => {
           return { icon: h.icon || h.id || "", label: h.label || h.name || h.title || "" };
         });
         const idOf = (v) => (v ? String(v._id || v) : "");
+        setGroceryPhotos(photosFromProduct(item.mainImage, item.galleryImages));
         setFormData((prev) => ({
           ...prev,
           name: item.name || "",
@@ -457,7 +461,7 @@ const AddProduct = () => {
     }
     if (stepId === "variants") {
       if (isMobile) return checkMobileVariants(formData) || checkMobilePhotos(formData, groupFiles);
-      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || null;
+      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || checkGroceryPhotos(groceryPhotos.items);
       const matrix = matrixSubmitParts(formData, groupFiles);
       if (matrix.error) return matrix.error;
       if (!formData.useOptions) {
@@ -476,7 +480,7 @@ const AddProduct = () => {
   const steps = isMobile
     ? STEPS.filter((st) => st.id !== "media")
     : isGrocery
-      ? STEPS.map((st) => (st.id === "variants" ? { ...st, label: "Pack Sizes & Price", short: "Packs" } : st))
+      ? STEPS.filter((st) => st.id !== "media").map((st) => (st.id === "variants" ? { ...st, label: "Pack Sizes, Price & Photos", short: "Packs" } : st))
       : STEPS;
   const stepIndex = steps.findIndex((st) => st.id === modalTab);
   const showStep = (index) => {
@@ -554,11 +558,18 @@ const AddProduct = () => {
       if (formData.category) data.append("categoryId", formData.category);
       if (formData.subcategory) data.append("subcategoryId", formData.subcategory);
 
+      // Grocery: one common set of photos (main + the rest); other forms: the Photos step
+      const gp = isGrocery ? splitPhotos(groceryPhotos) : null;
+      const sendMainFile = isGrocery ? gp.mainFile : mainImageFile;
+      const sendMainUrl = isGrocery ? gp.mainUrl : formData.mainImage;
+      const sendGalleryFiles = isGrocery ? gp.galleryFiles : galleryFiles;
+      const sendGalleryUrls = isGrocery ? gp.galleryUrls : formData.galleryImages;
+
       // Main image: send the actual File object if one was selected, otherwise send URL string
-      if (mainImageFile instanceof File) {
-        data.append("mainImage", mainImageFile);
-      } else if (typeof formData.mainImage === "string" && formData.mainImage.trim() && !formData.mainImage.startsWith("data:")) {
-        data.append("mainImage", formData.mainImage.trim());
+      if (sendMainFile instanceof File) {
+        data.append("mainImage", sendMainFile);
+      } else if (typeof sendMainUrl === "string" && sendMainUrl.trim() && !sendMainUrl.startsWith("data:")) {
+        data.append("mainImage", sendMainUrl.trim());
       }
 
       // Mobile: the seller ticked one NEW variant photo as the front photo -> tell the server which upload it is
@@ -568,14 +579,14 @@ const AddProduct = () => {
       }
 
       // Gallery images: send actual File objects for newly selected files
-      if (galleryFiles.length > 0) {
-        galleryFiles.forEach((file) => {
+      if (sendGalleryFiles.length > 0) {
+        sendGalleryFiles.forEach((file) => {
           if (file instanceof File) data.append("galleryImages", file);
         });
       }
       // Also send any existing gallery URLs (not files)
-      if (Array.isArray(formData.galleryImages) && formData.galleryImages.length > 0) {
-        const existingUrls = formData.galleryImages.filter(
+      if (Array.isArray(sendGalleryUrls) && sendGalleryUrls.length > 0) {
+        const existingUrls = sendGalleryUrls.filter(
           (img) => typeof img === "string" && img.startsWith("http") && !img.startsWith("data:")
         );
         if (existingUrls.length > 0) {
@@ -782,6 +793,8 @@ const AddProduct = () => {
                   data-testid="product-title"
                 />
               </div>
+              {/* grocery: the product code is made automatically, the seller does not need to see it */}
+              {!isGrocery && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-1.5 flex flex-col">
                   <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
@@ -797,7 +810,8 @@ const AddProduct = () => {
                   />
                 </div>
               </div>
-              {!isMobile && (
+              )}
+              {!isMobile && !isGrocery && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
                 <div className="space-y-1.5 flex flex-col">
                   <label className="text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-widest ml-1">
@@ -1001,10 +1015,13 @@ const AddProduct = () => {
           {modalTab === "variants" && formData.useOptions && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-300" data-testid="step-variants">
               {isGrocery ? (
-                <GroceryVariantRows
-                  variants={formData.variants}
-                  onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))}
-                />
+                <div className="space-y-6">
+                  <GroceryVariantRows
+                    variants={formData.variants}
+                    onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))}
+                  />
+                  <GroceryPhotos value={groceryPhotos} onChange={(v) => { setStepError(""); setGroceryPhotos(v); }} />
+                </div>
               ) : (
               <VariantMatrixEditor
                 locked={Boolean(template.lockedAxes)}
@@ -1419,7 +1436,7 @@ const AddProduct = () => {
 
 
 
-          {modalTab === "general" && !isMobile && (
+          {modalTab === "general" && !isMobile && !isGrocery && (
             <div className="mt-8 pt-6 border-t border-slate-100 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
@@ -1589,7 +1606,7 @@ const AddProduct = () => {
                 <h4 className="text-sm font-bold text-slate-900">Packing and delivery</h4>
                 <p className="text-xs text-slate-500 mt-0.5">The size of the parcel decides the courier charge. Pick the closest box below.</p>
               </div>
-              <ParcelSizeFields formData={formData} setFormData={setFormData} />
+              <ParcelSizeFields formData={formData} setFormData={setFormData} grocery={isGrocery} />
               {/* Return Policy & Non-Returnable Flag */}
               <div className="bg-slate-50/90 p-5 rounded-2xl border border-slate-200/90 space-y-4">
                 <div>

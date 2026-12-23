@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { HiOutlineScale } from "react-icons/hi2";
 import ThemedSelect from "./ThemedSelect";
 import {
+  GROCERY_PACKING_PRESETS,
   PACKING_PRESETS,
   cmToInch,
   composeWeight,
@@ -52,7 +53,8 @@ function BoxDiagram() {
  *   - a live note says how many kg the courier will count
  * formData.weight stays one text value ("500 g"), so saving works as before.
  */
-export default function ParcelSizeFields({ formData, setFormData }) {
+export default function ParcelSizeFields({ formData, setFormData, grocery = false }) {
+  const presets = grocery ? GROCERY_PACKING_PRESETS : PACKING_PRESETS;
   const initial = parseWeightInput(formData.weight);
   const [unit, setUnit] = useState(initial.unit);
   const { value } = parseWeightInput(formData.weight);
@@ -86,7 +88,7 @@ export default function ParcelSizeFields({ formData, setFormData }) {
     return String(cmToInch(cm));
   };
 
-  const chosen = matchPreset(formData);
+  const chosen = matchPreset(formData, presets);
   const filled = ["length", "breadth", "height"].some((k) => formData[k] !== "" && formData[k] != null);
   const summary = parcelSummary(formData);
   const advice = parcelAdvice(formData);
@@ -107,14 +109,14 @@ export default function ParcelSizeFields({ formData, setFormData }) {
         <ThemedSelect
           value={chosen?.id || ""}
           onChange={(e) => {
-            const p = PACKING_PRESETS.find((x) => x.id === e.target.value);
+            const p = presets.find((x) => x.id === e.target.value);
             if (p) pickPreset(p);
           }}
           data-testid="parcel-preset-select"
           className={presetCls}
         >
           <option value="">{filled ? "Your own size" : "Select your packing"}</option>
-          {PACKING_PRESETS.map((p) => (
+          {presets.map((p) => (
             <option key={p.id} value={p.id} data-hint={p.example}>
               {p.label}
             </option>

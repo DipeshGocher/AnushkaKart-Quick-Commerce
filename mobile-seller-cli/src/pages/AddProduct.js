@@ -12,13 +12,14 @@ import BrandPicker from "../product/BrandPicker";
 import MobileDetailsForm from "../product/MobileDetailsForm";
 import GroceryDetailsForm from "../product/GroceryDetailsForm";
 import GroceryVariantRows from "../product/GroceryVariantRows";
+import GroceryPhotos, { photosFromProduct, splitPhotos } from "../product/GroceryPhotos";
 import ParcelSizeFields from "../product/ParcelSizeFields";
 import VariantMatrixEditor from "../product/VariantMatrixEditor";
 import { colors, fonts, radius } from "../theme";
 import { pickImages, fileField } from "../utils/pickImages";
 import { parcelConfirmQuestion, validateParcel } from "../utils/parcel";
 import { checkVariantNumbers } from "../utils/productNumbers";
-import { checkGroceryVariants, checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor, titleWithBrand } from "../utils/productTemplates";
+import { checkGroceryPhotos, checkGroceryVariants, checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor, titleWithBrand } from "../utils/productTemplates";
 import { frontPhotoField, matrixSubmitParts, optionsStateFromProduct } from "../utils/variantMatrix";
 import { toast } from "../utils/toast";
 
@@ -138,6 +139,7 @@ export default function AddProduct() {
   const [groupFiles, setGroupFiles] = useState({}); // new photos per colour (Size/Color options)
   const [mainImageFile, setMainImageFile] = useState(null);
   const [galleryFiles, setGalleryFiles] = useState([]);
+  const [groceryPhotos, setGroceryPhotos] = useState({ items: [], mainId: null }); // grocery: one common set of photos
   const [parcelAsk, setParcelAsk] = useState("");
   const [formData, setFormData] = useState(INITIAL);
   const [dbCategories, setDbCategories] = useState([]);
@@ -203,6 +205,7 @@ export default function AddProduct() {
           return { icon: h.icon || h.id || "", label: h.label || h.name || h.title || "" };
         });
         const idOf = (v) => (v ? String(v._id || v) : "");
+        setGroceryPhotos(photosFromProduct(item.mainImage, item.galleryImages));
         setFormData((prev) => ({
           ...prev,
           name: item.name || "",
@@ -356,7 +359,7 @@ export default function AddProduct() {
     }
     if (stepId === "variants") {
       if (isMobile) return checkMobileVariants(formData) || checkMobilePhotos(formData, groupFiles);
-      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || null;
+      if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || checkGroceryPhotos(groceryPhotos.items);
       const matrix = matrixSubmitParts(formData, groupFiles);
       if (matrix.error) return matrix.error;
       if (!formData.useOptions) {
@@ -375,7 +378,7 @@ export default function AddProduct() {
   const steps = isMobile
     ? STEPS.filter((st) => st.id !== "media")
     : isGrocery
-      ? STEPS.map((st) => (st.id === "variants" ? { ...st, label: "Pack Sizes & Price", short: "Packs" } : st))
+      ? STEPS.filter((st) => st.id !== "media").map((st) => (st.id === "variants" ? { ...st, label: "Pack Sizes, Price & Photos", short: "Packs" } : st))
       : STEPS;
   const stepIndex = steps.findIndex((st) => st.id === modalTab);
   const showStep = (index) => {
@@ -459,9 +462,16 @@ export default function AddProduct() {
       if (formData.category) data.append("categoryId", formData.category);
       if (formData.subcategory) data.append("subcategoryId", formData.subcategory);
 
+      // grocery: one common set of photos (main + the rest); other forms: the Photos step
+      const gp = isGrocery ? splitPhotos(groceryPhotos) : null;
+      const sendMainFile = isGrocery ? gp.mainFile : mainImageFile;
+      const sendMainUrl = isGrocery ? gp.mainUrl : formData.mainImage;
+      const sendGalleryFiles = isGrocery ? gp.galleryFiles : galleryFiles;
+      const sendGalleryUrls = isGrocery ? gp.galleryUrls : formData.galleryImages;
+
       // main image: the new photo if one was picked, otherwise the saved URL
-      if (mainImageFile) data.append("mainImage", fileField(mainImageFile));
-      else if (typeof formData.mainImage === "string" && formData.mainImage.trim()) data.append("mainImage", formData.mainImage.trim());
+      if (sendMainFile) data.append("mainImage", fileField(sendMainFile));
+      else if (typeof sendMainUrl === "string" && sendMainUrl.trim()) data.append("mainImage", sendMainUrl.trim());
 
       // mobile: the seller ticked one NEW variant photo as the front photo -> tell the server which upload it is
       if (isMobile && formData.useOptions) {
@@ -470,8 +480,8 @@ export default function AddProduct() {
       }
 
       // gallery: new photos as files, saved ones as URLs
-      galleryFiles.forEach((file) => data.append("galleryImages", fileField(file)));
-      const existingUrls = (formData.galleryImages || []).filter((img) => typeof img === "string" && img.startsWith("http"));
+      sendGalleryFiles.forEach((file) => data.append("galleryImages", fileField(file)));
+      const existingUrls = (sendGalleryUrls || []).filter((img) => typeof img === "string" && img.startsWith("http"));
       if (existingUrls.length > 0) data.append("galleryImages", JSON.stringify(existingUrls));
 
       data.append("variants", JSON.stringify(vm.variants));
@@ -699,10 +709,13 @@ export default function AddProduct() {
                   placeholder={isMobile ? "e.g. Samsung Galaxy S24 5G" : isGrocery ? "e.g. Aashirvaad Atta (no pack size here)" : "e.g. Premium Basmati Rice"}
                 />
               </Field>
-              <Field label="Product Code (optional)">
-                <TextField value={formData.sku} onChangeText={(t) => setFormData((prev) => ({ ...prev, sku: t }))} placeholder="AUTO-GENERATED" autoCapitalize="none" />
-              </Field>
-              {!isMobile ? (
+              {/* grocery: the product code is made automatically, the seller does not need to see it */}
+              {!isGrocery ? (
+                <Field label="Product Code (optional)">
+                  <TextField value={formData.sku} onChangeText={(t) => setFormData((prev) => ({ ...prev, sku: t }))} placeholder="AUTO-GENERATED" autoCapitalize="none" />
+                </Field>
+              ) : null}
+              {!isMobile && !isGrocery ? (
                 <>
                   <Field label="Shelf Life">
                     <TextField value={formData.shelfLife} onChangeText={(t) => setFormData((prev) => ({ ...prev, shelfLife: t }))} placeholder="e.g. 3 Days, 6 Months" />
@@ -719,7 +732,7 @@ export default function AddProduct() {
               )}
               {isGrocery ? <GroceryDetailsForm formData={formData} setFormData={setFormData} /> : null}
 
-              {!isMobile ? (
+              {!isMobile && !isGrocery ? (
                 <View style={s.more}>
                   <View style={{ gap: 4 }}>
                     <Text style={s.moreTitle}>More Details</Text>
@@ -864,7 +877,10 @@ export default function AddProduct() {
 
           {/* ---------------- variants with options */}
           {modalTab === "variants" && formData.useOptions && isGrocery ? (
-            <GroceryVariantRows variants={formData.variants} onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))} />
+            <View style={{ gap: 20 }}>
+              <GroceryVariantRows variants={formData.variants} onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))} />
+              <GroceryPhotos value={groceryPhotos} onChange={(v) => { setStepError(""); setGroceryPhotos(v); }} />
+            </View>
           ) : null}
           {modalTab === "variants" && formData.useOptions && !isGrocery ? (
             <VariantMatrixEditor
@@ -1010,7 +1026,7 @@ export default function AddProduct() {
                 <Text style={s.h4}>Packing and delivery</Text>
                 <Text style={s.hint}>The size of the parcel decides the courier charge. Pick the closest box below.</Text>
               </View>
-              <ParcelSizeFields formData={formData} setFormData={setFormData} phone={isMobile} />
+              <ParcelSizeFields formData={formData} setFormData={setFormData} phone={isMobile} grocery={isGrocery} />
 
               <View style={s.policy}>
                 <View style={{ gap: 4 }}>

@@ -13,6 +13,10 @@ import {
   Package,
   Palette,
   Ruler,
+  Leaf,
+  Sprout,
+  Wheat,
+  Warehouse,
   ScanFace,
   ShieldCheck,
   Signal,
@@ -28,6 +32,10 @@ import {
  * The first rule that matches wins, so keep the more special words (front camera) before the general ones (camera).
  */
 const RULES = [
+  [/storage\s*instruction|how\s*to\s*store|\bstore\b/, Warehouse],
+  [/diet|\bveg\b|non-?veg|vegetarian/, Leaf],
+  [/organic/, Sprout],
+  [/ingredient/, Wheat],
   [/front\s*camera|selfie/, ScanFace],
   [/camera|megapixel|\bmp\b/, Camera],
   [/battery|mah|charging|charger/, BatteryFull],

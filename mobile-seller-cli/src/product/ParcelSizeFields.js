@@ -4,7 +4,7 @@ import Svg, { Polygon, Text as SvgText } from "react-native-svg";
 import { ChevronDown, ChevronUp, Scale } from "lucide-react-native";
 import { SelectField, TextField } from "../components/ui";
 import { colors, fonts, radius } from "../theme";
-import { PACKING_PRESETS, PHONE_PACKING_PRESETS, cmToInch, composeWeight, fmtKg, inchToCm, matchPreset, parcelAdvice, parcelSummary, parseWeightInput } from "../utils/parcel";
+import { GROCERY_PACKING_PRESETS, PACKING_PRESETS, PHONE_PACKING_PRESETS, cmToInch, composeWeight, fmtKg, inchToCm, matchPreset, parcelAdvice, parcelSummary, parseWeightInput } from "../utils/parcel";
 
 const SIDES = [
   ["length", "Length"],
@@ -38,8 +38,8 @@ const UNITS = [
  *   - a live note says how many kg the courier will count
  * formData.weight stays one text value ("500 g").
  */
-export default function ParcelSizeFields({ formData, setFormData, phone = false }) {
-  const presets = phone ? PHONE_PACKING_PRESETS : PACKING_PRESETS;
+export default function ParcelSizeFields({ formData, setFormData, phone = false, grocery = false }) {
+  const presets = phone ? PHONE_PACKING_PRESETS : grocery ? GROCERY_PACKING_PRESETS : PACKING_PRESETS;
   const initial = parseWeightInput(formData.weight);
   const [unit, setUnit] = useState(initial.unit);
   const { value } = parseWeightInput(formData.weight);

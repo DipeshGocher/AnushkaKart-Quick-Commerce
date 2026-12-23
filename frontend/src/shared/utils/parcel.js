@@ -71,6 +71,17 @@ export const PACKING_PRESETS = Object.freeze([
   { id: "bottle", label: "Bottle / Jar", example: "tel, ghee, sauce", length: 8, breadth: 8, height: 22 },
 ]);
 
+/** Grocery form: packings of atta, dal, rice, oil, masale, dry fruits (the seller still types the weight). */
+export const GROCERY_PACKING_PRESETS = Object.freeze([
+  { id: "g_small", label: "Chhota packet / pouch (upto 500 g)", example: "masale, chai patti, dry fruits, chhote pouch", length: 20, breadth: 15, height: 5 },
+  { id: "g_1kg", label: "1 kg packet", example: "dal, chawal, cheeni, besan, suji", length: 25, breadth: 18, height: 8 },
+  { id: "g_5kg", label: "2 - 5 kg bag", example: "atta, chawal ki bori, bada packet", length: 40, breadth: 28, height: 12 },
+  { id: "g_10kg", label: "10 kg bag / bori", example: "10 kg atta, chawal, cheeni", length: 55, breadth: 35, height: 15 },
+  { id: "g_oil1", label: "Oil / ghee bottle or pouch (1 L)", example: "tel, ghee, sauce, sharbat", length: 9, breadth: 9, height: 26 },
+  { id: "g_jar", label: "Oil / ghee jar or tin (2 - 5 L)", example: "tel ka dabba, ghee ka tin", length: 20, breadth: 15, height: 30 },
+  { id: "g_box", label: "Carton (kai items saath me)", example: "masale, dal, tel ka combo", length: 40, breadth: 30, height: 25 },
+]);
+
 export const CM_PER_INCH = 2.54;
 
 /** inch -> cm, rounded UP to 1 decimal (a parcel is never declared smaller than it is): 12 in -> 30.5 cm */
@@ -88,11 +99,11 @@ export const cmToInch = (value) => {
 };
 
 /** The ready packing whose three sizes are exactly what is filled, or null. */
-export function matchPreset(f) {
+export function matchPreset(f, presets = PACKING_PRESETS) {
   const l = Number(f?.length);
   const b = Number(f?.breadth);
   const h = Number(f?.height);
-  return PACKING_PRESETS.find((p) => p.length === l && p.breadth === b && p.height === h) || null;
+  return presets.find((p) => p.length === l && p.breadth === b && p.height === h) || null;
 }
 
 const toKg = (weight) => {

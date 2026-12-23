@@ -63,16 +63,21 @@ TEMPLATES.grocery = {
   // ONE option: the pack size. The customer sees "Selected Quantity: 1 kg" and "(1 kg)" after the product name.
   lockedAxes: [{ name: "Quantity", values: [], hasImages: false }],
   requiredSpecs: [],
-  // small, all optional: they appear as "Product highlights" on the product page
+  // the key details of a grocery product: all optional. They show in "More Details" on the product page, each with a
+  // picture that is chosen from its name (same as the mobile key details).
   specFields: [
     { key: "Type", label: "Type", placeholder: "e.g. Multigrain Flour", kind: "text" },
-    { key: "Pack Of", label: "Pack of", placeholder: "1", kind: "text" },
     { key: "Diet", label: "Veg / Non-veg", kind: "choice", choices: ["Veg", "Non-veg"] },
     { key: "Organic", label: "Organic", kind: "choice", choices: ["Yes", "No"] },
-    { key: "Is Perishable", label: "Perishable (spoils quickly)", kind: "choice", choices: ["Yes", "No"] },
     { key: "Ingredients", label: "Ingredients", placeholder: "e.g. Whole wheat, oats, soya, corn", kind: "text" },
+    { key: "Storage Instructions", label: "How to store", placeholder: "e.g. Store in a cool, dry place", kind: "text" },
   ],
+  // these three are not "specifications": the product keeps them in its own boxes
+  shelfLifeOptions: ["3 Days", "7 Days", "1 Month", "3 Months", "6 Months", "1 Year", "2 Years"],
 };
+
+/** The key details a grocery product asks for by name (everything else the seller adds is an extra detail). */
+export const GROCERY_FIXED_KEYS = new Set(TEMPLATES.grocery.specFields.map((f) => f.key.toLowerCase()));
 
 export const templateFor = (formType) => TEMPLATES[formType] || TEMPLATES.standard;
 
@@ -241,4 +246,9 @@ export function checkGroceryVariants(form) {
     if (v.stock === "" || v.stock == null || !Number.isInteger(stock) || stock < 0) return `${label}: please enter the stock (0 or more).`;
   }
   return null;
+}
+
+/** Grocery: one common set of photos (at least one) for the whole product. items = [{ id, file?, url? }] */
+export function checkGroceryPhotos(items) {
+  return Array.isArray(items) && items.length > 0 ? null : "Please add at least one photo of the product.";
 }
