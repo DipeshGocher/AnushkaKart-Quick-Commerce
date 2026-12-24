@@ -44,7 +44,7 @@ export function draftSavedMessage(reasons = [], { uploadFailed = false } = {}) {
 
 /* ---------------------------------------------------------------------------------------------- fields */
 
-const NEVER_FROM_CLIENT = ["draftReasons", "isDeleted"];
+const NEVER_FROM_CLIENT = ["draftReasons", "isDeleted", "hiddenByAdmin", "hiddenByAdminAt"];
 const ADMIN_ONLY = ["isTopDeal", "isFeatured", "isMonthlyKit"];
 
 /** Removes what the client may not decide: the server fills these. Admin may set Top Deal / Featured. */

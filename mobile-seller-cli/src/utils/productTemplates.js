@@ -81,9 +81,48 @@ export const GROCERY_FIXED_KEYS = new Set(TEMPLATES.grocery.specFields.map((f) =
 
 export const templateFor = (formType) => TEMPLATES[formType] || TEMPLATES.standard;
 
-/** "mobile" | "grocery" | "standard" for a header category object of the category tree. */
+// ------------------------------------------------------------------------------------------ custom form (Form Builder)
+
+/** A header with a form built by the admin: { fields: [{ label, type, options, required }], variantOptions: [{ name, values, hasImages }] } */
+export const hasCustomForm = (header) =>
+  header?.productFormType === "custom" && Array.isArray(header?.customForm?.variantOptions) && header.customForm.variantOptions.length > 0;
+
+/** "mobile" | "grocery" | "custom" | "standard" for a header category object of the category tree. */
 export const formTypeOfHeader = (header) =>
-  header?.productFormType === "mobile" ? "mobile" : header?.productFormType === "grocery" ? "grocery" : "standard";
+  header?.productFormType === "mobile"
+    ? "mobile"
+    : header?.productFormType === "grocery"
+      ? "grocery"
+      : hasCustomForm(header)
+        ? "custom"
+        : "standard";
+
+/** The template of a custom form: the variant options are locked (like a mobile), the details come from the admin's fields. */
+export function customTemplate(form) {
+  const axes = (form?.variantOptions || []).map((a) => ({ name: a.name, values: [], hasImages: a.hasImages === true }));
+  const fields = (form?.fields || []).map((f) => ({
+    label: f.label,
+    type: f.type === "dropdown" || f.type === "yesno" ? f.type : "text",
+    options: Array.isArray(f.options) ? f.options : [],
+    required: f.required === true,
+  }));
+  return {
+    id: "custom",
+    label: "Custom form",
+    needsBrandFromList: false,
+    hasCondition: false,
+    lockedAxes: axes,
+    // the admin's values of each option; the seller picks one or types his own
+    suggestions: Object.fromEntries((form?.variantOptions || []).map((a) => [a.name, Array.isArray(a.values) ? a.values : []])),
+    photosInVariants: axes.some((a) => a.hasImages),
+    requiredSpecs: fields.filter((f) => f.required).map((f) => f.label),
+    customFields: fields,
+    specFields: [],
+  };
+}
+
+/** The template of a header category of the tree (normal, mobile, grocery or the admin's own form). */
+export const templateOfHeader = (header) => (hasCustomForm(header) ? customTemplate(header.customForm) : templateFor(formTypeOfHeader(header)));
 
 // ------------------------------------------------------------------------------------------ grocery pack sizes
 
@@ -183,7 +222,7 @@ export function checkMobileVariants(form) {
 }
 
 /** Mobile: every Color needs at least one photo (the photos are added inside the variant cards; they also make the product pictures). */
-export function checkMobilePhotos(form, groupFiles = {}) {
+export function checkMobilePhotos(form, groupFiles = {}, noun = "phone") {
   const colourAxis = (form.variantOptions || []).find((a) => a.hasImages);
   if (!colourAxis) return null;
   const fresh = (name) => {
@@ -194,7 +233,46 @@ export function checkMobilePhotos(form, groupFiles = {}) {
     const saved = (form.variants || []).some(
       (v) => keyOf(v.options?.[colourAxis.name]) === keyOf(colour) && (v.images || []).some((u) => typeof u === "string" && u.trim()),
     );
-    if (!saved && fresh(colour) === 0) return `Please add at least one photo of the ${colour} phone.`;
+    if (!saved && fresh(colour) === 0) return `Please add at least one photo of the ${colour} ${noun}.`;
+  }
+  return null;
+}
+
+/** Custom form: every option of the form with a value, both prices and stock on every variant card. */
+export function checkCustomVariants(template, form) {
+  const names = (template?.lockedAxes || []).map((a) => a.name);
+  const axes = (form.variantOptions || []).map((a) => keyOf(a.name));
+  if (!names.every((n) => axes.includes(keyOf(n)))) return `Please fill the variant options: ${names.join(", ")}.`;
+  const variants = form.variants || [];
+  if (variants.length === 0) return `Please add a variant (${names.join(", ")}) and fill its price.`;
+  for (let i = 0; i < variants.length; i += 1) {
+    const v = variants[i];
+    for (const name of names) {
+      const at = Object.keys(v.options || {}).find((k) => keyOf(k) === keyOf(name));
+      if (!clean(v.options?.[at])) return `Variant ${i + 1}: please choose the ${name}.`;
+    }
+    const label = clean(v.name) || `Variant ${i + 1}`;
+    const mrp = Number(v.price);
+    const selling = Number(v.salePrice);
+    if (!(mrp > 0)) return `${label}: please enter the actual price (MRP).`;
+    if (!(selling > 0)) return `${label}: please enter the selling price.`;
+    if (selling > mrp) return `${label}: the selling price can not be more than the actual price (MRP).`;
+    const stock = Number(v.stock);
+    if (v.stock === "" || v.stock == null || !Number.isInteger(stock) || stock < 0) return `${label}: please enter the stock (0 or more).`;
+  }
+  return null;
+}
+
+/** Custom form: the required details are filled and a dropdown / yes-no holds one of its choices. */
+export function checkCustomDetails(template, specs) {
+  for (const f of template?.customFields || []) {
+    const value = clean(getSpec(specs, f.label));
+    if (!value) {
+      if (f.required) return `Please fill "${f.label}".`;
+      continue;
+    }
+    if (f.type === "yesno" && !["yes", "no"].includes(keyOf(value))) return `"${f.label}": please choose Yes or No.`;
+    if (f.type === "dropdown" && !f.options.some((o) => keyOf(o) === keyOf(value))) return `"${f.label}": please choose one of the listed values.`;
   }
   return null;
 }

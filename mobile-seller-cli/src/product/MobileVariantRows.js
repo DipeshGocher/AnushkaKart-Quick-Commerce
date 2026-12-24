@@ -50,7 +50,7 @@ function FrontTick({ selected, onPick }) {
  * Controlled: axes + variants in, onChange({ variantOptions, variants }) out.
  * groupFiles = { [colour]: [{ uri, name, type }] } are the NEW photos still to upload.
  */
-export default function MobileVariantRows({ axes, variants, onChange, groupFiles = {}, setGroupFiles, mainImage = "", mainPhoto = null, onFrontChange, priceLabel = "Actual price (MRP)", saleLabel = "Selling price" }) {
+export default function MobileVariantRows({ axes, variants, onChange, groupFiles = {}, setGroupFiles, mainImage = "", mainPhoto = null, onFrontChange, priceLabel = "Actual price (MRP)", saleLabel = "Selling price", suggestions = null }) {
   const [other, setOther] = useState({}); // "<rowId>|<axis>" -> true while the "type your own" box is open
   const [otherText, setOtherText] = useState({});
 
@@ -189,7 +189,8 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
             {axes.map((a) => {
               const key = keyOf(a.name);
               const current = clean(v.options?.[a.name]);
-              const singles = OPTION_PRESETS[key]?.singles || [];
+              // a form built by the admin brings its own values; the mobile uses the ready lists
+              const singles = suggestions ? suggestions[a.name] || [] : OPTION_PRESETS[key]?.singles || [];
               const custom = current && !singles.some((x) => keyOf(x) === keyOf(current)) ? [current] : [];
               const otherKey = `${v.id}|${a.name}`;
               const options = [{ value: "", label: "Select" }, ...[...singles, ...custom].map((x) => ({ value: x, label: x })), { value: OTHER, label: "Other (type your own)" }];
@@ -277,7 +278,7 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
                 })()
               : null}
 
-            {dup >= 0 ? <Text style={s.dup}>Same RAM, Storage and Color as Variant {dup + 1}. Please change one of them.</Text> : null}
+            {dup >= 0 ? <Text style={s.dup}>Same {axes.map((a) => a.name).join(", ").replace(/, ([^,]*)$/, " and $1")} as Variant {dup + 1}. Please change one of them.</Text> : null}
           </View>
         );
       })}

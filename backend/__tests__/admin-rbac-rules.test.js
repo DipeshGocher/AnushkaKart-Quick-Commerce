@@ -158,6 +158,8 @@ describe("admin role-based access: path rules", () => {
       ["GET", "/api/admin/categories?tree=true", "categories"],
       ["POST", "/api/admin/categories", "categories"],
       ["DELETE", "/api/admin/categories/1", "categories"],
+      ["PUT", "/api/admin/categories/1/product-form", "categories"],
+      ["DELETE", "/api/admin/categories/1/product-form", "categories"],
       ["GET", "/api/admin/categories/bulk/template", "categories"],
       ["POST", "/api/admin/categories/bulk/preview", "categories"],
       ["POST", "/api/admin/categories/bulk/commit", "categories"],

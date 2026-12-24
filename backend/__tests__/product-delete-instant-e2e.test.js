@@ -83,8 +83,10 @@ const RUN = process.env.RUN_E2E_TESTS === "true" && Boolean(process.env.MONGO_UR
     expect(await weeklyTitles()).toEqual(["Card B", "Card C"]);
     expect((await request(app).get(`/api/products/${a}`)).status).toBe(404);
 
-    // the admin bulk-deletes B (it has no orders: removed for good)
-    const bulk = await request(app).post("/api/products/bulk-delete").set("Authorization", adminTok).send({ productIds: [String(b)] });
+    // the admin can not delete a seller's product
+    expect((await request(app).post("/api/products/bulk-delete").set("Authorization", adminTok).send({ productIds: [String(b)] })).status).toBe(403);
+    // the seller bulk-deletes B (it has no orders: removed for good)
+    const bulk = await request(app).post("/api/products/bulk-delete").set("Authorization", tok(seller._id, "seller")).send({ productIds: [String(b)] });
     expect(bulk.status).toBe(200);
     expect(await list()).toEqual(["Phone C"]);
     expect(await dealNames()).toEqual(["Phone C"]);

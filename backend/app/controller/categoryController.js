@@ -8,6 +8,8 @@ import mongoose from "mongoose";
 import { invalidateCategoryName } from "../services/entityNameCache.js";
 import { buildSearchRegex } from "../utils/regex.js";
 import { getErrorStatus } from "../utils/httpError.js";
+import { cleanCustomForm, isUsableCustomForm } from "../services/product/customFormRules.js";
+import { ProductRuleError } from "../services/product/productRules.js";
 
 // The heading each promise-badge symbol carries (same names as the admin dropdown).
 const BADGE_HEADINGS = {
@@ -76,7 +78,7 @@ export const getCategories = async (req, res) => {
     if (tree === "true") {
       const cacheKey = categoryCacheKey({ tree: true, type: "header", catalogType: catalogType || "grocery" });
       const fetchTreeCategories = async () => {
-        const selectFields = "name slug image iconId type parentId headerColor headerFontColor headerIconColor sortOrder catalogType isFeatured trustBadges deliveryMode adminCommission adminCommissionValue handlingFees handlingFeeValue productFormType";
+        const selectFields = "name slug image iconId type parentId headerColor headerFontColor headerIconColor sortOrder catalogType isFeatured trustBadges deliveryMode adminCommission adminCommissionValue handlingFees handlingFeeValue productFormType customForm";
           const matchQuery = { type: "header" };
           if (catalogType === "refurbished") {
             matchQuery.catalogType = "refurbished";
@@ -457,6 +459,11 @@ export const updateCategory = async (req, res) => {
       const isHeader = categoryData.type === undefined || categoryData.type === "header";
       const wantedForm = String(categoryData.productFormType).trim();
       categoryData.productFormType = isHeader && (wantedForm === "mobile" || wantedForm === "grocery") ? wantedForm : "standard";
+      // "custom" stays only for a header that already has a saved form from the Form Builder
+      if (isHeader && wantedForm === "custom") {
+        const saved = await Category.findById(id).select("customForm").lean();
+        categoryData.productFormType = isUsableCustomForm(saved?.customForm) ? "custom" : "standard";
+      }
     }
 
     if (req.file) {
@@ -523,6 +530,60 @@ export const updateCategory = async (req, res) => {
     if (error.code === 11000) return handleResponse(res, 400, "Slug already exists");
     if (error?.name === "ValidationError" || error?.name === "CastError") return handleResponse(res, 400, error.message);
     return handleResponse(res, 500, `Category operation failed: ${error.message}`);
+  }
+};
+
+/* ===============================
+   FORM BUILDER: save / remove the custom Add Product form of a header
+ ================================ */
+const dropCategoryCaches = (id) =>
+  Promise.allSettled([
+    invalidate(buildKey("catalog", "categories", "*")),
+    invalidate("cache:catalog:categories:*"),
+    invalidate("cache:*:catalog:categories:*"),
+    invalidate(buildKey("catalog", "productList", "*")),
+    invalidate(buildKey("catalog", "product", "*")),
+    invalidateCategoryName(id),
+    invalidate(buildKey("catalog", "categoryMeta", String(id))),
+  ]).catch((err) => console.warn("[Category] Cache invalidation warning:", err.message));
+
+export const saveCustomForm = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id || ""))) return handleResponse(res, 400, "Invalid category ID");
+    const header = await Category.findById(id).select("type").lean();
+    if (!header) return handleResponse(res, 404, "Category not found");
+    if (header.type !== "header") return handleResponse(res, 400, "A product form can only be made for a Header category.");
+
+    let form;
+    try {
+      form = cleanCustomForm(req.body);
+    } catch (err) {
+      if (err instanceof ProductRuleError) return handleResponse(res, 400, err.message);
+      throw err;
+    }
+    const updated = await Category.findByIdAndUpdate(id, { $set: { customForm: form, productFormType: "custom" } }, { new: true, runValidators: true });
+    dropCategoryCaches(id);
+    return handleResponse(res, 200, "The form is saved. Sellers of this category now see it.", updated);
+  } catch (error) {
+    return handleResponse(res, 500, `Could not save the form: ${error.message}`);
+  }
+};
+
+export const removeCustomForm = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(String(id || ""))) return handleResponse(res, 400, "Invalid category ID");
+    const header = await Category.findById(id).select("productFormType").lean();
+    if (!header) return handleResponse(res, 404, "Category not found");
+    const $set = { customForm: null };
+    // only the form of this builder goes back to the normal form; a mobile / grocery header keeps its own form
+    if (header.productFormType === "custom") $set.productFormType = "standard";
+    const updated = await Category.findByIdAndUpdate(id, { $set }, { new: true });
+    dropCategoryCaches(id);
+    return handleResponse(res, 200, "The custom form is removed. This category uses the normal form again.", updated);
+  } catch (error) {
+    return handleResponse(res, 500, `Could not remove the form: ${error.message}`);
   }
 };
 

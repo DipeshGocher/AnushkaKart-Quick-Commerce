@@ -50,6 +50,7 @@ export default function VariantMatrixEditor({
   onFrontChange,
   onSwitchToSimple,
   locked = false,
+  suggestions = null, // locked mode of an admin-built form: { optionName: [values to pick from] }
   priceLabel = "Price",
   saleLabel = "Sale price",
   title = "Product Options",
@@ -216,7 +217,7 @@ export default function VariantMatrixEditor({
       </View>
 
       {locked ? (
-        <MobileVariantRows axes={committed} variants={variants} onChange={onChange} groupFiles={groupFiles} setGroupFiles={setGroupFiles} mainImage={mainImage} mainPhoto={mainPhoto} onFrontChange={onFrontChange} priceLabel={priceLabel} saleLabel={saleLabel} />
+        <MobileVariantRows axes={committed} variants={variants} onChange={onChange} groupFiles={groupFiles} setGroupFiles={setGroupFiles} mainImage={mainImage} mainPhoto={mainPhoto} onFrontChange={onFrontChange} priceLabel={priceLabel} saleLabel={saleLabel} suggestions={suggestions} />
       ) : (
         <>
           {/* ------------------------------------------------ 1. options and values */}

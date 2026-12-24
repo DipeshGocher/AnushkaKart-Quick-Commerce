@@ -21,18 +21,6 @@ export const sellerApi = {
   updateProduct: (id, data) => client.put(`/products/${id}`, data, { timeout: 120000 }),
   deleteProduct: (id) => client.delete(`/products/${id}`),
   bulkDeleteProducts: (productIds) => client.post("/products/bulk-delete", { productIds }),
-  // Bulk upload (Excel): the template comes back as bytes; the file is sent as multipart
-  downloadProductTemplate: () => client.get("/products/bulk/template", { responseType: "arraybuffer" }),
-  bulkPreviewProducts: (file) => {
-    const f = new FormData();
-    f.append("file", file);
-    return client.post("/products/bulk/preview", f, { timeout: 120000 });
-  },
-  bulkCommitProducts: (file) => {
-    const f = new FormData();
-    f.append("file", file);
-    return client.post("/products/bulk/commit", f, { timeout: 600000 });
-  },
 
   // Categories / brands
   getCategories: (params) => client.get("/admin/categories", { params }),

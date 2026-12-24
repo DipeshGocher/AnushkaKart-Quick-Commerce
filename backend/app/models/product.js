@@ -175,6 +175,15 @@ const productSchema = new mongoose.Schema(
             default: false,
             index: true,
         },
+        // the admin hid this product from customers (status is "inactive" meanwhile); only the admin can show it again
+        hiddenByAdmin: {
+            type: Boolean,
+            default: false,
+        },
+        hiddenByAdminAt: {
+            type: Date,
+            default: null,
+        },
         approvalStatus: {
             type: String,
             enum: ["pending", "approved", "rejected"],

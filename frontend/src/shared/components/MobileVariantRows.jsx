@@ -61,7 +61,7 @@ function FrontTick({ selected, onPick, testid }) {
   );
 }
 
-export default function MobileVariantRows({ axes, variants, onChange, groupFiles = {}, setGroupFiles, mainImage = "", mainPhoto = null, onFrontChange, priceLabel = "Actual price (MRP)", saleLabel = "Selling price" }) {
+export default function MobileVariantRows({ axes, variants, onChange, groupFiles = {}, setGroupFiles, mainImage = "", mainPhoto = null, onFrontChange, priceLabel = "Actual price (MRP)", saleLabel = "Selling price", suggestions = null }) {
   const [other, setOther] = useState({}); // "<rowId>|<axis>" -> true while the "type your own" box is open
   const [otherText, setOtherText] = useState({});
 
@@ -203,7 +203,8 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
                 {axes.map((a, axisIdx) => {
                   const key = keyOf(a.name);
                   const current = clean(v.options?.[a.name]);
-                  const singles = OPTION_PRESETS[key]?.singles || [];
+                  // a form built by the admin brings its own values; the mobile uses the ready lists
+                  const singles = suggestions ? suggestions[a.name] || [] : OPTION_PRESETS[key]?.singles || [];
                   const custom = current && !singles.some((s) => keyOf(s) === keyOf(current)) ? [current] : [];
                   const otherKey = `${v.id}|${a.name}`;
                   return (
@@ -309,7 +310,7 @@ export default function MobileVariantRows({ axes, variants, onChange, groupFiles
 
               {dup >= 0 && (
                 <p className="text-[11px] font-bold text-rose-600" data-testid={`mv-dup-${i}`}>
-                  Same RAM, Storage and Color as Variant {dup + 1}. Please change one of them.
+                  Same {axes.map((a) => a.name).join(", ").replace(/, ([^,]*)$/, " and $1")} as Variant {dup + 1}. Please change one of them.
                 </p>
               )}
             </div>

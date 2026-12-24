@@ -3,7 +3,9 @@ import {
     getCategories,
     createCategory,
     updateCategory,
-    deleteCategory
+    deleteCategory,
+    saveCustomForm,
+    removeCustomForm
 } from "../controller/categoryController.js";
 import { downloadTemplate, previewBulk, commitBulk } from "../controller/bulkCategoryController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
@@ -56,6 +58,10 @@ router.post(
     upload.single("image"),
     createCategory
 );
+
+// Form Builder: the custom Add Product form of a header (admin only)
+router.put("/:id/product-form", ...adminOnly, saveCustomForm);
+router.delete("/:id/product-form", ...adminOnly, removeCustomForm);
 
 router.put(
     "/:id",

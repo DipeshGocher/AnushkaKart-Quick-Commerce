@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, FlatList, ScrollView, Modal, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, FlatList, ScrollView, Modal, StyleSheet, ActivityIndicator } from "react-native";
 import TextInput from "../components/TextInput";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -41,7 +41,6 @@ let headerCache = [];
 export default function ProductsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const params = useLocalSearchParams();
   const { cartCount } = useCart();
 
@@ -172,8 +171,8 @@ export default function ProductsScreen() {
     listRef.current?.scrollToOffset({ offset: 0, animated: true });
   };
 
-  const cardWidth = (width - 32 - 12) / 2;
-  const renderItem = useCallback(({ item }) => <ProductCard product={item} style={{ width: cardWidth }} />, [cardWidth]);
+  // one product per row: picture on the left, details on the right (the category chips above stay as they are)
+  const renderItem = useCallback(({ item }) => <ProductCard product={item} layout="row" />, []);
 
   const chips = (
     <View style={styles.chipsBar}>
@@ -192,12 +191,15 @@ export default function ProductsScreen() {
 
   const empty = isLoading ? (
     <View style={styles.skelGrid}>
-      {Array.from({ length: 10 }).map((_, i) => (
-        <View key={i} style={{ width: cardWidth }}>
-          <View style={{ width: "100%", aspectRatio: 0.88, borderRadius: 12, backgroundColor: "#F0F0F0" }} />
-          <View style={[styles.skelLine, { width: "75%", marginTop: 10 }]} />
-          <View style={[styles.skelLine, { width: "50%", marginTop: 8, height: 16 }]} />
-          <View style={[styles.skelLine, { width: "66%", marginTop: 6 }]} />
+      {Array.from({ length: 6 }).map((_, i) => (
+        <View key={i} style={styles.skelRow}>
+          <View style={{ width: 128, aspectRatio: 0.9, borderRadius: 12, backgroundColor: "#F0F0F0" }} />
+          <View style={{ flex: 1 }}>
+            <View style={[styles.skelLine, { width: "90%", marginTop: 4 }]} />
+            <View style={[styles.skelLine, { width: "60%", marginTop: 8 }]} />
+            <View style={[styles.skelLine, { width: "35%", marginTop: 12, height: 16 }]} />
+            <View style={[styles.skelLine, { width: "50%", marginTop: 10, height: 16 }]} />
+          </View>
         </View>
       ))}
     </View>
@@ -269,9 +271,7 @@ export default function ProductsScreen() {
         data={isLoading ? [] : products}
         keyExtractor={(item) => String(item.id || item._id)}
         renderItem={renderItem}
-        numColumns={2}
-        columnWrapperStyle={{ gap: 12, paddingHorizontal: 16, marginBottom: 16 }}
-        contentContainerStyle={{ paddingTop: 12 }}
+        contentContainerStyle={{ paddingTop: 4, paddingHorizontal: 16 }}
         ListEmptyComponent={empty}
         ListFooterComponent={
           products.length > 0 && !isLoading ? (
@@ -350,7 +350,8 @@ const styles = StyleSheet.create({
   sortBtn: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, minHeight: 36, borderRadius: 18, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#FFFFFF" },
   sortBtnOn: { backgroundColor: "#EFF6FF", borderColor: "#60A5FA" },
   sortText: { fontSize: 13, fontFamily: fonts.semibold, color: "#475569" },
-  skelGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12, paddingHorizontal: 16 },
+  skelGrid: { paddingHorizontal: 16 },
+  skelRow: { flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
   skelLine: { height: 14, backgroundColor: "#F1F5F9", borderRadius: 4 },
   emptyWrap: { paddingVertical: 80, paddingHorizontal: 16, alignItems: "center" },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#EFF6FF", alignItems: "center", justifyContent: "center", marginBottom: 12 },

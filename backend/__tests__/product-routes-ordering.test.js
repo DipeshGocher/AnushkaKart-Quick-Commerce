@@ -22,15 +22,8 @@ jest.unstable_mockModule("../app/controller/productController.js", () => ({
   getModerationProducts: jest.fn((req, res) => res.status(200).json({})),
   approveProduct: jest.fn((req, res) => res.status(200).json({})),
   rejectProduct: jest.fn((req, res) => res.status(200).json({})),
+  setProductHidden: jest.fn((req, res) => res.status(200).json({})),
   bulkDeleteProducts: jest.fn((req, res) => res.status(200).json({})),
-}));
-
-const mockBulkTemplate = jest.fn((req, res) => res.status(200).json({ route: "bulk-template" }));
-const mockBulkPreview = jest.fn((req, res) => res.status(200).json({ route: "bulk-preview" }));
-jest.unstable_mockModule("../app/controller/bulkProductController.js", () => ({
-  downloadTemplate: mockBulkTemplate,
-  previewBulk: mockBulkPreview,
-  commitBulk: jest.fn((req, res) => res.status(200).json({ route: "bulk-commit" })),
 }));
 
 jest.unstable_mockModule("../app/controller/stockController.js", () => ({
@@ -56,14 +49,12 @@ describe("product routes ordering", () => {
     jest.clearAllMocks();
   });
 
-  test("bulk upload routes are reachable and not shadowed by /:id", async () => {
+  test("the old Excel bulk upload routes are gone", async () => {
     const app = express();
     app.use("/products", productRoutes);
-    const t = await request(app).get("/products/bulk/template");
-    expect(t.body.route).toBe("bulk-template");
+    expect((await request(app).get("/products/bulk/template")).statusCode).toBe(404);
     const p = await request(app).post("/products/bulk/preview").attach("file", Buffer.from("PK"), "x.xlsx");
-    expect(p.body.route).toBe("bulk-preview");
-    expect(mockGetProductById).not.toHaveBeenCalled();
+    expect(p.statusCode).toBe(404);
   });
 
   test("GET /seller/me is not shadowed by dynamic /:id route", async () => {

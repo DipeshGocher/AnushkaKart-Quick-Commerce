@@ -49,6 +49,7 @@ const Dashboard = React.lazy(() => import("../pages/Dashboard"));
 const CategoryManagement = lazyWithRetry(
   () => import("../pages/CategoryManagement"),
 );
+const ProductFormBuilder = lazyWithRetry(() => import("../pages/categories/ProductFormBuilder"));
 const HeaderCategories = lazyWithRetry(
   () => import("../pages/categories/HeaderCategories"),
 );
@@ -318,6 +319,7 @@ export const adminRoutes = [
     element: <Navigate to="/admin/categories/hierarchy" replace />,
   },
   { path: "categories/header", element: <HeaderCategories /> },
+  { path: "categories/product-form", element: <ProductFormBuilder /> },
   { path: "categories/level2", element: <Level2Categories /> },
   { path: "categories/sub", element: <SubCategories /> },
   { path: "categories/hierarchy", element: <CategoryHierarchy /> },

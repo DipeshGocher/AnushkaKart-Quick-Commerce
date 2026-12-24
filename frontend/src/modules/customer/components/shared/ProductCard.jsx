@@ -43,8 +43,12 @@ const formatReviewCount = (count, id) => {
  * - Brand + Product Title (#707070 / #333333)
  * - Selling Price + Original MRP Price
  * - Blue Bank Offer text
+ *
+ * layout="row": one product per row - the picture on the left, the details on the right (Flipkart list style).
+ * Used for the Products page and the search results; the default grid card is unchanged.
  */
-const ProductCard = ({ product, className, priority = false }) => {
+const ProductCard = ({ product, className, priority = false, layout = "grid" }) => {
+  const isRow = layout === "row";
   const { isAuthenticated } = useAuth();
   const { toggleWishlist: toggleWishlistGlobal, isInWishlist } = useWishlist();
   const { showToast } = useToast();
@@ -123,19 +127,24 @@ const ProductCard = ({ product, className, priority = false }) => {
   return (
     <div
       onClick={handleProductClick}
+      data-testid={isRow ? "product-row" : undefined}
       className={cn(
-        "group relative flex flex-col justify-start bg-white cursor-pointer select-none transition-all duration-200 active:scale-[0.99]",
+        "group relative bg-white cursor-pointer select-none transition-all duration-200 active:scale-[0.99]",
+        isRow ? "flex flex-row items-start gap-3 py-3 border-b border-slate-100" : "flex flex-col justify-start",
         className
       )}
       style={{
         contentVisibility: "auto",
-        containIntrinsicSize: "auto 300px",
+        containIntrinsicSize: isRow ? "auto 150px" : "auto 300px",
       }}
     >
       {/* ── 1. PRODUCT IMAGE CONTAINER (#F0F0F0, aspect-ratio: 0.88, rounded: 12px) ── */}
       <div
-        className="product-image-wrapper relative w-full rounded-[12px] bg-[#F0F0F0] flex items-center justify-center overflow-hidden"
-        style={{ aspectRatio: "0.88" }}
+        className={cn(
+          "product-image-wrapper relative rounded-[12px] bg-[#F0F0F0] flex items-center justify-center overflow-hidden",
+          isRow ? "w-[128px] shrink-0" : "w-full"
+        )}
+        style={{ aspectRatio: isRow ? "0.9" : "0.88" }}
       >
         {/* Out of Zone Delivery Badge (Top-Left) */}
         {deliveryBadge && deliveryBadge.type === "unserviceable" ? (
@@ -225,7 +234,7 @@ const ProductCard = ({ product, className, priority = false }) => {
           >
             Refurbished
           </div>
-        ) : (
+        ) : isRow ? null : (
           /* Floating Rating Badge at Bottom-Left */
           <div className="absolute bottom-2 left-2 z-10 bg-white rounded-[8px] px-2 py-1 flex items-center gap-1 shadow-xs select-none">
             <span className="text-[11px] sm:text-[12px] font-semibold text-[#333333] leading-none">
@@ -239,11 +248,16 @@ const ProductCard = ({ product, className, priority = false }) => {
         )}
       </div>
 
-      {/* ── 2. PRODUCT TITLE: always ONE line, as much as fits, then "..." ── */}
+      {/* the details: under the picture (grid) or on the right of it (row) */}
+      <div className={isRow ? "flex-1 min-w-0" : "contents"}>
+      {/* ── 2. PRODUCT TITLE: one line (grid) or two lines (row), then "..." ── */}
       <h3
         data-testid="card-title"
         title={`${brandName ? brandName + " " : ""}${product?.name || ""}`}
-        className="mt-2.5 px-0.5 text-[14px] sm:text-[15px] font-normal sm:font-medium text-[#707070] truncate leading-snug tracking-tight"
+        className={cn(
+          "px-0.5 text-[14px] sm:text-[15px] font-normal sm:font-medium text-[#707070] leading-snug tracking-tight",
+          isRow ? "mt-0.5 line-clamp-2 whitespace-normal break-words" : "mt-2.5 truncate"
+        )}
       >
         {brandName && (
           <span className="font-bold text-[#333333] mr-1">{brandName}</span>
@@ -256,6 +270,15 @@ const ProductCard = ({ product, className, priority = false }) => {
         <p data-testid="card-variant" className="mt-0.5 px-0.5 text-[12px] text-[#707070] truncate leading-tight">
           {variantText}
         </p>
+      )}
+
+      {/* rating + number of reviews (row layout: next to the details, not on the picture) */}
+      {isRow && !isRefurbished && (
+        <div data-testid="row-rating" className="mt-1.5 px-0.5 inline-flex items-center gap-1 rounded-[6px] bg-[#F5F5F5] px-1.5 py-0.5 select-none">
+          <span className="text-[11px] font-semibold text-[#333333] leading-none">{ratingVal}</span>
+          <Star size={10} className="fill-[#008F5A] text-[#008F5A]" />
+          <span className="text-[10px] font-normal text-[#707070] leading-none">({reviewCount})</span>
+        </div>
       )}
 
       {/* ── 3. PRICE: green discount first, then the cut MRP, then the price ── */}
@@ -286,6 +309,7 @@ const ProductCard = ({ product, className, priority = false }) => {
           Sold Out
         </p>
       )}
+      </div>
     </div>
   );
 };

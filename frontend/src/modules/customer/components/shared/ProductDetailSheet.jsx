@@ -24,7 +24,7 @@ import { setStatusBarColor } from '@/core/utils/statusBar';
 import { Calculator } from 'lucide-react';
 import FinanceCalculatorModal from '../finance/FinanceCalculatorModal';
 import { loadEmiHeaders, isFinanceHeader } from '../../services/emiHeaders';
-import { isMatrixProduct, defaultVariant, phoneAxes, phoneTitleSuffix } from '@shared/utils/variantMatrix';
+import { isMatrixProduct, defaultVariant, phoneAxes, phoneTitleSuffix, variantPhotos, variantPhotoCards } from '@shared/utils/variantMatrix';
 import PhoneVariantPicker, { FlatVariantPicker } from './PhoneVariantPicker';
 
 // Size/Color products start on a combination that is in stock; others keep the first variant.
@@ -230,62 +230,52 @@ const ProductDetailSheet = () => {
     const desktopContentRef = useRef(null);
     const mobileContentRef = useRef(null);
 
+    // ONLY the photos of the chosen variant (never the photos of the other variants); a variant without photos shows the product photos
     const allImages = useMemo(() => {
         const prod = activeProduct || selectedProduct;
         if (!prod) return [];
-        const images = [];
-        if (prod.mainImage) images.push(prod.mainImage);
-        else if (prod.image) images.push(prod.image);
-
-        if (prod.galleryImages && Array.isArray(prod.galleryImages)) {
-            images.push(...prod.galleryImages);
-        } else if (prod.images && Array.isArray(prod.images)) {
-            const extra = prod.images.filter(img => img !== prod.mainImage && img !== prod.image);
-            images.push(...extra);
-        }
-
-        // Add variant images
-        if (Array.isArray(prod.variants)) {
-            prod.variants.forEach(v => {
-                if (v.images && Array.isArray(v.images)) {
-                    images.push(...v.images);
-                } else if (v.image) {
-                    images.push(v.image);
-                }
-            });
-        }
-
-        // Filter valid images and deduplicate
-        const validImages = images.filter(
-            (img) =>
-                img &&
-                typeof img === "string" &&
-                img.trim().length > 0 &&
-                !img.includes("api-preprod.phonepe.com")
-        );
-        const uniqueImages = [...new Set(validImages)];
-
+        const uniqueImages = variantPhotos(prod, selectedVariant);
         return uniqueImages.length > 0
             ? uniqueImages
             : [
-                prod.mainImage || prod.image || "https://images.unsplash.com/photo-1550989460-0adf9ea622e2?auto=format&fit=crop&q=80&w=400&h=400",
+                "https://images.unsplash.com/photo-1550989460-0adf9ea622e2?auto=format&fit=crop&q=80&w=400&h=400",
             ];
-    }, [activeProduct, selectedProduct]);
+    }, [activeProduct, selectedProduct, selectedVariant]);
 
-    const handleVariantSelect = (v) => {
-        setSelectedVariant(v);
-        const variantImage = (v.images && v.images.length > 0) ? v.images[0] : v.image;
-        if (variantImage) {
-            const imgIndex = allImages.findIndex(img => img === variantImage);
-            if (imgIndex !== -1) {
-                setActiveImageIndex(imgIndex);
-                if (scrollRef.current) {
-                    const width = scrollRef.current.offsetWidth;
-                    scrollRef.current.scrollTo({ left: width * imgIndex, behavior: 'smooth' });
-                }
-            }
+    // photo cards: one small card per variant (its first photo); tapping a card selects that variant
+    const variantCards = useMemo(
+        () => variantPhotoCards(activeProduct || selectedProduct, selectedVariant),
+        [activeProduct, selectedProduct, selectedVariant]
+    );
+
+    // what the small photo row shows: a card per variant when variants have different photos, else the photos of this variant
+    const thumbItems = variantCards.length > 1
+        ? variantCards.map((c) => ({ img: c.image, active: c.active, onClick: () => { if (!c.active) handleVariantSelect(c.variant); } }))
+        : allImages.length > 1
+            ? allImages.map((img, i) => ({ img, active: i === activeImageIndex, onClick: () => goToImage(i) }))
+            : [];
+    const goToImage = (i) => {
+        setActiveImageIndex(i);
+        activeImageIndexRef.current = i;
+        if (scrollRef.current) {
+            const width = scrollRef.current.offsetWidth;
+            scrollRef.current.scrollTo({ left: width * i, behavior: 'smooth' });
         }
     };
+
+    const handleVariantSelect = (v) => {
+        // the photos change to this variant's photos (see the effect below): start at its first photo
+        setSelectedVariant(v);
+        setActiveImageIndex(0);
+        activeImageIndexRef.current = 0;
+    };
+
+    // the photo list changed (another variant): go back to the first photo
+    useEffect(() => {
+        setActiveImageIndex(0);
+        activeImageIndexRef.current = 0;
+        if (scrollRef.current) scrollRef.current.scrollTo({ left: 0, behavior: 'instant' });
+    }, [allImages]);
 
 
 
@@ -1450,22 +1440,22 @@ const ProductDetailSheet = () => {
                                 {/* Main content area: vertical thumbnails + main image */}
                                 <div className="flex-1 flex mt-[64px] mb-3 overflow-hidden">
                                     {/* Vertical thumbnail strip (left side) */}
-                                    {allImages.length > 1 && (
-                                        <div className="flex flex-col gap-2 px-3 py-2 overflow-y-auto no-scrollbar">
-                                            {allImages.slice(0, 5).map((img, i) => (
+                                    {thumbItems.length > 1 && (
+                                        <div className="flex flex-col gap-2 px-3 py-2 overflow-y-auto no-scrollbar" data-testid="photo-cards">
+                                            {thumbItems.slice(0, 6).map((t, i) => (
                                                 <motion.button
                                                     key={i}
                                                     whileHover={{ scale: 1.08 }}
                                                     whileTap={{ scale: 0.95 }}
-                                                    onClick={() => setActiveImageIndex(i)}
+                                                    onClick={t.onClick}
                                                     className={cn(
                                                         'w-[52px] h-[52px] lg:w-14 lg:h-14 rounded-xl overflow-hidden flex-shrink-0 transition-all duration-300 border-2',
-                                                        i === activeImageIndex
+                                                        t.active
                                                             ? 'border-primary shadow-lg shadow-brand-100/60 ring-2 ring-brand-100 bg-white'
                                                             : 'border-gray-200/60 opacity-50 hover:opacity-90 bg-white/60'
                                                     )}
                                                 >
-                                                    <img src={applyCloudinaryTransform(img, IMAGE_PRESETS.ICON)} alt="" loading="lazy" decoding="async" className="w-full h-full object-contain p-1" />
+                                                    <img src={applyCloudinaryTransform(t.img, IMAGE_PRESETS.ICON)} alt="" loading="lazy" decoding="async" className="w-full h-full object-contain p-1" />
                                                 </motion.button>
                                             ))}
                                         </div>
@@ -1965,27 +1955,20 @@ const ProductDetailSheet = () => {
                             </div>
 
                             {/* Thumbnail Row (Mobile) - phones show the colour photo cards below instead (Flipkart style) */}
-                            {allImages.length > 1 && !colorCards && (
-                                <div className="px-5 pt-4 pb-1">
-                                    <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
-                                        {allImages.map((img, i) => (
+                            {thumbItems.length > 1 && !colorCards && (
+                                <div className="px-5 pt-3 pb-0">
+                                    <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1" data-testid="photo-cards">
+                                        {thumbItems.map((t, i) => (
                                             <button
                                                 key={i}
-                                                onClick={() => {
-                                                    setActiveImageIndex(i);
-                                                    if (scrollRef.current) {
-                                                        const width = scrollRef.current.offsetWidth;
-                                                        scrollRef.current.scrollTo({ left: width * i, behavior: 'smooth' });
-                                                    }
-                                                }}
+                                                onClick={t.onClick}
+                                                data-active={t.active ? "true" : "false"}
                                                 className={cn(
-                                                    "w-[65px] h-[65px] flex-shrink-0 rounded-2xl overflow-hidden transition-all duration-300 border-2",
-                                                    i === activeImageIndex
-                                                        ? "border-[#374151] border-[3px] bg-white"
-                                                        : "border-[#4b5563] bg-white"
+                                                    "w-[48px] h-[48px] flex-shrink-0 rounded-xl overflow-hidden transition-all duration-300 border-2 bg-white",
+                                                    t.active ? "border-[#374151] border-[2.5px]" : "border-[#9ca3af]"
                                                 )}
                                             >
-                                                <img src={applyCloudinaryTransform(img, IMAGE_PRESETS.ICON)} alt="" loading="lazy" decoding="async" className="w-full h-full object-contain p-1.5 mix-blend-multiply" />
+                                                <img src={applyCloudinaryTransform(t.img, IMAGE_PRESETS.ICON)} alt="" loading="lazy" decoding="async" className="w-full h-full object-contain p-1 mix-blend-multiply" />
                                             </button>
                                         ))}
                                     </div>

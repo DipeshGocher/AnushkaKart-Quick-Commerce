@@ -11,6 +11,7 @@ import { Button, Dialog, SelectField, TextField } from "../components/ui";
 import BrandPicker from "../product/BrandPicker";
 import MobileDetailsForm from "../product/MobileDetailsForm";
 import GroceryDetailsForm from "../product/GroceryDetailsForm";
+import CustomDetailsForm from "../product/CustomDetailsForm";
 import GroceryVariantRows from "../product/GroceryVariantRows";
 import ParcelSizeFields from "../product/ParcelSizeFields";
 import VariantMatrixEditor from "../product/VariantMatrixEditor";
@@ -18,7 +19,7 @@ import { colors, fonts, radius } from "../theme";
 import { pickImages, fileField } from "../utils/pickImages";
 import { parcelConfirmQuestion, validateParcel } from "../utils/parcel";
 import { checkVariantNumbers } from "../utils/productNumbers";
-import { checkGroceryPhotos, checkGroceryVariants, packPhotoParts, packRowsFromProduct, checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, formTypeOfHeader, lockedAxesFor, templateFor, titleWithBrand } from "../utils/productTemplates";
+import { checkGroceryPhotos, checkGroceryVariants, packPhotoParts, packRowsFromProduct, checkMobileBrand, checkMobileDetails, checkMobilePhotos, checkMobileVariants, checkCustomDetails, checkCustomVariants, formTypeOfHeader, lockedAxesFor, templateOfHeader, titleWithBrand } from "../utils/productTemplates";
 import { frontPhotoField, matrixSubmitParts, optionsStateFromProduct } from "../utils/variantMatrix";
 import { toast } from "../utils/toast";
 
@@ -270,9 +271,13 @@ export default function AddProduct() {
 
   // ----- form type (normal / mobile) and brands
   const formType = formTypeOfHeader(selectedHeader);
-  const template = templateFor(formType);
+  const template = useMemo(() => templateOfHeader(selectedHeader), [selectedHeader]);
   const isMobile = formType === "mobile";
   const isGrocery = formType === "grocery";
+  const isCustom = formType === "custom"; // a form the admin built in the Form Builder
+  const isStandard = !isMobile && !isGrocery && !isCustom;
+  // the photos of the variants are added inside the variant cards (mobile, or a custom form with a photo option like Color)
+  const photosInVariants = isMobile || (isCustom && template.photosInVariants === true);
 
   // grocery: every pack card shows its own photos. Saved packs (links in "images") are turned into photo tiles once.
   useEffect(() => {
@@ -320,7 +325,7 @@ export default function AddProduct() {
 
   const changeHeader = (headerId) => {
     const nextHeader = categories.find((h) => String(h._id || h.id || "") === String(headerId));
-    const nextTemplate = templateFor(formTypeOfHeader(nextHeader));
+    const nextTemplate = templateOfHeader(nextHeader);
     setStepError("");
     setFormData((prev) => ({
       ...prev,
@@ -335,6 +340,8 @@ export default function AddProduct() {
       ...(nextTemplate.defaultReturnable !== false && template.defaultReturnable === false ? { isReturnable: true } : {}),
       // leaving a mobile: its fixed options are not wanted on a normal product
       ...(template.lockedAxes && !nextTemplate.lockedAxes ? { useOptions: false, variantOptions: [], variants: [blankVariant()] } : {}),
+      // from one fixed set of options to another (mobile -> laptop form): the old cards do not fit, start fresh
+      ...(template.lockedAxes && nextTemplate.lockedAxes && template.lockedAxes.map((a) => a.name).join("|") !== nextTemplate.lockedAxes.map((a) => a.name).join("|") ? { variantOptions: [], variants: [] } : {}),
     }));
   };
 
@@ -362,10 +369,12 @@ export default function AddProduct() {
     }
     if (stepId === "general") {
       if (!formData.name.trim()) return isMobile ? "Please write the mobile name (brand and model)." : "Please write the product name.";
+      if (isCustom) return checkCustomDetails(template, formData.specifications);
       return isMobile ? checkMobileDetails(formData) : null;
     }
     if (stepId === "variants") {
       if (isMobile) return checkMobileVariants(formData) || checkMobilePhotos(formData, groupFiles);
+      if (isCustom) return checkCustomVariants(template, formData) || (photosInVariants ? checkMobilePhotos(formData, groupFiles, "product") : null) || matrixSubmitParts(formData, groupFiles).error;
       if (isGrocery) return checkGroceryVariants(formData) || matrixSubmitParts(formData, groupFiles).error || checkGroceryPhotos(formData.variants);
       const matrix = matrixSubmitParts(formData, groupFiles);
       if (matrix.error) return matrix.error;
@@ -382,7 +391,7 @@ export default function AddProduct() {
   };
 
   // a mobile has no separate Photos step: its photos are added inside each variant card
-  const steps = isMobile
+  const steps = photosInVariants
     ? STEPS.filter((st) => st.id !== "media")
     : isGrocery
       ? STEPS.filter((st) => st.id !== "media").map((st) => (st.id === "variants" ? { ...st, label: "Pack Sizes, Price & Photos", short: "Packs" } : st))
@@ -489,7 +498,7 @@ export default function AddProduct() {
       }
 
       // mobile: the seller ticked one NEW variant photo as the front photo -> tell the server which upload it is
-      if (isMobile && formData.useOptions) {
+      if (photosInVariants && formData.useOptions) {
         const field = frontPhotoField({ axes: formData.variantOptions, variants: formData.variants, groupFiles, mainImage: formData.mainImage, mainPhoto: formData.mainPhoto });
         if (field) data.append("mainPhotoField", field);
       }
@@ -731,7 +740,7 @@ export default function AddProduct() {
                   <TextField value={formData.sku} onChangeText={(t) => setFormData((prev) => ({ ...prev, sku: t }))} placeholder="AUTO-GENERATED" autoCapitalize="none" />
                 </Field>
               ) : null}
-              {!isMobile && !isGrocery ? (
+              {isStandard ? (
                 <>
                   <Field label="Shelf Life">
                     <TextField value={formData.shelfLife} onChangeText={(t) => setFormData((prev) => ({ ...prev, shelfLife: t }))} placeholder="e.g. 3 Days, 6 Months" />
@@ -743,12 +752,12 @@ export default function AddProduct() {
                     <TextField value={formData.fssaiLicense} onChangeText={(t) => setFormData((prev) => ({ ...prev, fssaiLicense: t }))} placeholder="e.g. 100123..." />
                   </Field>
                 </>
-              ) : (
-                <MobileDetailsForm formData={formData} setFormData={setFormData} />
-              )}
+              ) : null}
+              {isMobile ? <MobileDetailsForm formData={formData} setFormData={setFormData} /> : null}
               {isGrocery ? <GroceryDetailsForm formData={formData} setFormData={setFormData} /> : null}
+              {isCustom ? <CustomDetailsForm template={template} formData={formData} setFormData={setFormData} /> : null}
 
-              {!isMobile && !isGrocery ? (
+              {isStandard ? (
                 <View style={s.more}>
                   <View style={{ gap: 4 }}>
                     <Text style={s.moreTitle}>More Details</Text>
@@ -905,17 +914,24 @@ export default function AddProduct() {
           {modalTab === "variants" && formData.useOptions && !isGrocery ? (
             <VariantMatrixEditor
               locked={Boolean(template.lockedAxes)}
-              priceLabel={isMobile ? "Actual price (MRP)" : "Price"}
-              saleLabel={isMobile ? "Selling price" : "Sale price"}
-              title={isMobile ? "Phone variants" : "Product Options"}
-              subtitle={isMobile ? "Fill one card for each version of the phone you sell. For another RAM, Storage or Color, press Add another variant." : "Tap what changes (Size, Color...), add the values, then fill price and stock. Combinations appear by themselves."}
+              suggestions={isCustom ? template.suggestions : null}
+              priceLabel={isMobile || isCustom ? "Actual price (MRP)" : "Price"}
+              saleLabel={isMobile || isCustom ? "Selling price" : "Sale price"}
+              title={isMobile ? "Phone variants" : isCustom ? "Variants" : "Product Options"}
+              subtitle={
+                isMobile
+                  ? "Fill one card for each version of the phone you sell. For another RAM, Storage or Color, press Add another variant."
+                  : isCustom
+                    ? `Fill one card for each version you sell. For another ${template.lockedAxes.map((a) => a.name).join(", ").replace(/, ([^,]*)$/, " or $1")}, press Add another variant.`
+                    : "Tap what changes (Size, Color...), add the values, then fill price and stock. Combinations appear by themselves."
+              }
               axes={formData.variantOptions}
               variants={formData.variants}
               groupFiles={groupFiles}
               setGroupFiles={setGroupFiles}
               mainImage={formData.mainImage || ""}
               mainPhoto={formData.mainPhoto}
-              onFrontChange={isMobile ? (patch) => setFormData((prev) => ({ ...prev, ...patch })) : undefined}
+              onFrontChange={photosInVariants ? (patch) => setFormData((prev) => ({ ...prev, ...patch })) : undefined}
               onChange={({ variantOptions, variants }) => setFormData((prev) => ({ ...prev, variantOptions, variants }))}
               onSwitchToSimple={() => setFormData((prev) => ({ ...prev, useOptions: false, variantOptions: [] }))}
             />

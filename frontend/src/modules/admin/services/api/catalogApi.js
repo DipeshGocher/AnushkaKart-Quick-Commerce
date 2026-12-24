@@ -19,6 +19,9 @@ export const adminCatalogApi = {
     updateCategory: (id, formData) =>
         axiosInstance.put(`/admin/categories/${id}`, formData),
     deleteCategory: (id) => axiosInstance.delete(`/admin/categories/${id}`),
+    // Form Builder: the custom Add Product form of a header category
+    saveProductForm: (id, form) => axiosInstance.put(`/admin/categories/${id}/product-form`, form),
+    removeProductForm: (id) => axiosInstance.delete(`/admin/categories/${id}/product-form`),
     // Brand master (one brand = one Brand Store page for customers)
     getPublicBrands: (headerId) => axiosInstance.get('/brands', { params: { headerId, _t: Date.now() } }),
     getBrands: (params) => axiosInstance.get('/admin/brands', { params: { ...params, _t: Date.now() } }),
@@ -43,10 +46,8 @@ export const adminCatalogApi = {
     rejectProductModeration: (id, data = {}) =>
         axiosInstance.patch(`/products/moderation/${id}/reject`, data),
     createProduct: (formData) => axiosInstance.post('/products', formData),
-    updateProduct: (id, formData) =>
-        axiosInstance.put(`/products/${id}`, formData),
-    deleteProduct: (id) => axiosInstance.delete(`/products/${id}`),
-    bulkDeleteProducts: (productIds) => axiosInstance.post("/products/bulk-delete", { productIds }),
+    // the admin can only hide / show a seller's product (no edit, no delete)
+    setProductHidden: (id, hidden) => axiosInstance.patch(`/products/${id}/visibility`, { hidden }),
 
     // Dynamic Attributes Management
     getAttributes: (params) => axiosInstance.get('/attributes', { params }),

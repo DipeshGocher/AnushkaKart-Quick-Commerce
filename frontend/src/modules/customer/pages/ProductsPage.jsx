@@ -473,13 +473,16 @@ const ProductsPage = () => {
         </div>
 
         {isLoading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
-              <div key={i} className="flex flex-col animate-pulse">
-                <div className="w-full rounded-[12px] bg-[#F0F0F0]" style={{ aspectRatio: '0.88' }} />
-                <div className="mt-2.5 h-3.5 bg-slate-100 rounded-md w-3/4" />
-                <div className="mt-2 h-4 bg-slate-100 rounded-md w-1/2" />
-                <div className="mt-1.5 h-3.5 bg-slate-100 rounded-md w-2/3" />
+          <div className="max-w-3xl mx-auto flex flex-col">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="flex flex-row gap-3 py-3 border-b border-slate-100 animate-pulse">
+                <div className="w-[128px] shrink-0 rounded-[12px] bg-[#F0F0F0]" style={{ aspectRatio: '0.9' }} />
+                <div className="flex-1 min-w-0">
+                  <div className="mt-1 h-3.5 bg-slate-100 rounded-md w-11/12" />
+                  <div className="mt-2 h-3.5 bg-slate-100 rounded-md w-2/3" />
+                  <div className="mt-3 h-4 bg-slate-100 rounded-md w-1/3" />
+                  <div className="mt-3 h-4 bg-slate-100 rounded-md w-1/2" />
+                </div>
               </div>
             ))}
           </div>
@@ -508,12 +511,14 @@ const ProductsPage = () => {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
+            {/* one product per row: picture on the left, details on the right (the category chips above stay as they are) */}
+            <div className="max-w-3xl mx-auto flex flex-col" data-testid="product-rows">
               {products.map((product, idx) => (
                 <ProductCard
                   key={product.id || product._id}
                   product={product}
                   priority={idx < 4}
+                  layout="row"
                 />
               ))}
             </div>

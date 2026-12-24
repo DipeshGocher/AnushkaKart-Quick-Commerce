@@ -6,13 +6,12 @@ import { Image } from "../components/Img";
 import { Archive, Box, CheckCircle2, Filter, Pencil, Plus, Trash2, AlertCircle, Check } from "lucide-react-native";
 import { sellerApi } from "../api/sellerApi";
 import { apiErrorMessage } from "../api/client";
-import BulkUploadModal from "../components/BulkUploadModal";
 import Page from "../components/Page";
 import { Pagination, SearchBox } from "../components/extras";
 import { Button, Dialog, SelectField, Sheet, VariantBadge } from "../components/ui";
 import { colors, fonts, radius } from "../theme";
 import { applyCloudinaryTransform } from "../utils/imageUtils";
-import { draftReasonLabel } from "../utils/bulkReport";
+import { draftReasonLabel } from "../utils/draftReason";
 import { toast } from "../utils/toast";
 
 const PAGE_SIZE = 20;
@@ -40,7 +39,8 @@ const lowThreshold = (product) => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
 };
 
-const StatusBadge = memo(function StatusBadge({ status, stock, draftReasons }) {
+const StatusBadge = memo(function StatusBadge({ status, stock, draftReasons, hiddenByAdmin }) {
+  if (hiddenByAdmin) return <VariantBadge variant="gray" label="Hidden by admin" />;
   if (Array.isArray(draftReasons) && draftReasons.length > 0) {
     return (
       <View style={s.draft}>
@@ -79,7 +79,7 @@ const ProductRow = memo(function ProductRow({ p, onEdit, onDelete, onViewVariant
       </View>
       <View style={s.footRow}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, flexWrap: "wrap" }}>
-          <StatusBadge status={p.status} stock={p.stock} draftReasons={p.draftReasons} />
+          <StatusBadge status={p.status} stock={p.stock} draftReasons={p.draftReasons} hiddenByAdmin={p.hiddenByAdmin} />
           {p.variants?.length > 0 ? (
             <Pressable onPress={() => onViewVariants(p)}>
               <VariantBadge variant="primary" label={`${p.variants.length} VARIANTS`} textStyle={{ fontFamily: fonts.bold }} />
@@ -136,7 +136,6 @@ export default function ProductManagement() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [itemToDelete, setItemToDelete] = useState(null);
   const [viewingVariants, setViewingVariants] = useState(null);
-  const [isBulkOpen, setIsBulkOpen] = useState(false);
   const reqId = useRef(0);
 
   const fetchProducts = useCallback(
@@ -273,7 +272,6 @@ export default function ProductManagement() {
   return (
     <Page title="Product List" subtitle="Track your items, prices, and how many are left in stock." onRefresh={() => fetchProducts(page)}>
       <View style={{ gap: 10 }}>
-        <Button title="Bulk Upload (Excel)" variant="outline" onPress={() => setIsBulkOpen(true)} />
         <Button title="Add New Product" icon={Plus} variant="dark" onPress={() => router.push("/products/add")} />
       </View>
 
@@ -351,7 +349,6 @@ export default function ProductManagement() {
 
       <Pagination page={page} totalPages={totalPages} total={total} onPageChange={(p) => fetchProducts(p)} loading={isLoading} />
 
-      <BulkUploadModal isOpen={isBulkOpen} onClose={() => setIsBulkOpen(false)} onSaved={() => fetchProducts(1)} />
 
       {/* filters */}
       <Sheet visible={isFilterOpen} onClose={() => setIsFilterOpen(false)} title="Filters">

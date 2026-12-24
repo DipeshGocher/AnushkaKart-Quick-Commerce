@@ -18,6 +18,7 @@ import {
   Filter,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 import { adminApi } from "../../services/adminApi";
 import { toast } from "sonner";
 import { applyCloudinaryTransform } from "@/core/utils/imageUtils";
@@ -67,6 +68,8 @@ const FORM_OPTIONS = [
   { value: "mobile", label: "📱 Mobile form", description: "For mobile phones: brand from your list, RAM / Storage / Color with selling price and actual price (MRP), key details like display, camera and battery, and New or Refurbished." },
   { value: "grocery", label: "🛒 Grocery form", description: "For atta, oil, spices, dry fruits and other grocery: the seller adds pack sizes (250 g, 500 g, 1 kg...) and each pack has its own actual price (MRP), selling price and stock. Not returnable by default." },
 ];
+// shown only for a header that already has a form from the Form Builder
+const CUSTOM_FORM_OPTION = { value: "custom", label: "🧩 Custom form (made in Form Builder)", description: "A form you designed yourself in the Form Builder. Open the Form Builder to change it or to go back to the Normal form." };
 const DELIVERY_OPTIONS = [
   { value: "quick_only", label: "⚡ Fast local delivery only", description: "Delivered by your own riders in about 15 minutes, only inside your local delivery area. Customers outside the area cannot order these. Good for milk, vegetables and other fresh items." },
   { value: "both", label: "🚚 Local delivery + courier to everywhere", description: "Your own riders deliver inside the local area. For everywhere else, a courier (Shiprocket) delivers and the customer pays the shipping. Good for mobiles, clothes and gadgets." },
@@ -144,6 +147,7 @@ const HeaderCategories = () => {
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const navigate = useNavigate();
   const imageInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
@@ -442,7 +446,7 @@ const HeaderCategories = () => {
       trustBadges: Array.isArray(item.trustBadges) ? item.trustBadges : [],
       deliveryMode: item.deliveryMode || "both",
       financeEnabled: item.financeEnabled === true,
-      productFormType: ["mobile", "grocery"].includes(item.productFormType) ? item.productFormType : "standard",
+      productFormType: ["mobile", "grocery"].includes(item.productFormType) ? item.productFormType : item.productFormType === "custom" && item.customForm ? "custom" : "standard",
     });
     setIsAddModalOpen(true);
   };
@@ -463,6 +467,13 @@ const HeaderCategories = () => {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => navigate("/admin/categories/product-form")}
+            data-testid="open-form-builder"
+            className="flex items-center gap-2 bg-white text-gray-800 border border-gray-300 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+          >
+            Create Category Form
+          </button>
           <button
             onClick={() => setBulkOpen(true)}
             data-testid="open-bulk-category"
@@ -1005,10 +1016,21 @@ const HeaderCategories = () => {
                     <FormCard title="Add Product form" hint="What does the seller fill when adding a product in this category?">
                       <DropdownChoice
                         testId="product-form-type"
-                        value={["mobile", "grocery"].includes(formData.productFormType) ? formData.productFormType : "standard"}
+                        value={["mobile", "grocery", "custom"].includes(formData.productFormType) ? formData.productFormType : "standard"}
                         onChange={(v) => setFormData({ ...formData, productFormType: v })}
-                        options={FORM_OPTIONS}
+                        options={formData.productFormType === "custom" ? [...FORM_OPTIONS, CUSTOM_FORM_OPTION] : FORM_OPTIONS}
                       />
+                      <p className="text-xs text-gray-500">
+                        Laptop, accessories or something else?{" "}
+                        <button
+                          type="button"
+                          data-testid="open-builder-from-form"
+                          onClick={() => navigate(editingItem ? `/admin/categories/product-form?header=${editingItem._id || editingItem.id}` : "/admin/categories/product-form")}
+                          className="font-bold text-blue-600 underline"
+                        >
+                          Design your own form in the Form Builder
+                        </button>
+                      </p>
                     </FormCard>
 
                     {/* Charges */}

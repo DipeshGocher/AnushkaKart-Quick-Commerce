@@ -59,8 +59,14 @@ const categorySchema = new mongoose.Schema(
     // each with its own MRP, selling price and stock; not returnable by default). Every other header uses the normal form.
     productFormType: {
       type: String,
-      enum: ["standard", "mobile", "grocery"],
+      enum: ["standard", "mobile", "grocery", "custom"],
       default: "standard",
+    },
+    // Header categories only: the form built by the admin in the Form Builder ("custom" form type).
+    // { fields: [{ label, type: text|dropdown|yesno, options, required }], variantOptions: [{ name, values, hasImages }] }
+    customForm: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
     },
     // Header categories only (e.g. Mobile): show the EMI / finance calculator on their products.
     financeEnabled: {

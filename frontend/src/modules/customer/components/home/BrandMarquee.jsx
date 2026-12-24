@@ -7,7 +7,7 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "@/core/utils/imageUtils
 // background colour and can hide it: Admin CMS > Page Content > Home Page > Brand Strip). It pauses while the mouse is on it.
 let cached = null;
 let cachedAt = 0;
-const SECONDS_PER_LOGO = 1.25;
+const SECONDS_PER_LOGO = 1.7; // the logos are bigger now, so a little more time per logo keeps the speed the same
 const isHex = (v) => typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim());
 
 export default function BrandMarquee({ config }) {
@@ -37,7 +37,7 @@ export default function BrandMarquee({ config }) {
   if (hidden || brands.length === 0) return null;
   const bg = isHex(config?.bgColor) ? config.bgColor.trim() : "#F1F5F9";
   // two identical halves: the strip moves by exactly one half, then starts again without a jump
-  const repeats = Math.max(1, Math.ceil(14 / brands.length));
+  const repeats = Math.max(1, Math.ceil(10 / brands.length));
   const half = Array.from({ length: repeats }).flatMap(() => brands);
 
   const renderHalf = (suffix) =>
@@ -47,7 +47,7 @@ export default function BrandMarquee({ config }) {
         type="button"
         aria-label={b.name}
         onClick={() => navigate(`/brand/${b.slug}`)}
-        className="mr-3.5 flex h-[40px] w-[76px] shrink-0 items-center justify-center cursor-pointer md:h-[48px] md:w-[92px] md:mr-5"
+        className="mr-4 flex h-[64px] w-[116px] shrink-0 items-center justify-center cursor-pointer md:h-[76px] md:w-[144px] md:mr-6"
       >
         <img src={applyCloudinaryTransform(b.logo, IMAGE_PRESETS.CATEGORY_TILE)} alt={b.name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
       </button>

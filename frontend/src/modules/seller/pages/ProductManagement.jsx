@@ -20,11 +20,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { sellerApi } from "../services/sellerApi";
 import { toast } from "sonner";
 import Pagination from "@shared/components/ui/Pagination";
-import BulkUploadModal from "../components/BulkUploadModal";
-import { draftReasonLabel } from "@shared/utils/bulkReport";
+import { draftReasonLabel } from "@shared/utils/draftReason";
 import { applyCloudinaryTransform } from "@/core/utils/imageUtils";
 
-const SellerStatusBadge = React.memo(function SellerStatusBadge({ status, stock, draftReasons }) {
+const SellerStatusBadge = React.memo(function SellerStatusBadge({ status, stock, draftReasons, hiddenByAdmin }) {
+  if (hiddenByAdmin) return <Badge variant="gray" className="text-[10px] px-2 py-0.5" data-testid="hidden-by-admin">Hidden by admin</Badge>;
   if (Array.isArray(draftReasons) && draftReasons.length > 0) {
     return (
       <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800" data-testid="draft-badge" title="Hidden from customers until complete">
@@ -124,7 +124,7 @@ const SellerProductTableRow = React.memo(function SellerProductTableRow({ p, onE
       </td>
       <td className="px-6 py-4 text-center">
         <div className="flex flex-col items-center justify-center">
-          <SellerStatusBadge status={p.status} stock={p.stock} draftReasons={p.draftReasons} />
+          <SellerStatusBadge status={p.status} stock={p.stock} draftReasons={p.draftReasons} hiddenByAdmin={p.hiddenByAdmin} />
         </div>
       </td>
       <td className="px-6 py-4 text-right">
@@ -192,7 +192,6 @@ const ProductManagement = () => {
   const [itemToDelete, setItemToDelete] = useState(null);
   const [viewingVariants, setViewingVariants] = useState(null);
   const [isVariantsViewModalOpen, setIsVariantsViewModalOpen] = useState(false);
-  const [isBulkOpen, setIsBulkOpen] = useState(false);
 
   const fetchProducts = async (requestedPage = 1) => {
     setIsLoading(true);
@@ -415,7 +414,6 @@ const ProductManagement = () => {
 
   return (
     <div className="space-y-6 pb-16">
-      <BulkUploadModal isOpen={isBulkOpen} onClose={() => setIsBulkOpen(false)} onSaved={() => fetchProducts(1)} />
 
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -432,13 +430,6 @@ const ProductManagement = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            data-testid="bulk-upload-btn"
-            onClick={() => setIsBulkOpen(true)}
-            className="flex items-center gap-2 border border-slate-300 bg-white text-slate-800 px-4 py-2 rounded-xl hover:bg-slate-50 transition-colors">
-            Bulk Upload (Excel)
-          </button>
           <button
             onClick={() => navigate("/seller/products/add")}
             className="flex items-center gap-2 bg-black text-primary-foreground px-4 py-2 rounded-xl hover:bg-slate-800 transition-colors">

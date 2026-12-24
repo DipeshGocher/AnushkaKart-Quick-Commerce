@@ -370,11 +370,41 @@ export function pickVariantAfterTap(product, currentSelection, axisName, value) 
   return best;
 }
 
-/** Photos for the selected variant (its colour photos), falling back to product images. */
+const isPhotoUrl = (u) => typeof u === "string" && u.trim().length > 0 && !u.includes("api-preprod.phonepe.com");
+
+/** The photos of ONE variant only (its own list, else its single image); [] when it has none. */
+export function ownVariantPhotos(variant) {
+  const list = Array.isArray(variant?.images) ? variant.images : [];
+  const own = list.filter(isPhotoUrl);
+  if (own.length) return [...new Set(own)];
+  return isPhotoUrl(variant?.image) ? [variant.image] : [];
+}
+
+/**
+ * Photos shown for the selected variant: ONLY its own photos (the photos of other variants never appear in the
+ * slider). A variant without photos shows the product's photos (main + gallery).
+ */
 export function variantPhotos(product, variant) {
-  const own = (variant?.images || []).filter(Boolean);
+  const own = ownVariantPhotos(variant);
   if (own.length) return own;
-  return [product?.mainImage, ...(product?.galleryImages || [])].filter(Boolean);
+  const shared = [product?.mainImage || product?.image, ...(Array.isArray(product?.galleryImages) ? product.galleryImages : [])].filter(isPhotoUrl);
+  return [...new Set(shared)];
+}
+
+/**
+ * One photo card per variant (its first photo), like the colour cards of a phone. Tapping a card selects that variant.
+ * Variants that share the same first photo give one card. Needs 2 or more different cards, else [].
+ * Each card: { image, variant, active } (active = the card of the selected variant).
+ */
+export function variantPhotoCards(product, selectedVariant) {
+  const seen = new Map();
+  for (const v of product?.variants || []) {
+    const first = ownVariantPhotos(v)[0];
+    if (first && !seen.has(first)) seen.set(first, v);
+  }
+  const selectedFirst = selectedVariant ? ownVariantPhotos(selectedVariant)[0] : "";
+  const cards = [...seen].map(([image, variant]) => ({ image, variant, active: image === selectedFirst }));
+  return cards.length >= 2 ? cards : [];
 }
 
 /**

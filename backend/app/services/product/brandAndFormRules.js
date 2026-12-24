@@ -14,6 +14,7 @@ import mongoose from "mongoose";
 import Brand from "../../models/brand.js";
 import Category from "../../models/category.js";
 import { ProductRuleError } from "./productRules.js";
+import { isUsableCustomForm } from "./customFormRules.js";
 
 export const MOBILE_AXES = ["RAM", "Storage", "Color"];
 export const MOBILE_REQUIRED_SPECS = ["Display", "Camera", "Battery"];
@@ -25,12 +26,20 @@ const key = (v) => text(v).toLowerCase();
 const isId = (v) => mongoose.Types.ObjectId.isValid(String(v || ""));
 const num = (v) => (v === "" || v == null ? NaN : Number(v));
 
-/** "mobile" | "grocery" | "standard" for this header category */
+/** { formType: "mobile" | "grocery" | "custom" | "standard", customForm } for this header category */
+export async function headerFormOf(headerId) {
+  if (!isId(headerId)) return { formType: "standard", customForm: null };
+  const header = await Category.findById(headerId).select("productFormType type customForm").lean();
+  if (header?.type !== "header") return { formType: "standard", customForm: null };
+  if (header.productFormType === "mobile" || header.productFormType === "grocery") return { formType: header.productFormType, customForm: null };
+  // a custom form only counts when it was really saved (an empty one would let every product through)
+  if (header.productFormType === "custom" && isUsableCustomForm(header.customForm)) return { formType: "custom", customForm: header.customForm };
+  return { formType: "standard", customForm: null };
+}
+
+/** "mobile" | "grocery" | "custom" | "standard" for this header category */
 export async function headerFormTypeOf(headerId) {
-  if (!isId(headerId)) return "standard";
-  const header = await Category.findById(headerId).select("productFormType type").lean();
-  if (header?.type !== "header") return "standard";
-  return header.productFormType === "mobile" || header.productFormType === "grocery" ? header.productFormType : "standard";
+  return (await headerFormOf(headerId)).formType;
 }
 
 /* ------------------------------------------------------------------------------------------------ brand */

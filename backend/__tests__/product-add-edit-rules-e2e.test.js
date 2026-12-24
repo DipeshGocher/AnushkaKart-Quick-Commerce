@@ -177,14 +177,14 @@ const ONE_PX = { filename: "p.jpg", contentType: "image/jpeg" };
       expect(saved.isFeatured).toBe(true);
     });
 
-    it("a seller cannot change them when editing; an admin can", async () => {
+    it("a seller cannot change them when editing; an admin cannot edit a product at all", async () => {
       const p = await created(s1, { name: "Edit promo" });
       expect((await edit(s1, p._id, { name: "Edit promo", isTopDeal: "true", isFeatured: "true" })).status).toBe(200);
       let saved = await row(p._id);
       expect([saved.isTopDeal, saved.isFeatured]).toEqual([false, false]);
-      expect((await edit("admin", p._id, { isTopDeal: "true" })).status).toBe(200);
-      saved = await row(p._id);
-      expect(saved.isTopDeal).toBe(true);
+      expect((await edit("admin", p._id, { isTopDeal: "true" })).status).toBe(403);
+      expect((await row(p._id)).isTopDeal).toBe(false);
+      await Product.updateOne({ _id: p._id }, { $set: { isTopDeal: true } });
       // and an edit by the seller does not take it away
       expect((await edit(s1, p._id, { name: "Edit promo", isTopDeal: "false", price: "120" })).status).toBe(200);
       expect((await row(p._id)).isTopDeal).toBe(true);
@@ -594,11 +594,54 @@ const ONE_PX = { filename: "p.jpg", contentType: "image/jpeg" };
       expect([saved.name, saved.price, saved.salePrice, saved.stock, saved.status, saved.slug]).toEqual(["Full Flow 2", 250, 200, 9, "active", "full-flow"]);
     });
 
-    it("another seller cannot edit it; an admin can", async () => {
+    it("another seller cannot edit it; the admin cannot edit or delete it either", async () => {
       const p = await created(s1, { name: "Mine" });
       expect((await edit(s2, p._id, { price: "5" })).status).toBe(404);
-      expect((await edit("admin", p._id, { price: "55" })).status).toBe(200);
-      expect((await row(p._id)).price).toBe(55);
+      const e = await edit("admin", p._id, { price: "55" });
+      expect(e.status).toBe(403);
+      expect(e.body.message).toMatch(/Hide \/ Show/);
+      expect((await row(p._id)).price).toBe(100);
+      expect((await request(app).delete(`/api/products/${p._id}`).set("Authorization", adminTok)).status).toBe(403);
+      expect((await request(app).post("/api/products/bulk-delete").set("Authorization", adminTok).send({ productIds: [String(p._id)] })).status).toBe(403);
+      expect(await row(p._id)).toBeTruthy();
+    });
+
+    it("the admin hides a product (customers lose it, seller can not turn it on) and shows it again", async () => {
+      const p = await created(s1, { name: "Hide me" });
+      const vis = (who, id, hidden) => request(app).patch(`/api/products/${id}/visibility`).set("Authorization", who === "admin" ? adminTok : tok(who._id)).send({ hidden });
+      expect((await vis(s1, p._id, true)).status).toBe(403); // a seller can not use it
+      const hide = await vis("admin", p._id, true);
+      expect(hide.status).toBe(200);
+      let saved = await row(p._id);
+      expect([saved.status, saved.hiddenByAdmin]).toEqual(["inactive", true]);
+      // customers: not in the list, not on the product page (inactive)
+      const list = await request(app).get("/api/products");
+      expect(JSON.stringify(list.body)).not.toContain("Hide me");
+      // the seller cannot switch it back on, but can still edit other things
+      const on = await edit(s1, p._id, { status: "active" });
+      expect(on.status).toBe(403);
+      expect(on.body.message).toMatch(/admin has hidden/i);
+      expect((await edit(s1, p._id, { name: "Hide me", price: "120" })).status).toBe(200);
+      expect((await row(p._id)).hiddenByAdmin).toBe(true);
+      // a seller cannot send hiddenByAdmin=false by hand
+      await edit(s1, p._id, { hiddenByAdmin: "false" });
+      expect((await row(p._id)).hiddenByAdmin).toBe(true);
+      // show again
+      expect((await vis("admin", p._id, false)).status).toBe(200);
+      saved = await row(p._id);
+      expect([saved.status, saved.hiddenByAdmin]).toEqual(["active", false]);
+      // showing a product that is not hidden is refused
+      expect((await vis("admin", p._id, false)).status).toBe(400);
+    });
+
+    it("a hidden product that has no photo stays off sale after Show", async () => {
+      const p = await created(s1, { name: "No photo later" });
+      await request(app).patch(`/api/products/${p._id}/visibility`).set("Authorization", adminTok).send({ hidden: true });
+      await Product.updateOne({ _id: p._id }, { $set: { mainImage: "", galleryImages: [], variants: [] } });
+      const res = await request(app).patch(`/api/products/${p._id}/visibility`).set("Authorization", adminTok).send({ hidden: false });
+      expect(res.status).toBe(200);
+      const saved = await row(p._id);
+      expect([saved.status, saved.hiddenByAdmin]).toEqual(["inactive", false]);
     });
 
     it("the product always belongs to the logged-in seller, whatever the form says", async () => {

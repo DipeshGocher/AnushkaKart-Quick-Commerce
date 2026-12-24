@@ -14,7 +14,10 @@ import { fonts } from "../theme";
 
 // Flipkart style product card (web components/shared/ProductCard.jsx): grey image box (aspect 0.88),
 // rating badge, brand + title on ONE line, variant text, discount / MRP / price.
-function ProductCard({ product, style }) {
+// layout="row": one product per row - picture on the left, details on the right (Flipkart list style); used by the
+// Products screen and the search results. The default grid card is unchanged.
+function ProductCard({ product, style, layout = "grid" }) {
+  const isRow = layout === "row";
   const router = useRouter();
   const { isAuthenticated } = useAuth();
   const { toggleWishlist, isInWishlist } = useWishlist();
@@ -52,8 +55,8 @@ function ProductCard({ product, style }) {
   }, [isAuthenticated, router, toggleWishlist, product]);
 
   return (
-    <Pressable onPress={() => openProduct(product)} style={[styles.card, style]}>
-      <View style={[styles.imageBox, isRefurbished && { paddingBottom: 30 }]}>
+    <Pressable onPress={() => openProduct(product)} style={[styles.card, isRow && styles.cardRow, style]}>
+      <View style={[styles.imageBox, isRow && styles.imageBoxRow, isRefurbished && { paddingBottom: 30 }]}>
         {deliveryBadge && deliveryBadge.type === "unserviceable" ? (
           <View style={[styles.stockBadge, { backgroundColor: "#EF4444" }]}>
             <Text style={styles.stockBadgeText}>{(deliveryBadge.label || "❌ Out of Zone").toUpperCase()}</Text>
@@ -89,7 +92,7 @@ function ProductCard({ product, style }) {
           <View style={styles.refurb}>
             <Text style={styles.refurbText}>REFURBISHED</Text>
           </View>
-        ) : (
+        ) : isRow ? null : (
           <View style={styles.rating}>
             <Text style={styles.ratingVal}>{ratingVal}</Text>
             <Star size={10} color="#008F5A" fill="#008F5A" />
@@ -98,7 +101,8 @@ function ProductCard({ product, style }) {
         )}
       </View>
 
-      <Text numberOfLines={1} style={styles.title}>
+      <View style={isRow ? styles.info : undefined}>
+      <Text numberOfLines={isRow ? 2 : 1} style={[styles.title, isRow && { marginTop: 2 }]}>
         {!!brandName && <Text style={styles.brand}>{`${brandName} `}</Text>}
         {product?.name}
       </Text>
@@ -108,6 +112,14 @@ function ProductCard({ product, style }) {
         </Text>
       )}
 
+      {isRow && !isRefurbished ? (
+        <View style={styles.ratingRow}>
+          <Text style={styles.ratingVal}>{ratingVal}</Text>
+          <Star size={10} color="#008F5A" fill="#008F5A" />
+          <Text style={styles.ratingCount}>{`(${reviewCount})`}</Text>
+        </View>
+      ) : null}
+
       <View style={styles.priceRow}>
         {hasDiscount && discountPercent > 0 && <Text style={styles.discount}>{`↓${discountPercent}%`}</Text>}
         {hasDiscount && <Text style={styles.mrp}>{formatPrice(originalPrice).replace("₹", "")}</Text>}
@@ -116,12 +128,17 @@ function ProductCard({ product, style }) {
 
       {isLowStock && <Text style={[styles.stockLine, { color: "#D97706" }]}>{`Hurry, only ${totalStock} left in stock!`}</Text>}
       {isSoldOut && <Text style={[styles.stockLine, { color: "#E11D48" }]}>Sold Out</Text>}
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: { backgroundColor: "#FFFFFF" },
+  cardRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F1F5F9" },
+  imageBoxRow: { width: 128 },
+  info: { flex: 1, minWidth: 0 },
+  ratingRow: { marginTop: 6, alignSelf: "flex-start", paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, backgroundColor: "#F5F5F5", flexDirection: "row", alignItems: "center", gap: 4 },
   imageBox: { width: "100%", aspectRatio: 0.88, padding: 8, borderRadius: 12, backgroundColor: "#F0F0F0", overflow: "hidden", alignItems: "center", justifyContent: "center" },
   image: { width: "100%", height: "100%" },
   noImage: { fontSize: 12, color: "#CBD5E1", fontFamily: fonts.regular },

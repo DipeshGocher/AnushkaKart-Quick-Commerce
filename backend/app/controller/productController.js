@@ -9,7 +9,8 @@ import { handleResponse } from "../utils/helper.js";
 import { buildVariantMatrix, normalizeOptions, mergeUploadedImages } from "../utils/variantMatrix.js";
 import { computeDraftReasons, publishBlockedMessage } from "../utils/draftCheck.js";
 import { checkParcelInput } from "../utils/parcelCheck.js";
-import { applyBrandRules, checkMobileProduct, checkGroceryProduct, cleanRefurbishedDetails, headerFormTypeOf } from "../services/product/brandAndFormRules.js";
+import { applyBrandRules, checkMobileProduct, checkGroceryProduct, cleanRefurbishedDetails, headerFormOf } from "../services/product/brandAndFormRules.js";
+import { checkCustomProduct } from "../services/product/customFormRules.js";
 import {
   ProductRuleError,
   coercePricing,
@@ -795,7 +796,7 @@ export const getProducts = async (req, res) => {
       const [rawProducts, total, activeCount, lowStockCount, outOfStockCount] = await Promise.all([
         Product.find(finalQuery)
           .select(
-            "name slug description sku price salePrice stock brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
+            "name slug description sku price salePrice stock brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole hiddenByAdmin isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
           )
           // No .populate() — names resolved via cache-backed entityNameCache
           .sort(sortQuery)
@@ -1109,7 +1110,7 @@ export const getSellerProducts = async (req, res) => {
     ] = await Promise.all([
       Product.find(query)
         .select(
-          "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
+          "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole hiddenByAdmin isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
         )
         .populate("headerId", "name slug trustBadges")
         .populate("categoryId", "name slug trustBadges")
@@ -1245,7 +1246,7 @@ export const createProduct = async (req, res) => {
     productData.categoryId = checkedCategories.categoryId;
     productData.subcategoryId = checkedCategories.subcategoryId;
     // The brand must be one of the Brand master made for this header (a mobile always needs one)
-    const formType = await headerFormTypeOf(productData.headerId);
+    const { formType, customForm } = await headerFormOf(productData.headerId);
     await applyBrandRules(productData, { headerId: productData.headerId, formType });
     if (!hasMatrixInput(productData)) {
       // Size/Color products get their price and stock from the combinations (checked again below)
@@ -1522,6 +1523,12 @@ export const createProduct = async (req, res) => {
       checkGroceryProduct(productData);
     }
 
+    // A header with a form built by the admin: its detail fields and variant options must be filled
+    if (formType === "custom") {
+      productData.conditionType = "new";
+      checkCustomProduct(productData, customForm);
+    }
+
     // Final price / stock check (also covers the Size/Color combinations)
     const finalPriceError = validatePricing(productData);
     if (finalPriceError) {
@@ -1603,6 +1610,62 @@ export const createProduct = async (req, res) => {
   }
 };
 
+const ADMIN_NO_EDIT_MESSAGE = "A product belongs to its seller. The admin can not edit or delete it: use Hide / Show.";
+const HIDDEN_BY_ADMIN_MESSAGE = "The admin has hidden this product, so it can not be made Active. Please contact the admin.";
+
+/* ===============================
+   HIDE / SHOW (admin only)
+   Hide = customers can not see or buy it; the seller's data stays as it was. Show = back on sale.
+================================ */
+export const setProductHidden = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return handleResponse(res, 400, "Valid product ID is required");
+    }
+    const hide = req.body?.hidden === true || String(req.body?.hidden).toLowerCase() === "true";
+    const product = await Product.findOne({ _id: id, isDeleted: { $ne: true } });
+    if (!product) return handleResponse(res, 404, "Product not found");
+
+    let update;
+    if (hide) {
+      update = { status: "inactive", hiddenByAdmin: true, hiddenByAdminAt: new Date() };
+    } else {
+      if (!product.hiddenByAdmin) {
+        return handleResponse(res, 400, "This product is not hidden by the admin.");
+      }
+      // back on sale only if it can be public (photo + parcel size); otherwise it stays a draft of the seller
+      const missing = computeDraftReasons(product.toObject());
+      update = { hiddenByAdmin: false, hiddenByAdminAt: null, status: missing.length === 0 ? "active" : "inactive" };
+    }
+    const saved = await Product.findByIdAndUpdate(id, { $set: update }, { new: true });
+
+    await enqueueProductIndex(id);
+    await invalidate(buildKey("catalog", "product", id));
+    try {
+      await invalidate(buildKey("catalog", "productList", "*"));
+      await invalidate(buildKey("catalog", "categories", "*"));
+    } catch (cacheErr) {
+      logger.error("Cache invalidation error", { scope: "setProductHidden", error: cacheErr });
+    }
+
+    const stillDraft = !hide && saved.status !== "active";
+    return handleResponse(
+      res,
+      200,
+      hide
+        ? "Product hidden. Customers can not see it now."
+        : stillDraft
+          ? "Product is no longer hidden, but it stays off sale because the seller has not added a photo or parcel size yet."
+          : "Product is visible to customers again.",
+      normalizeProductDocumentModeration(saved?.toObject?.() || saved),
+    );
+  } catch (error) {
+    logger.error("Hide/Show Product Error", { scope: "setProductHidden", error });
+    return handleResponse(res, getErrorStatus(error), error.message);
+  }
+};
+
 /* ===============================
    UPDATE PRODUCT
 ================================ */
@@ -1617,8 +1680,11 @@ export const updateProduct = async (req, res) => {
       delete productData.sellerId;
     }
 
-    // Admin bypasses sellerId check
-    const query = role === "admin" ? { _id: id } : { _id: id, sellerId };
+    // A product belongs to its seller: the admin can only Hide / Show it (PATCH /products/:id/visibility)
+    if (role === "admin") {
+      return handleResponse(res, 403, ADMIN_NO_EDIT_MESSAGE);
+    }
+    const query = { _id: id, sellerId };
     const product = await Product.findOne(query);
 
     if (!product) {
@@ -1628,6 +1694,10 @@ export const updateProduct = async (req, res) => {
     // What the client may not decide, and the checks that need no upload.
     stripProtectedFields(productData, role);
     normalizeStatus(productData);
+    // the admin hid this product: the seller can not turn it back on, only the admin can
+    if (product.hiddenByAdmin && String(productData.status ?? product.status) === "active") {
+      return handleResponse(res, 403, HIDDEN_BY_ADMIN_MESSAGE);
+    }
     const categoryFieldsSent = ["headerId", "categoryId", "subcategoryId"].some((k) => productData[k] !== undefined);
     if (categoryFieldsSent) {
       const wanted = {
@@ -1656,7 +1726,7 @@ export const updateProduct = async (req, res) => {
     }
     const savedProduct = product.toObject();
     const effectiveHeaderId = productData.headerId || product.headerId;
-    const formType = await headerFormTypeOf(effectiveHeaderId);
+    const { formType, customForm } = await headerFormOf(effectiveHeaderId);
     await applyBrandRules(productData, { headerId: effectiveHeaderId, formType, current: savedProduct });
     if (!hasMatrixInput(productData)) {
       const earlyVariants = parseJsonIfString(productData.variants);
@@ -1973,6 +2043,22 @@ export const updateProduct = async (req, res) => {
       }
     }
 
+    // A header with a form built by the admin: checked whenever the save touches its details, variants or the header
+    if (formType === "custom") {
+      const touchesCustom = ["variantOptions", "variants", "specifications", "headerId"].some((k) => productData[k] !== undefined);
+      if (touchesCustom) {
+        productData.conditionType = "new";
+        checkCustomProduct(
+          {
+            variantOptions: productData.variantOptions ?? savedProduct.variantOptions,
+            variants: productData.variants ?? savedProduct.variants,
+            specifications: productData.specifications ?? savedProduct.specifications,
+          },
+          customForm,
+        );
+      }
+    }
+
     // Final price / stock check (also covers the Size/Color combinations)
     const finalPriceError = validatePricing(productData, { current: product });
     if (finalPriceError) {
@@ -2091,9 +2177,10 @@ export const deleteProduct = async (req, res) => {
       return handleResponse(res, 400, "Valid product ID is required");
     }
 
-    const query = role === "admin"
-      ? { _id: id }
-      : { _id: id, sellerId };
+    if (role === "admin") {
+      return handleResponse(res, 403, ADMIN_NO_EDIT_MESSAGE);
+    }
+    const query = { _id: id, sellerId };
 
     const product = await Product.findOne(query);
 
@@ -2165,9 +2252,10 @@ export const bulkDeleteProducts = async (req, res) => {
       return handleResponse(res, 400, "No valid product IDs provided");
     }
 
-    const query = role === "admin"
-      ? { _id: { $in: validIds } }
-      : { _id: { $in: validIds }, sellerId };
+    if (role === "admin") {
+      return handleResponse(res, 403, ADMIN_NO_EDIT_MESSAGE);
+    }
+    const query = { _id: { $in: validIds }, sellerId };
 
     const matchingProducts = await Product.find(query).select("_id name").lean();
     if (!matchingProducts.length) {
@@ -2509,7 +2597,7 @@ export const getModerationProducts = async (req, res) => {
     ] = await Promise.all([
       Product.find(moderatedQuery)
         .select(
-          "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
+          "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole hiddenByAdmin isFeatured isTopDeal variants variantOptions draftReasons highlights createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
         )
         .populate("headerId", "name")
         .populate("categoryId", "name")

@@ -15,7 +15,7 @@ import { customerApi } from "../api/customerApi";
 import { SITE_URL } from "../config";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
 import { formatPrice, resolveVariantStock, lineImageFor } from "../utils/productUtils";
-import { isMatrixProduct, defaultVariant, phoneAxes, phoneTitleSuffix } from "../utils/variantMatrix";
+import { isMatrixProduct, defaultVariant, phoneAxes, phoneTitleSuffix, variantPhotos, variantPhotoCards } from "../utils/variantMatrix";
 import { iconForSpec } from "../utils/specIcons";
 import { loadEmiHeaders, isFinanceHeader } from "../utils/emiHeaders";
 import { toast } from "../utils/toast";
@@ -211,23 +211,11 @@ export default function ProductDetail() {
   }, []);
   const showFinanceButton = isFinanceHeader(emiHeaders, activeProduct);
 
-  const allImages = useMemo(() => {
-    const prod = activeProduct;
-    if (!prod) return [];
-    const images = [];
-    if (prod.mainImage) images.push(prod.mainImage);
-    else if (prod.image) images.push(prod.image);
-    if (Array.isArray(prod.galleryImages)) images.push(...prod.galleryImages);
-    else if (Array.isArray(prod.images)) images.push(...prod.images.filter((img) => img !== prod.mainImage && img !== prod.image));
-    if (Array.isArray(prod.variants)) {
-      prod.variants.forEach((v) => {
-        if (Array.isArray(v.images)) images.push(...v.images);
-        else if (v.image) images.push(v.image);
-      });
-    }
-    const valid = images.filter((img) => img && typeof img === "string" && img.trim().length > 0 && !img.includes("api-preprod.phonepe.com"));
-    return [...new Set(valid)];
-  }, [activeProduct]);
+  // ONLY the photos of the chosen variant (never the photos of the other variants); a variant without photos shows the product photos
+  const allImages = useMemo(() => (activeProduct ? variantPhotos(activeProduct, selectedVariant) : []), [activeProduct, selectedVariant]);
+
+  // one small photo card per variant (its first photo); tapping a card selects that variant
+  const variantCards = useMemo(() => (activeProduct ? variantPhotoCards(activeProduct, selectedVariant) : []), [activeProduct, selectedVariant]);
 
   const goToImage = useCallback((i) => {
     setActiveImageIndex(i);
@@ -237,12 +225,24 @@ export default function ProductDetail() {
 
   const handleVariantSelect = (v) => {
     setSelectedVariant(v);
-    const variantImage = v.images && v.images.length > 0 ? v.images[0] : v.image;
-    if (variantImage) {
-      const i = allImages.findIndex((img) => img === variantImage);
-      if (i !== -1) goToImage(i);
-    }
+    setActiveImageIndex(0);
+    activeImageIndexRef.current = 0;
   };
+
+  // the photo list changed (another variant): back to the first photo
+  useEffect(() => {
+    setActiveImageIndex(0);
+    activeImageIndexRef.current = 0;
+    carouselRef.current?.scrollToOffset?.({ offset: 0, animated: false });
+  }, [allImages]);
+
+  // what the small photo row shows: a card per variant when variants have different photos, else the photos of this variant
+  const thumbItems =
+    variantCards.length > 1
+      ? variantCards.map((c) => ({ img: c.image, active: c.active, onPress: () => { if (!c.active) handleVariantSelect(c.variant); } }))
+      : allImages.length > 1
+        ? allImages.map((img, i) => ({ img, active: i === activeImageIndex, onPress: () => goToImage(i) }))
+        : [];
 
   const activeVariants = useMemo(() => (Array.isArray(activeProduct?.variants) && activeProduct.variants.length > 0 ? activeProduct.variants : []), [activeProduct]);
   const isMatrix = isMatrixProduct(activeProduct);
@@ -596,11 +596,11 @@ export default function ProductDetail() {
         </LinearGradient>
 
         {/* Thumbnail row (products with colour photo cards show those instead) */}
-        {allImages.length > 1 && !colorCards && !awaitingFull && (
+        {thumbItems.length > 1 && !colorCards && !awaitingFull && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.thumbRow}>
-            {allImages.map((img, i) => (
-              <Pressable key={i} onPress={() => goToImage(i)} style={[styles.thumb, i === activeImageIndex ? { borderWidth: 3, borderColor: "#374151" } : { borderWidth: 2, borderColor: "#4B5563" }]}>
-                <Image source={{ uri: applyCloudinaryTransform(img, IMAGE_PRESETS.ICON) }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
+            {thumbItems.map((t, i) => (
+              <Pressable key={i} onPress={t.onPress} style={[styles.thumb, t.active ? { borderWidth: 2.5, borderColor: "#374151" } : { borderWidth: 2, borderColor: "#9CA3AF" }]}>
+                <Image source={{ uri: applyCloudinaryTransform(t.img, IMAGE_PRESETS.ICON) }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
               </Pressable>
             ))}
           </ScrollView>
@@ -907,8 +907,8 @@ const styles = StyleSheet.create({
   dot: { height: 6, borderRadius: 3 },
   floatStack: { position: "absolute", top: 12, right: 12, gap: 10 },
   floatBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.95)", borderWidth: 1, borderColor: "#E2E8F0", alignItems: "center", justifyContent: "center" },
-  thumbRow: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 4, gap: 12 },
-  thumb: { width: 65, height: 65, borderRadius: 16, backgroundColor: "#FFFFFF", overflow: "hidden", padding: 6 },
+  thumbRow: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 0, gap: 10 },
+  thumb: { width: 48, height: 48, borderRadius: 12, backgroundColor: "#FFFFFF", overflow: "hidden", padding: 4 },
   info: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, rowGap: 12 },
   phoneBrandRow: { marginBottom: 4, flexDirection: "row", alignItems: "center", gap: 12 },
   phoneBrand: { fontSize: 13, fontFamily: fonts.extrabold, color: "#0F172A" },
