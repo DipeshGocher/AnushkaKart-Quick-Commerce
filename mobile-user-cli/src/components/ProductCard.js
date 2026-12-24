@@ -9,7 +9,7 @@ import { useOpenProduct } from "../product/openProduct";
 import { useDeliveryEligibility } from "../utils/delivery";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
 import { getProductPriceInfo, formatPrice, formatReviewCount } from "../utils/productUtils";
-import { cardVariantLabel } from "../utils/variantMatrix";
+import { cardVariantLabel, cardVariantSummary, shortList } from "../utils/variantMatrix";
 import { fonts } from "../theme";
 
 // Flipkart style product card (web components/shared/ProductCard.jsx): grey image box (aspect 0.88),
@@ -39,6 +39,8 @@ function ProductCard({ product, style, layout = "grid" }) {
 
   const { currentPrice, originalPrice, hasDiscount, discountPercent } = getProductPriceInfo(product);
   const variantText = cardVariantLabel(product);
+  // the list rows tell everything the product comes in: all variants and all colours
+  const summary = isRow ? cardVariantSummary(product) : { variants: [], colors: [] };
   const ratingVal = Number(product?.rating) > 0 ? Number(product.rating).toFixed(1) : "4.1";
   const reviewCount = formatReviewCount(product?.ratingsCount || product?.reviewsCount || product?.ratingCount, productId);
   const rawImg = product?.mainImage || product?.variants?.[0]?.images?.[0] || product?.image || "";
@@ -106,9 +108,22 @@ function ProductCard({ product, style, layout = "grid" }) {
         {!!brandName && <Text style={styles.brand}>{`${brandName} `}</Text>}
         {product?.name}
       </Text>
-      {!!variantText && (
-        <Text numberOfLines={1} style={styles.variant}>
-          {variantText}
+      {isRow && summary.variants.length > 0 ? (
+        <Text numberOfLines={2} style={styles.variant}>
+          <Text style={styles.variantLabel}>Variants: </Text>
+          {shortList(summary.variants, 4)}
+        </Text>
+      ) : (
+        !!variantText && (
+          <Text numberOfLines={1} style={styles.variant}>
+            {variantText}
+          </Text>
+        )
+      )}
+      {isRow && summary.colors.length > 0 && (
+        <Text numberOfLines={2} style={styles.variant}>
+          <Text style={styles.variantLabel}>{summary.colors.length > 1 ? "Colors" : "Color"}: </Text>
+          {shortList(summary.colors, 5)}
         </Text>
       )}
 
@@ -153,6 +168,7 @@ const styles = StyleSheet.create({
   refurbText: { fontSize: 10, fontFamily: fonts.black, color: "#FFFFFF", letterSpacing: 0.8 },
   title: { marginTop: 10, paddingHorizontal: 2, fontSize: 14, fontFamily: fonts.regular, color: "#707070", letterSpacing: -0.2 },
   brand: { fontFamily: fonts.bold, color: "#333333" },
+  variantLabel: { fontFamily: fonts.semibold, color: "#333333" },
   variant: { marginTop: 2, paddingHorizontal: 2, fontSize: 12, fontFamily: fonts.regular, color: "#707070" },
   priceRow: { marginTop: 6, paddingHorizontal: 2, flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 6 },
   discount: { fontSize: 13, fontFamily: fonts.bold, color: "#008F5A" },

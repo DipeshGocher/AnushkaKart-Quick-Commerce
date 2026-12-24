@@ -12,7 +12,7 @@ import { useAuth } from "@core/context/AuthContext";
 import { useToast } from "@shared/components/ui/Toast";
 import { useDeliveryEligibility } from "../../hooks/useDeliveryEligibility";
 import { getProductPriceInfo } from "@/core/utils/productUrl";
-import { cardVariantLabel } from "@shared/utils/variantMatrix";
+import { cardVariantLabel, cardVariantSummary, shortList } from "@shared/utils/variantMatrix";
 
 const formatPrice = (value) =>
   new Intl.NumberFormat("en-IN", {
@@ -74,6 +74,8 @@ const ProductCard = ({ product, className, priority = false, layout = "grid" }) 
   const { currentPrice, originalPrice, hasDiscount, discountPercent } = getProductPriceInfo(product);
   // one variant name under the title (the variant the price below belongs to)
   const variantText = cardVariantLabel(product);
+  // the list rows tell everything the product comes in: all variants and all colours
+  const summary = React.useMemo(() => (isRow ? cardVariantSummary(product) : { variants: [], colors: [] }), [isRow, product]);
 
   const ratingVal =
     Number(product?.rating) > 0 ? Number(product.rating).toFixed(1) : "4.1";
@@ -266,9 +268,22 @@ const ProductCard = ({ product, className, priority = false, layout = "grid" }) 
       </h3>
 
       {/* one variant name (e.g. 128 GB + 6 GB) */}
-      {variantText && (
-        <p data-testid="card-variant" className="mt-0.5 px-0.5 text-[12px] text-[#707070] truncate leading-tight">
-          {variantText}
+      {isRow && summary.variants.length > 0 ? (
+        <p data-testid="card-variants" className="mt-0.5 px-0.5 text-[12px] text-[#707070] leading-tight line-clamp-2">
+          <span className="font-semibold text-[#333333]">Variants: </span>
+          {shortList(summary.variants, 4)}
+        </p>
+      ) : (
+        variantText && (
+          <p data-testid="card-variant" className="mt-0.5 px-0.5 text-[12px] text-[#707070] truncate leading-tight">
+            {variantText}
+          </p>
+        )
+      )}
+      {isRow && summary.colors.length > 0 && (
+        <p data-testid="card-colors" className="mt-0.5 px-0.5 text-[12px] text-[#707070] leading-tight line-clamp-2">
+          <span className="font-semibold text-[#333333]">{summary.colors.length > 1 ? "Colors" : "Color"}: </span>
+          {shortList(summary.colors, 5)}
         </p>
       )}
 

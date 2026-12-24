@@ -547,6 +547,46 @@ export function cardVariant(product) {
   return isMatrixProduct(product) ? defaultVariant(product) : list[0];
 }
 
+/**
+ * What a product comes in, for the product list rows: { variants: ["64 GB + 4 GB", "128 GB + 6 GB"], colors: ["Black", "Red"] }.
+ * "variants" = every different choice except the colour (a phone: Storage + RAM, small to big; grocery: the pack sizes);
+ * "colors" = the colours (the option named Color, or the option that carries the photos). Empty lists when there is nothing to tell.
+ */
+export function cardVariantSummary(product) {
+  const list = product?.variants || [];
+  const none = { variants: [], colors: [] };
+  if (!list.length) return none;
+  const distinct = (values) => {
+    const seen = new Set();
+    return values.map(clean).filter((x) => x && !seen.has(keyOf(x)) && seen.add(keyOf(x)));
+  };
+  if (!isMatrixProduct(product)) {
+    return { variants: distinct(list.map((v) => v.name)).length > 1 ? distinct(list.map((v) => v.name)) : [], colors: [] };
+  }
+  const phone = phoneAxes(product);
+  const axes = product.variantOptions;
+  const colorAxis = phone.color || axes.find((a) => isColorName(a.name)) || axes.find((a) => a.hasImages) || null;
+  const keyAxes = phone.isPhone ? [phone.storage, phone.ram, ...phone.others].filter(Boolean) : axes.filter((a) => a !== colorAxis);
+  const combos = new Map();
+  for (const v of list) {
+    const parts = keyAxes.map((a) => clean(v.options?.[a.name])).filter(Boolean);
+    if (!parts.length) continue;
+    const k = parts.map(keyOf).join("|");
+    if (!combos.has(k)) combos.set(k, { parts, v });
+  }
+  let rows = [...combos.values()];
+  if (phone.isPhone) {
+    const n = (r, a) => (a ? sizeNumber(r.v.options?.[a.name]) : 0);
+    rows = rows.sort((x, y) => n(x, phone.storage) - n(y, phone.storage) || n(x, phone.ram) - n(y, phone.ram));
+  }
+  const joiner = phone.isPhone ? " + " : " / ";
+  const colors = colorAxis ? distinct(list.map((v) => v.options?.[colorAxis.name])) : [];
+  return { variants: rows.length > 1 ? rows.map((r) => r.parts.join(joiner)) : [], colors };
+}
+
+/** "a, b, c" with at most `max` names, then "+2 more". */
+export const shortList = (items, max = 4) => (items.length > max ? `${items.slice(0, max).join(", ")} +${items.length - max} more` : items.join(", "));
+
 /** Short variant text under the title on a card: "128 GB + 6 GB" for phones, "L / Red" for the rest. "" = none. */
 export function cardVariantLabel(product) {
   const v = cardVariant(product);
