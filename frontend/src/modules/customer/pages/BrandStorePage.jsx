@@ -182,9 +182,9 @@ export default function BrandStorePage() {
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-2 sm:gap-3" data-testid="brand-products">
+                  <div className="flex flex-col" data-testid="brand-products">
                     {products.map((p) => (
-                      <ProductCard key={p._id} product={p} />
+                      <ProductCard key={p._id} product={p} layout="row" />
                     ))}
                   </div>
                   {hasMore && (

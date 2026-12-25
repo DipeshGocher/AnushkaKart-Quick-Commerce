@@ -976,12 +976,14 @@ const CategoryProductsPage = () => {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 lg:gap-5 px-4 pb-4 pt-2">
+                {/* one product per row: picture on the left, details on the right */}
+                <div className="max-w-3xl mx-auto flex flex-col px-2 pb-4 pt-1" data-testid="category-product-rows">
                   {products.map((product, idx) => (
                     <ProductCard
                       key={product.id || product._id}
                       product={product}
                       priority={idx < 4}
+                      layout="row"
                     />
                   ))}
                 </div>

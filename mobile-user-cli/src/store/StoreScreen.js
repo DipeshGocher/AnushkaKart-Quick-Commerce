@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, StyleSheet, FlatList, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, StyleSheet, FlatList } from "react-native";
 import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
@@ -17,7 +17,6 @@ const PAGE_LIMIT = 30;
 export default function StoreScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const { id: rawParam } = useLocalSearchParams();
   const rawIdentifier = rawParam ? String(rawParam) : "";
   const { cartCount } = useCart();
@@ -99,7 +98,6 @@ export default function StoreScreen() {
   }, [products, searchQuery]);
 
   const hasMore = products.length < total;
-  const cardWidth = (width - 24 - 8) / 2;
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   const openBanner = (banner) => {
@@ -190,13 +188,14 @@ export default function StoreScreen() {
     </View>
   );
 
-  const renderItem = useCallback(({ item }) => <ProductCard product={item} style={{ width: cardWidth }} />, [cardWidth]);
+  // one product per row: picture on the left, details on the right
+  const renderItem = useCallback(({ item }) => <View style={{ paddingHorizontal: 12, backgroundColor: "#FFFFFF" }}><ProductCard product={item} layout="row" /></View>, []);
 
   const empty =
     loadingProducts || loadingSeller ? (
       <View style={styles.skelGrid}>
         {[1, 2, 3, 4, 5, 6].map((i) => (
-          <View key={i} style={[s.skel, { width: cardWidth }]} />
+          <View key={i} style={[s.skel, { width: "100%", height: 120, aspectRatio: undefined }]} />
         ))}
       </View>
     ) : (
@@ -264,8 +263,6 @@ export default function StoreScreen() {
         data={loadingProducts || loadingSeller ? [] : displayed}
         keyExtractor={(item) => String(item._id || item.id)}
         renderItem={renderItem}
-        numColumns={2}
-        columnWrapperStyle={{ gap: 8, paddingHorizontal: 12, backgroundColor: "#FFFFFF", paddingBottom: 8 }}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
         ListFooterComponent={hasMore && !searchQuery && !loadingProducts ? <ViewMore loading={loadingMore} onPress={() => fetchProducts(page + 1, true)} /> : null}

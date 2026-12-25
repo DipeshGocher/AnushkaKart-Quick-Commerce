@@ -269,6 +269,32 @@ export const getCategories = async (req, res) => {
   }
 };
 
+/* A page link (slug) is unique across all categories. When the wanted one is taken,
+   add the parent's link behind it ("new-laptop", same as the Excel upload), then a number as the last resort.
+   The special "all" header is never renamed - a second one is refused (returns null). */
+async function makeUniqueSlug(wanted, parentId, excludeId) {
+  const base = String(wanted || "").trim().toLowerCase();
+  if (!base) return base;
+  const taken = async (s) => {
+    const q = { slug: s };
+    if (excludeId) q._id = { $ne: excludeId };
+    return !!(await Category.exists(q));
+  };
+  if (!(await taken(base))) return base;
+  if (base === "all") return null;
+  if (parentId && mongoose.Types.ObjectId.isValid(String(parentId))) {
+    const parent = await Category.findById(parentId).select("slug").lean();
+    const withParent = parent?.slug ? `${base}-${parent.slug}` : "";
+    if (withParent && !(await taken(withParent))) return withParent;
+  }
+  const stem = base;
+  for (let n = 2; n < 50; n += 1) {
+    const next = `${stem}-${n}`;
+    if (!(await taken(next))) return next;
+  }
+  return null;
+}
+
 /* ===============================
    CREATE CATEGORY
  ================================ */
@@ -364,11 +390,11 @@ export const createCategory = async (req, res) => {
       if (type === "subcategory") return handleResponse(res, 400, "Level 3 Subcategory must be linked to a Level 2 Category");
     }
 
-    // Final sanity check for unique slug to prevent catch block late failure
-    const existing = await Category.findOne({ slug: categoryData.slug }).lean();
-    if (existing) {
-        return handleResponse(res, 400, "The URL Slug already exists; please use a unique name");
-    }
+    // The page link must be unique, but the same name can live under two headers
+    // (New Mobile / New Laptop) - so a taken link gets the parent's name added.
+    const slugResult = await makeUniqueSlug(categoryData.slug, categoryData.parentId, null);
+    if (!slugResult) return handleResponse(res, 400, "The URL Slug already exists; please use a unique name");
+    categoryData.slug = slugResult;
 
     // Inherit catalogType from parent if parentId exists and catalogType not provided
     if (categoryData.parentId && !categoryData.catalogType) {
@@ -502,6 +528,12 @@ export const updateCategory = async (req, res) => {
     if (!parentOk) {
       if (type === "category") return handleResponse(res, 400, "Level 2 Category must be linked to a Level 1 Header category");
       if (type === "subcategory") return handleResponse(res, 400, "Level 3 Subcategory must be linked to a Level 2 Category");
+    }
+
+    if (categoryData.slug !== undefined) {
+      const slugResult = await makeUniqueSlug(categoryData.slug, parentToValidate, id);
+      if (!slugResult) return handleResponse(res, 400, "The URL Slug already exists; please use a unique name");
+      categoryData.slug = slugResult;
     }
 
     const updatedCategory = await Category.findByIdAndUpdate(
