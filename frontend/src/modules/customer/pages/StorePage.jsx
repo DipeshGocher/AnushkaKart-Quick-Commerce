@@ -426,10 +426,10 @@ export default function StorePage() {
             </div>
           ) : (
             <>
-              {/* 2 Products in one row (Grid) */}
-              <div className="grid grid-cols-2 gap-2 sm:gap-3">
+              {/* one product per row: picture on the left, details on the right */}
+              <div className="flex flex-col" data-testid="store-products">
                 {displayedProducts.map((p) => (
-                  <ProductCard key={p._id} product={p} />
+                  <ProductCard key={p._id} product={p} layout="row" />
                 ))}
               </div>
 

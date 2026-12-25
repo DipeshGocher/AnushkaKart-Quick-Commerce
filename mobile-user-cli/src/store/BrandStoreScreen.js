@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
 import { Image } from "../components/Img";
 import { useRouter, useLocalSearchParams } from "../navigation/router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,7 +21,6 @@ const TABS = [
 export default function BrandStoreScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const { slug } = useLocalSearchParams();
   const { cartCount } = useCart();
   const [brand, setBrand] = useState(null);
@@ -81,7 +80,6 @@ export default function BrandStoreScreen() {
 
   const hasMore = products.length < total;
   const storeName = brand?.storeName || (brand ? `${brand.name} Store` : "Brand Store");
-  const cardWidth = (width - 24 - 8) / 2;
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
   return (
@@ -138,7 +136,7 @@ export default function BrandStoreScreen() {
               {loadingProducts || loadingBrand ? (
                 <View style={styles.grid}>
                   {[1, 2, 3, 4].map((i) => (
-                    <View key={i} style={[s.skel, { width: cardWidth }]} />
+                    <View key={i} style={[s.skel, { width: "100%", height: 120, aspectRatio: undefined }]} />
                   ))}
                 </View>
               ) : products.length === 0 ? (
@@ -151,9 +149,9 @@ export default function BrandStoreScreen() {
                 </View>
               ) : (
                 <>
-                  <View style={styles.grid}>
+                  <View style={{ paddingVertical: 4 }}>
                     {products.map((p) => (
-                      <ProductCard key={p._id} product={p} style={{ width: cardWidth }} />
+                      <ProductCard key={p._id} product={p} layout="row" />
                     ))}
                   </View>
                   {hasMore && <ViewMore loading={loadingMore} onPress={() => fetchProducts(page + 1, true)} />}

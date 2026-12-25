@@ -341,7 +341,8 @@ export default function CategoryProductsScreen() {
     else router.navigate("/categories");
   };
 
-  const renderItem = useCallback(({ item }) => <ProductCard product={item} style={{ width: cardWidth }} />, [cardWidth]);
+  // one product per row: picture on the left, details on the right
+  const renderItem = useCallback(({ item }) => <ProductCard product={item} layout="row" />, []);
 
   const header = (
     <View>
@@ -415,12 +416,14 @@ export default function CategoryProductsScreen() {
 
   const empty = isProductsLoading ? (
     <View style={styles.skelGrid}>
-      {Array.from({ length: 10 }).map((_, i) => (
-        <View key={i} style={{ width: cardWidth }}>
-          <View style={{ width: "100%", aspectRatio: 0.88, borderRadius: 12, backgroundColor: "#F0F0F0" }} />
-          <View style={[styles.skelLine, { width: "75%", marginTop: 10 }]} />
-          <View style={[styles.skelLine, { width: "50%", marginTop: 8, height: 16 }]} />
-          <View style={[styles.skelLine, { width: "66%", marginTop: 6 }]} />
+      {Array.from({ length: 6 }).map((_, i) => (
+        <View key={i} style={{ width: "100%", flexDirection: "row", gap: 12 }}>
+          <View style={{ width: 128, aspectRatio: 0.9, borderRadius: 12, backgroundColor: "#F0F0F0" }} />
+          <View style={{ flex: 1 }}>
+            <View style={[styles.skelLine, { width: "90%", marginTop: 4 }]} />
+            <View style={[styles.skelLine, { width: "60%", marginTop: 8 }]} />
+            <View style={[styles.skelLine, { width: "35%", marginTop: 12, height: 16 }]} />
+          </View>
         </View>
       ))}
     </View>
@@ -499,8 +502,7 @@ export default function CategoryProductsScreen() {
           data={products}
           keyExtractor={(item) => String(item.id || item._id)}
           renderItem={renderItem}
-          numColumns={2}
-          columnWrapperStyle={{ gap: 12, paddingHorizontal: 16, marginBottom: 16 }}
+          contentContainerStyle={{ paddingTop: 4, paddingHorizontal: 16 }}
           ListHeaderComponent={header}
           ListEmptyComponent={empty}
           ListFooterComponent={
