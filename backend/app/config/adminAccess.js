@@ -77,6 +77,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const RULES = [
   // ── Staff & roles management: super admin only ──
   ["*", /^\/admin\/staff(\/|$)/, SUPER],
+  ["*", /^\/admin\/platform-links(\/|$)/, SUPER],
 
   // ── Every admin ──
   [READ, /^\/admin\/access$/, ANY],

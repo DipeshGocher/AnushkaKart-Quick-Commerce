@@ -69,6 +69,7 @@ const SUPER = "__super";
 // First match wins. Anything not listed is not guarded here (redirects, the 404 page, My Profile).
 const ROUTE_RULES = [
   [/^\/admin\/staff-access(\/|$)/, SUPER],
+  [/^\/admin\/platform-links(\/|$)/, SUPER],
   [/^\/admin\/orders\/view\//, ["orders", "returns", "customers", "support_tickets", "wallet", "withdrawals"]],
   [/^\/admin\/orders(\/|$)/, "orders"],
   [/^\/admin\/returns(\/|$)/, "returns"],

@@ -90,6 +90,14 @@ describe("admin role-based access: path rules", () => {
       expect(ok(support, "DELETE", "/api/admin/staff/members/1")).toBe(false);
     });
 
+    it("cannot open the platform links (main admin only)", () => {
+      expect(ok(support, "GET", "/api/admin/platform-links")).toBe(false);
+      expect(why(support, "GET", "/api/admin/platform-links")).toBe("super_only");
+      expect(ok(support, "POST", "/api/admin/platform-links")).toBe(false);
+      expect(ok(support, "DELETE", "/api/admin/platform-links/1")).toBe(false);
+      expect(ok(mainAdmin, "POST", "/api/admin/platform-links")).toBe(true);
+    });
+
     it("is denied on an admin route that has no rule (deny by default)", () => {
       expect(ok(support, "GET", "/api/admin/something-new")).toBe(false);
       expect(why(support, "GET", "/api/admin/something-new")).toBe("no_rule");

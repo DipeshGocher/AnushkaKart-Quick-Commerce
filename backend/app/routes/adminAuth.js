@@ -67,6 +67,12 @@ import {
     deleteStaff,
 } from "../controller/admin/staffController.js";
 import {
+    listPlatformLinks,
+    createPlatformLink,
+    updatePlatformLink,
+    deletePlatformLink,
+} from "../controller/admin/platformLinkController.js";
+import {
     getCustomerWithdrawals,
     payCustomerWithdrawal,
     rejectCustomerWithdrawal,
@@ -273,6 +279,14 @@ router.get("/staff/members", verifyToken, allowRoles("admin"), listStaff);
 router.post("/staff/members", verifyToken, allowRoles("admin"), createStaff);
 router.put("/staff/members/:id", verifyToken, allowRoles("admin"), updateStaff);
 router.delete("/staff/members/:id", verifyToken, allowRoles("admin"), deleteStaff);
+
+// =======================
+// PLATFORM LINKS (main admin only; the saved links shown on the Platforms Links page)
+// =======================
+router.get("/platform-links", verifyToken, allowRoles("admin"), listPlatformLinks);
+router.post("/platform-links", verifyToken, allowRoles("admin"), createPlatformLink);
+router.put("/platform-links/:id", verifyToken, allowRoles("admin"), updatePlatformLink);
+router.delete("/platform-links/:id", verifyToken, allowRoles("admin"), deletePlatformLink);
 
 // Protected admin route example
 router.get(

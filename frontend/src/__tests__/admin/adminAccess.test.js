@@ -129,6 +129,12 @@ describe("page access by address", () => {
     expect(canOpenPath("/admin/staff-access", main)).toBe(true);
     expect(canOpenPath("/admin/staff-access", manager)).toBe(false);
   });
+
+  it("only the main admin opens Platforms Links", () => {
+    expect(canOpenPath("/admin/platform-links", main)).toBe(true);
+    expect(canOpenPath("/admin/platform-links", manager)).toBe(false);
+    expect(canOpenPath("/admin/platform-links", support)).toBe(false);
+  });
 });
 
 describe("role form helpers", () => {

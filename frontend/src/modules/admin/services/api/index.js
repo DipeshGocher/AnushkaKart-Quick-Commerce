@@ -25,6 +25,7 @@ import { adminSOSApi } from './sosApi';
 import { adminShippingApi } from './shippingApi';
 import { adminEmiApi } from './emiApi';
 import { adminStaffApi } from './staffApi';
+import { adminPlatformLinksApi } from './platformLinksApi';
 
 export {
     adminAuthApi,
@@ -40,6 +41,7 @@ export {
     adminShippingApi,
     adminEmiApi,
     adminStaffApi,
+    adminPlatformLinksApi,
 };
 
 /**

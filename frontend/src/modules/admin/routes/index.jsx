@@ -32,6 +32,7 @@ import {
   Undo2,
   ShieldCheck,
   BadgeCheck,
+  Link2,
 } from "lucide-react";
 
 import lazyWithRetry from "@/core/utils/lazyWithRetry";
@@ -45,6 +46,7 @@ import AccessDenied, { AccessLoadError } from "../components/AccessDenied";
 const DashboardLayout = React.lazy(() => import("@shared/layout/DashboardLayout"));
 
 const LayoutBranding = lazyWithRetry(() => import("../pages/LayoutBranding"));
+const PlatformLinks = lazyWithRetry(() => import("../pages/PlatformLinks"));
 const Dashboard = React.lazy(() => import("../pages/Dashboard"));
 const CategoryManagement = lazyWithRetry(
   () => import("../pages/CategoryManagement"),
@@ -260,6 +262,13 @@ const navItems = [
     color: "violet",
     superOnly: true,
   },
+  {
+    label: "Platforms Links",
+    path: "/admin/platform-links",
+    icon: Link2,
+    color: "indigo",
+    superOnly: true,
+  },
 
   // ── SEPARATOR & ADMIN CMS ──
   {
@@ -335,6 +344,7 @@ export const adminRoutes = [
   { path: "content/festival-deals", element: <Navigate to="/admin" replace /> },
   { path: "experience-studio", element: <Navigate to="/admin/hero-categories" replace /> },
   { path: "hero-categories", element: <HeroCategoriesPerPage /> },
+  { path: "platform-links", element: <PlatformLinks /> },
   { path: "banner-manager", element: <BannerManager /> },
   { path: "store-banners", element: <Navigate to="/admin/banner-manager" replace /> },
   { path: "notifications", element: <NotificationComposer /> },
