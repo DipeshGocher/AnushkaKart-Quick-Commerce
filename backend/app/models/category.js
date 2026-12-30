@@ -62,6 +62,12 @@ const categorySchema = new mongoose.Schema(
       enum: ["standard", "mobile", "grocery", "custom"],
       default: "standard",
     },
+    // Header categories only: the row of the Form Builder list this header uses (null = the normal form).
+    productFormId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ProductForm",
+      default: null,
+    },
     // Header categories only: the form built by the admin in the Form Builder ("custom" form type).
     // { fields: [{ label, type: text|dropdown|yesno, options, required }], variantOptions: [{ name, values, hasImages }] }
     customForm: {

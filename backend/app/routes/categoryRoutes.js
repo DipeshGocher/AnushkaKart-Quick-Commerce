@@ -3,10 +3,15 @@ import {
     getCategories,
     createCategory,
     updateCategory,
-    deleteCategory,
-    saveCustomForm,
-    removeCustomForm
+    deleteCategory
 } from "../controller/categoryController.js";
+import {
+    listProductForms,
+    createProductForm,
+    updateProductForm,
+    deleteProductForm,
+    restoreProductForm
+} from "../controller/productFormController.js";
 import { downloadTemplate, previewBulk, commitBulk } from "../controller/bulkCategoryController.js";
 import { verifyToken, allowRoles } from "../middleware/authMiddleware.js";
 import multer from "multer";
@@ -59,9 +64,12 @@ router.post(
     createCategory
 );
 
-// Form Builder: the custom Add Product form of a header (admin only)
-router.put("/:id/product-form", ...adminOnly, saveCustomForm);
-router.delete("/:id/product-form", ...adminOnly, removeCustomForm);
+// Form Builder: the list of Add Product forms a header category can use (admin only)
+router.get("/product-forms", ...adminOnly, listProductForms);
+router.post("/product-forms", ...adminOnly, createProductForm);
+router.put("/product-forms/:formId", ...adminOnly, updateProductForm);
+router.delete("/product-forms/:formId", ...adminOnly, deleteProductForm);
+router.post("/product-forms/:formId/restore", ...adminOnly, restoreProductForm);
 
 router.put(
     "/:id",

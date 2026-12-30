@@ -62,14 +62,26 @@ const isAllCategory = (cat) => {
   return slug === "all" || name === "all";
 };
 
-// What the seller fills when adding a product, and how the products travel (dropdowns in the category form)
-const FORM_OPTIONS = [
-  { value: "standard", label: "📝 Normal form", description: "The usual product form. Good for clothes, home items and everything else." },
-  { value: "mobile", label: "📱 Mobile form", description: "For mobile phones: brand from your list, RAM / Storage / Color with selling price and actual price (MRP), key details like display, camera and battery, and New or Refurbished." },
-  { value: "grocery", label: "🛒 Grocery form", description: "For atta, oil, spices, dry fruits and other grocery: the seller adds pack sizes (250 g, 500 g, 1 kg...) and each pack has its own actual price (MRP), selling price and stock. Not returnable by default." },
-];
-// shown only for a header that already has a form from the Form Builder
-const customFormOption = (form) => ({ value: "custom", label: `🧩 ${form?.title || "Custom form (made in Form Builder)"}`, description: "A form you designed yourself in the Form Builder. Open the Form Builder to change it or its name." });
+// What the seller fills when adding a product: the normal form, or one of the Form Builder list
+const NORMAL_FORM_OPTION = { value: "normal", label: "📝 Normal form", description: "The usual product form. Good for clothes, home items and everything else." };
+const OWN_SCREEN_OPTION = {
+  mobile: { icon: "📱", description: "For mobile phones: brand from your list, RAM / Storage / Color with selling price and actual price (MRP), key details like display, camera and battery, and New or Refurbished." },
+  grocery: { icon: "🛒", description: "For atta, oil, spices, dry fruits and other grocery: the seller adds pack sizes (250 g, 500 g, 1 kg...) and each pack has its own actual price (MRP), selling price and stock. Not returnable by default." },
+};
+const formOption = (form) => {
+  const own = form.ownScreen ? OWN_SCREEN_OPTION[form.kind] : null;
+  const variants = form.variantOptions.map((a) => a.name).join(", ");
+  return { value: form._id, label: `${own ? own.icon : "🧩"} ${form.name}`, description: own ? own.description : `Your form from the Form Builder. Variants: ${variants}. Details: ${form.fields.length}.` };
+};
+
+/** The row of the list a header uses now ("normal" when it uses none). */
+const usedFormId = (item, forms) => {
+  const linked = forms.find((f) => f._id === String(item?.productFormId || ""));
+  const builtIn = forms.find((f) => f.ownScreen && f.kind === item?.productFormType);
+  return (linked || builtIn)?._id || "normal";
+};
+
+// and how the products travel
 const DELIVERY_OPTIONS = [
   { value: "quick_only", label: "⚡ Fast local delivery only", description: "Delivered by your own riders in about 15 minutes, only inside your local delivery area. Customers outside the area cannot order these. Good for milk, vegetables and other fresh items." },
   { value: "both", label: "🚚 Local delivery + courier to everywhere", description: "Your own riders deliver inside the local area. For everywhere else, a courier (Shiprocket) delivers and the customer pays the shipping. Good for mobiles, clothes and gadgets." },
@@ -147,6 +159,13 @@ const HeaderCategories = () => {
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [productForms, setProductForms] = useState([]);
+  useEffect(() => {
+    adminApi
+      .listProductForms()
+      .then((res) => setProductForms(res.data?.result?.forms || []))
+      .catch((error) => toast.error(error?.response?.data?.message || "Could not load the Add Product forms"));
+  }, []);
   const navigate = useNavigate();
   const imageInputRef = useRef(null);
 
@@ -1014,21 +1033,22 @@ const HeaderCategories = () => {
 
                     {/* Product form */}
                     <FormCard title="Add Product form" hint="What does the seller fill when adding a product in this category?">
+                      {/* productFormId is sent only when the admin changes it, so a list that did not load changes nothing */}
                       <DropdownChoice
                         testId="product-form-type"
-                        value={["mobile", "grocery", "custom"].includes(formData.productFormType) ? formData.productFormType : "standard"}
-                        onChange={(v) => setFormData({ ...formData, productFormType: v })}
-                        options={editingItem?.customForm ? [...FORM_OPTIONS, customFormOption(editingItem.customForm)] : FORM_OPTIONS}
+                        value={formData.productFormId === undefined ? usedFormId(editingItem, productForms) : formData.productFormId || "normal"}
+                        onChange={(v) => setFormData({ ...formData, productFormId: v === "normal" ? "" : v })}
+                        options={[NORMAL_FORM_OPTION, ...productForms.map(formOption)]}
                       />
                       <p className="text-xs text-gray-500">
-                        Laptop, accessories or something else?{" "}
+                        Need a different form?{" "}
                         <button
                           type="button"
                           data-testid="open-builder-from-form"
-                          onClick={() => navigate(editingItem ? `/admin/categories/product-form?header=${editingItem._id || editingItem.id}` : "/admin/categories/product-form")}
+                          onClick={() => navigate("/admin/categories/product-form")}
                           className="font-bold text-blue-600 underline"
                         >
-                          Design your own form in the Form Builder
+                          Create it in the Form Builder
                         </button>
                       </p>
                     </FormCard>

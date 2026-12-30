@@ -118,7 +118,19 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex");
   let n = 0;
   const sellerTok = (id) => `Bearer ${jwt.sign({ id: String(id), role: "seller" }, process.env.JWT_SECRET, { expiresIn: "1h" })}`;
   const adminTok = `Bearer ${jwt.sign({ id: String(new mongoose.Types.ObjectId()), role: "admin" }, process.env.JWT_SECRET, { expiresIn: "1h" })}`;
-  const saveForm = (id, body, tok = adminTok) => request(app).put(`/api/admin/categories/${id}/product-form`).set("Authorization", tok).send(body);
+  const forms = "/api/admin/categories/product-forms";
+  const createForm = (body, tok = adminTok) => request(app).post(forms).set("Authorization", tok).send(body);
+  const listForms = async () => (await request(app).get(forms).set("Authorization", adminTok)).body.result;
+  const editForm = (id, body) => request(app).put(`${forms}/${id}`).set("Authorization", adminTok).send(body);
+  const removeForm = (id) => request(app).delete(`${forms}/${id}`).set("Authorization", adminTok);
+  const useForm = (headerId, formId) => request(app).put(`/api/admin/categories/${headerId}`).set("Authorization", adminTok).field("productFormId", String(formId));
+  const header = (id) => Category.findById(id).lean();
+  // make a form and give it to a header
+  const saveForm = async (headerId, body, name = "Laptop") => {
+    const made = await createForm({ name, ...body });
+    await useForm(headerId, made.body.result._id);
+    return made.body.result;
+  };
 
   beforeAll(async () => {
     await mongoose.connect(process.env.MONGO_URI_E2E, { dbName: `custom_form_${Date.now()}`, serverSelectionTimeoutMS: 15000 });
@@ -141,63 +153,117 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex");
     }
   });
 
-  describe("1. admin builds the form", () => {
-    it("saves the form, the header becomes a custom header, the category tree shows the form", async () => {
-      const res = await saveForm(hdr._id, LAPTOP);
-      expect(res.status).toBe(200);
-      const h = await Category.findById(hdr._id).lean();
-      expect(h.productFormType).toBe("custom");
-      expect(h.customForm.fields.map((f) => f.label)).toEqual(["Processor", "Touch screen", "Screen size"]);
-      expect(h.customForm.variantOptions.map((a) => a.name)).toEqual(["RAM", "SSD", "Color"]);
-      expect(h.customForm.variantOptions[2].hasImages).toBe(true);
-      expect(h.customForm.title).toBe(""); // a form saved without a name still works
+  describe("1. admin builds the list of forms", () => {
+    it("a form is made without a category, then the same form serves several categories", async () => {
+      const made = await createForm({ name: "  Gaming   Laptop ", ...LAPTOP });
+      expect(made.status).toBe(201);
+      expect(made.body.result.name).toBe("Gaming Laptop");
+      expect(made.body.result.fields.map((f) => f.label)).toEqual(["Processor", "Touch screen", "Screen size"]);
+      expect((await header(hdr._id)).productFormType).toBe("standard"); // saving a form changes no category
+      const id = made.body.result._id;
+      expect((await useForm(hdr._id, id)).status).toBe(200);
+      expect((await useForm(stdHdr._id, id)).status).toBe(200);
+      for (const h of [await header(hdr._id), await header(stdHdr._id)]) {
+        expect(h.productFormType).toBe("custom");
+        expect(h.customForm.title).toBe("Gaming Laptop");
+        expect(h.customForm.variantOptions[2].hasImages).toBe(true);
+      }
       const tree = await request(app).get("/api/categories?tree=true&catalogType=all&_t=1");
       const th = (tree.body.results || tree.body.result || []).find((c) => c.slug === "laptops");
       expect(th.productFormType).toBe("custom");
       expect(th.customForm.fields).toHaveLength(3);
-      expect((await saveForm(hdr._id, { ...LAPTOP, title: "  Gaming   Laptop " })).body.result.customForm.title).toBe("Gaming Laptop");
+      const row = (await listForms()).forms.find((f) => f._id === id);
+      expect(row.usedBy.sort()).toEqual(["Fashion", "Laptops"]);
     });
-    it("a bad form is not saved and the header stays normal", async () => {
-      const res = await saveForm(hdr._id, { fields: [], variantOptions: [] });
-      expect(res.status).toBe(400);
-      expect(res.body.message).toMatch(/variant option/i);
-      const h = await Category.findById(hdr._id).lean();
-      expect(h.productFormType).toBe("standard");
+    it("editing a form changes every category using it; deleting it gives them the normal form", async () => {
+      const made = await saveForm(hdr._id, LAPTOP);
+      await useForm(stdHdr._id, made._id);
+      const edit = await editForm(made._id, { name: "Notebook", ...LAPTOP, fields: [{ label: "Weight", type: "text" }] });
+      expect(edit.status).toBe(200);
+      for (const h of [await header(hdr._id), await header(stdHdr._id)]) {
+        expect(h.customForm.title).toBe("Notebook");
+        expect(h.customForm.fields.map((f) => f.label)).toEqual(["Weight"]);
+      }
+      expect((await removeForm(made._id)).status).toBe(200);
+      for (const h of [await header(hdr._id), await header(stdHdr._id)]) {
+        expect(h.productFormType).toBe("standard");
+        expect(h.customForm).toBeNull();
+        expect(h.productFormId).toBeNull();
+      }
+      expect((await listForms()).forms.map((f) => f.name)).not.toContain("Notebook");
+    });
+    it("a bad form, a missing name or a name used twice is refused", async () => {
+      expect((await createForm({ name: "X", fields: [], variantOptions: [] })).body.message).toMatch(/variant option/i);
+      expect((await createForm({ ...LAPTOP })).body.message).toMatch(/name/i);
+      expect((await createForm({ name: "Laptop", ...LAPTOP })).status).toBe(201);
+      const twice = await createForm({ name: "laptop", ...LAPTOP });
+      expect(twice.status).toBe(400);
+      expect(twice.body.message).toMatch(/already a form/i);
+    });
+    it("only an admin; a form that is gone can not be picked; only header categories use forms", async () => {
+      expect((await createForm({ name: "A", ...LAPTOP }, sellerTok(seller._id))).status).toBe(403);
+      expect((await request(app).post(forms).send({ name: "A", ...LAPTOP })).status).toBe(401);
+      expect((await useForm(hdr._id, new mongoose.Types.ObjectId())).status).toBe(400);
+      const made = (await createForm({ name: "A", ...LAPTOP })).body.result;
+      await useForm(cat._id, made._id);
+      expect((await header(cat._id)).productFormType).toBe("standard");
+    });
+    it("the Mobile, Grocery and Accessories rows are there; an unchanged Mobile keeps its own seller screen", async () => {
+      const { forms: rows } = await listForms();
+      expect(rows.map((f) => f.name)).toEqual(expect.arrayContaining(["Mobile form", "Grocery form", "Accessories"]));
+      expect((await listForms()).forms).toHaveLength(rows.length); // nothing is created twice
+      const mobile = rows.find((f) => f.name === "Mobile form");
+      expect(mobile.usedBy).toEqual(["Mobiles"]); // a header that already used the mobile form is linked
+      const same = await editForm(mobile._id, { name: "Phones", fields: mobile.fields, variantOptions: mobile.variantOptions });
+      expect(same.body.result.ownScreen).toBe(true); // saved without a change
+      expect((await header(mobHdr._id)).productFormType).toBe("mobile");
+
+      const changed = await editForm(mobile._id, { name: "Phones", fields: [...mobile.fields, { label: "Weight", type: "text" }], variantOptions: mobile.variantOptions });
+      expect(changed.body.result.changed).toBe(true);
+      expect((await header(mobHdr._id)).productFormType).toBe("custom");
+
+      const back = await request(app).post(`${forms}/${mobile._id}/restore`).set("Authorization", adminTok);
+      expect(back.status).toBe(200);
+      const h = await header(mobHdr._id);
+      expect(h.productFormType).toBe("mobile");
       expect(h.customForm).toBeNull();
     });
-    it("only an admin, only on a header category", async () => {
-      expect((await saveForm(hdr._id, LAPTOP, sellerTok(seller._id))).status).toBe(403);
-      expect((await request(app).put(`/api/admin/categories/${hdr._id}/product-form`).send(LAPTOP)).status).toBe(401);
-      expect((await saveForm(cat._id, LAPTOP)).status).toBe(400);
-      expect((await saveForm(new mongoose.Types.ObjectId(), LAPTOP)).status).toBe(404);
-      expect((await Category.findById(cat._id).lean()).productFormType).toBe("standard");
+    it("a deleted ready row stays deleted, and Mobile can be brought back", async () => {
+      const { forms: rows } = await listForms();
+      for (const name of ["Mobile form", "Accessories"]) await removeForm(rows.find((f) => f.name === name)._id);
+      expect((await header(mobHdr._id)).productFormType).toBe("standard");
+      const after = await listForms();
+      expect(after.forms.map((f) => f.name)).toEqual(["Grocery form"]);
+      expect(after.removed.map((f) => f.name)).toEqual(["Mobile form"]);
+      await request(app).post(`${forms}/${after.removed[0]._id}/restore`).set("Authorization", adminTok);
+      expect((await listForms()).forms.map((f) => f.name)).toContain("Mobile form");
     });
-    it("editing the header (name, colour...) keeps the custom form; choosing another form type replaces it; Remove goes back to normal", async () => {
-      await saveForm(hdr._id, LAPTOP);
+    it("a form saved on a category before the list existed comes into the list once, with the same fields", async () => {
+      const acc = await Category.create({ name: "Accessories", slug: "acc", type: "header", productFormType: "custom", customForm: cleanCustomForm(LAPTOP) });
+      const { forms: rows } = await listForms();
+      await listForms();
+      const mine = (await listForms()).forms.filter((f) => f.name === "Accessories");
+      expect(mine).toHaveLength(1); // it takes the place of the ready Accessories row
+      expect(mine[0].fields.map((f) => f.label)).toEqual(["Processor", "Touch screen", "Screen size"]);
+      expect(mine[0].usedBy).toEqual(["Accessories"]);
+      expect(rows.filter((f) => f.name.startsWith("Accessories"))).toHaveLength(1);
+      expect((await header(acc._id)).productFormType).toBe("custom");
+    });
+    it("editing the category keeps the form; picking Normal removes it", async () => {
+      const made = await saveForm(hdr._id, LAPTOP);
       const keep = await request(app).put(`/api/admin/categories/${hdr._id}`).set("Authorization", adminTok).field("name", "Laptops & PCs").field("productFormType", "custom");
       expect(keep.status).toBe(200);
-      expect((await Category.findById(hdr._id).lean()).productFormType).toBe("custom");
-      const mob = await request(app).put(`/api/admin/categories/${hdr._id}`).set("Authorization", adminTok).field("productFormType", "mobile");
-      expect(mob.status).toBe(200);
-      const h = await Category.findById(hdr._id).lean();
-      expect(h.productFormType).toBe("mobile");
-      expect(h.customForm).toBeTruthy(); // the form is kept, switching back is possible
-      const back = await request(app).put(`/api/admin/categories/${hdr._id}`).set("Authorization", adminTok).field("productFormType", "custom");
-      expect((await Category.findById(hdr._id).lean()).productFormType).toBe("custom");
-      expect(back.status).toBe(200);
-      const rm = await request(app).delete(`/api/admin/categories/${hdr._id}/product-form`).set("Authorization", adminTok);
-      expect(rm.status).toBe(200);
-      const h2 = await Category.findById(hdr._id).lean();
-      expect(h2.productFormType).toBe("standard");
-      expect(h2.customForm).toBeNull();
+      expect((await header(hdr._id)).productFormType).toBe("custom");
+      expect((await useForm(hdr._id, "")).status).toBe(200);
+      const h = await header(hdr._id);
+      expect(h.productFormType).toBe("standard");
+      expect(h.customForm).toBeNull();
+      expect((await listForms()).forms.map((f) => f._id)).toContain(made._id);
     });
-    it("a header without a saved form can not be set to custom by the dropdown", async () => {
+    it("a header without a form can not be set to custom by the old field", async () => {
       const r = await request(app).put(`/api/admin/categories/${stdHdr._id}`).set("Authorization", adminTok).field("productFormType", "custom");
       expect(r.status).toBe(200);
-      expect((await Category.findById(stdHdr._id).lean()).productFormType).toBe("standard");
-      // removing a custom form never touches a mobile header
-      await request(app).delete(`/api/admin/categories/${mobHdr._id}/product-form`).set("Authorization", adminTok);
-      expect((await Category.findById(mobHdr._id).lean()).productFormType).toBe("mobile");
+      expect((await header(stdHdr._id)).productFormType).toBe("standard");
     });
   });
 
@@ -273,7 +339,7 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex");
     it("other headers are not affected; a header whose form was removed is normal again", async () => {
       const std = await post({ name: "Blue Shirt", price: "500", stock: "5", headerId: String(stdHdr._id), categoryId: String(stdCat._id), mainImage: PHOTO, weight: "300 g", length: "10", breadth: "10", height: "10" });
       expect(std.status).toBe(201);
-      await request(app).delete(`/api/admin/categories/${hdr._id}/product-form`).set("Authorization", adminTok);
+      await useForm(hdr._id, "");
       const plain = await post({ name: "Laptop bag", price: "900", stock: "5", headerId: String(hdr._id), categoryId: String(cat._id), mainImage: PHOTO, weight: "300 g", length: "10", breadth: "10", height: "10" });
       expect(plain.status).toBe(201);
     });

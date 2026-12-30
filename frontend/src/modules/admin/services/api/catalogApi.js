@@ -19,9 +19,12 @@ export const adminCatalogApi = {
     updateCategory: (id, formData) =>
         axiosInstance.put(`/admin/categories/${id}`, formData),
     deleteCategory: (id) => axiosInstance.delete(`/admin/categories/${id}`),
-    // Form Builder: the custom Add Product form of a header category
-    saveProductForm: (id, form) => axiosInstance.put(`/admin/categories/${id}/product-form`, form),
-    removeProductForm: (id) => axiosInstance.delete(`/admin/categories/${id}/product-form`),
+    // Form Builder: the list of named Add Product forms that header categories use
+    listProductForms: () => axiosInstance.get('/admin/categories/product-forms', { params: { _t: Date.now() } }),
+    createProductForm: (form) => axiosInstance.post('/admin/categories/product-forms', form),
+    updateProductForm: (id, form) => axiosInstance.put(`/admin/categories/product-forms/${id}`, form),
+    deleteProductForm: (id) => axiosInstance.delete(`/admin/categories/product-forms/${id}`),
+    restoreProductForm: (id) => axiosInstance.post(`/admin/categories/product-forms/${id}/restore`),
     // Brand master (one brand = one Brand Store page for customers)
     getPublicBrands: (headerId) => axiosInstance.get('/brands', { params: { headerId, _t: Date.now() } }),
     getBrands: (params) => axiosInstance.get('/admin/brands', { params: { ...params, _t: Date.now() } }),
