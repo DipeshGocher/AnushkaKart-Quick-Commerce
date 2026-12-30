@@ -69,7 +69,7 @@ const FORM_OPTIONS = [
   { value: "grocery", label: "🛒 Grocery form", description: "For atta, oil, spices, dry fruits and other grocery: the seller adds pack sizes (250 g, 500 g, 1 kg...) and each pack has its own actual price (MRP), selling price and stock. Not returnable by default." },
 ];
 // shown only for a header that already has a form from the Form Builder
-const CUSTOM_FORM_OPTION = { value: "custom", label: "🧩 Custom form (made in Form Builder)", description: "A form you designed yourself in the Form Builder. Open the Form Builder to change it or to go back to the Normal form." };
+const customFormOption = (form) => ({ value: "custom", label: `🧩 ${form?.title || "Custom form (made in Form Builder)"}`, description: "A form you designed yourself in the Form Builder. Open the Form Builder to change it or its name." });
 const DELIVERY_OPTIONS = [
   { value: "quick_only", label: "⚡ Fast local delivery only", description: "Delivered by your own riders in about 15 minutes, only inside your local delivery area. Customers outside the area cannot order these. Good for milk, vegetables and other fresh items." },
   { value: "both", label: "🚚 Local delivery + courier to everywhere", description: "Your own riders deliver inside the local area. For everywhere else, a courier (Shiprocket) delivers and the customer pays the shipping. Good for mobiles, clothes and gadgets." },
@@ -1018,7 +1018,7 @@ const HeaderCategories = () => {
                         testId="product-form-type"
                         value={["mobile", "grocery", "custom"].includes(formData.productFormType) ? formData.productFormType : "standard"}
                         onChange={(v) => setFormData({ ...formData, productFormType: v })}
-                        options={formData.productFormType === "custom" ? [...FORM_OPTIONS, CUSTOM_FORM_OPTION] : FORM_OPTIONS}
+                        options={editingItem?.customForm ? [...FORM_OPTIONS, customFormOption(editingItem.customForm)] : FORM_OPTIONS}
                       />
                       <p className="text-xs text-gray-500">
                         Laptop, accessories or something else?{" "}

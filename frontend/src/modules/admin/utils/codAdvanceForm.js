@@ -1,13 +1,12 @@
 /** Form helpers of the admin "COD advance" section (the server checks everything again). */
 
-/** header > category > sub category tree into one flat list with readable names. */
-export function categoryChoices(tree, parents = []) {
-  return (Array.isArray(tree) ? tree : []).flatMap((node) => {
-    const id = String(node?._id || node?.id || "");
-    if (!id) return [];
-    const path = [...parents, node.name];
-    return [{ id, label: path.join(" › ") }, ...categoryChoices(node.children, path)];
-  });
+/** The header categories of the category tree. "All" is only the home tab: no product belongs to it. */
+export function headerChoices(tree) {
+  return (Array.isArray(tree) ? tree : [])
+    .filter((node) => !node?.type || node.type === "header")
+    .filter((node) => String(node?.slug || "").toLowerCase() !== "all" && String(node?.name || "").toLowerCase() !== "all")
+    .map((node) => ({ id: String(node?._id || node?.id || ""), name: node?.name || "" }))
+    .filter((node) => node.id);
 }
 
 export function codAdvanceRows(rules) {
@@ -19,25 +18,33 @@ export function codAdvanceRows(rules) {
   }));
 }
 
+function valueProblem(row) {
+  const value = Number(row.value);
+  if (row.type === "percent") {
+    return value >= 1 && value <= 100 ? "" : "Type a percent from 1 to 100.";
+  }
+  return Number.isInteger(value) && value >= 1 && value <= 100000 ? "" : "Type a whole amount in rupees (1 or more).";
+}
+
+/** Only switched-on categories must have a correct amount. */
 export function codAdvanceProblem(rows) {
   for (const row of rows || []) {
-    const value = Number(row.value);
-    if (row.type === "percent") {
-      if (!(value >= 1 && value <= 100)) return "Type a percent from 1 to 100 for every category.";
-    } else if (!(Number.isInteger(value) && value >= 1 && value <= 100000)) {
-      return "Type a whole amount in rupees (1 or more) for every category.";
-    }
+    const problem = row.enabled ? valueProblem(row) : "";
+    if (problem) return problem;
   }
   return "";
 }
 
+/** A switched-off category keeps its amount for next time, when that amount is a usable one. */
 export function codAdvancePayload(rows) {
   return {
-    rules: (rows || []).map((r) => ({
-      category: r.category,
-      type: r.type,
-      value: Number(r.value),
-      enabled: Boolean(r.enabled),
-    })),
+    rules: (rows || [])
+      .filter((r) => r.enabled || !valueProblem(r))
+      .map((r) => ({
+        category: r.category,
+        type: r.type,
+        value: Number(r.value),
+        enabled: Boolean(r.enabled),
+      })),
   };
 }

@@ -1,10 +1,23 @@
-import { categoryChoices, codAdvancePayload, codAdvanceProblem, codAdvanceRows } from "../../modules/admin/utils/codAdvanceForm.js";
+import { headerChoices, codAdvancePayload, codAdvanceProblem, codAdvanceRows } from "../../modules/admin/utils/codAdvanceForm.js";
 import { getCodAdvance, keepAdvanceFlag } from "../../shared/utils/codAdvance.js";
 
 describe("COD advance: admin form", () => {
-  it("lists every level of the category tree with its path", () => {
-    const tree = [{ _id: "h", name: "Electronics", children: [{ _id: "c", name: "Mobiles", children: [{ _id: "s", name: "Smart" }] }] }];
-    expect(categoryChoices(tree).map((c) => c.label)).toEqual(["Electronics", "Electronics › Mobiles", "Electronics › Mobiles › Smart"]);
+  it("offers only the header categories, without the All tab", () => {
+    const tree = [
+      { _id: "a", name: "All", slug: "all", type: "header" },
+      { _id: "h", name: "Electronics", type: "header", children: [{ _id: "c", name: "Mobiles", type: "category" }] },
+      { _id: "x", name: "Loose category", type: "category" },
+    ];
+    expect(headerChoices(tree)).toEqual([{ id: "h", name: "Electronics" }]);
+  });
+
+  it("ignores the amount of a switched-off category unless it is usable", () => {
+    const off = { category: "h", type: "fixed", value: "", enabled: false };
+    expect(codAdvanceProblem([off])).toBe("");
+    expect(codAdvancePayload([off])).toEqual({ rules: [] });
+    expect(codAdvancePayload([{ ...off, value: "200" }])).toEqual({
+      rules: [{ category: "h", type: "fixed", value: 200, enabled: false }],
+    });
   });
 
   it("reads saved rules, checks them and sends numbers", () => {

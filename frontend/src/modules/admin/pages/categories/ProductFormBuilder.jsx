@@ -70,6 +70,7 @@ const toList = (text) =>
 
 // the saved form -> what the page edits (choices and values as one comma text)
 const toEditable = (form) => ({
+  title: form?.title || "",
   fields: (form?.fields || []).map((f) => ({ label: f.label, type: f.type, options: commaText(f.options), required: f.required === true })),
   variantOptions: (form?.variantOptions || []).map((a) => ({ name: a.name, values: commaText(a.values), hasImages: a.hasImages === true })),
 });
@@ -88,7 +89,7 @@ export default function ProductFormBuilder() {
   const headerId = params.get("header") || "";
   const header = useMemo(() => headers.find((h) => String(h._id) === headerId) || null, [headers, headerId]);
 
-  const [draft, setDraft] = useState({ fields: [], variantOptions: [] });
+  const [draft, setDraft] = useState({ title: "", fields: [], variantOptions: [] });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -110,7 +111,7 @@ export default function ProductFormBuilder() {
   // when another header is chosen (or the list reloads) show the form that header has now
   useEffect(() => {
     setError("");
-    setDraft(header?.customForm ? toEditable(header.customForm) : { fields: [], variantOptions: [] });
+    setDraft(toEditable(header?.customForm));
   }, [header]);
 
   const formKind = header ? (header.productFormType === "custom" && header.customForm ? "custom" : header.productFormType === "mobile" || header.productFormType === "grocery" ? header.productFormType : "standard") : "";
@@ -119,12 +120,17 @@ export default function ProductFormBuilder() {
   const setOption = (i, patch) => setDraft((d) => ({ ...d, variantOptions: d.variantOptions.map((a, n) => (n === i ? { ...a, ...patch } : a)) }));
   const loadReady = (ready) => {
     setError("");
-    setDraft({ fields: ready.fields.map((f) => ({ options: "", ...f })), variantOptions: ready.variantOptions.map((a) => ({ ...a })) });
+    setDraft((d) => ({ title: d.title || ready.label, fields: ready.fields.map((f) => ({ options: "", ...f })), variantOptions: ready.variantOptions.map((a) => ({ ...a })) }));
   };
 
   const save = async () => {
     setError("");
+    if (!draft.title.trim()) {
+      setError("Please give the form a name (Form name, at the top).");
+      return;
+    }
     const body = {
+      title: draft.title,
       fields: draft.fields.map((f) => ({ label: f.label, type: f.type, options: toList(f.options), required: f.required })),
       variantOptions: draft.variantOptions.map((a) => ({ name: a.name, values: toList(a.values), hasImages: a.hasImages })),
     };
@@ -190,9 +196,22 @@ export default function ProductFormBuilder() {
         </ThemedSelect>
         {header && (
           <p className="text-xs text-gray-600" data-testid="builder-current">
-            Now this category uses <b>{FORM_NAME[formKind]}</b>.
+            Now this category uses <b>{formKind === "custom" && header.customForm.title ? `the form "${header.customForm.title}"` : FORM_NAME[formKind]}</b>.
             {formKind === "mobile" || formKind === "grocery" ? " If you save a form below, it replaces the built-in form." : ""}
           </p>
+        )}
+        {header && (
+          <label className="mt-3 block">
+            <span className="mb-1 block text-sm font-bold text-gray-700">Form name</span>
+            <input
+              value={draft.title}
+              onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+              placeholder="Who is this form for? e.g. Mobile Accessories"
+              maxLength={40}
+              data-testid="builder-title"
+              className={inputClass}
+            />
+          </label>
         )}
       </FormCard>
 
