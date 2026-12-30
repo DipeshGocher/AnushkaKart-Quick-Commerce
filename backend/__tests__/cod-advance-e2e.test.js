@@ -156,6 +156,7 @@ const HOUR = 3600 * 1000;
       { category: String(ids.accessory.headerId), type: "percent", value: 20, enabled: true },
     ]);
     expect(res.status).toBe(200);
+    expect(res.body.result.codAdvanceRules).toHaveLength(2); // the Save answer keeps it a list, so the screen stays ticked
     const read = await request(app).get("/api/settings");
     expect(read.body.result.codAdvanceRules).toHaveLength(2);
   });

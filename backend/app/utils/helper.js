@@ -13,9 +13,15 @@ export const handleResponse = (res, statusCode, message, data = {}) => {
       obj = { ...item };
       for (const key in obj) {
         if (obj[key] && typeof obj[key].toObject === 'function') {
-          obj[key] = obj[key].toObject();
+          const plain = obj[key].toObject();
+          // A list from a document (e.g. settings.codAdvanceRules) must stay a list: spreading it into an
+          // object would send {"0": ...} and the screen would read it as empty.
+          if (Array.isArray(plain)) {
+            obj[key] = plain;
+            continue;
+          }
           // Clean the nested object too
-          const { updatedAt, __v, password, ...rest } = obj[key];
+          const { updatedAt, __v, password, ...rest } = plain;
           obj[key] = rest;
         }
       }

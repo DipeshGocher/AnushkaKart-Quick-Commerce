@@ -89,7 +89,8 @@ export function cleanCustomForm(input) {
     throw new ProductRuleError("Only one variant option can have its own photos (like Color). Please keep the photos on one option.");
   }
 
-  return { fields, variantOptions };
+  // the admin's own name for the form ("Laptop", "Mobile accessories"); forms saved before it have none
+  return { title: text(raw.title).slice(0, MAX_LABEL), fields, variantOptions };
 }
 
 /** A customForm that can really be used by a seller. */

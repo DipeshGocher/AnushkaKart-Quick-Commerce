@@ -150,10 +150,12 @@ const PNG = Buffer.from("89504e470d0a1a0a", "hex");
       expect(h.customForm.fields.map((f) => f.label)).toEqual(["Processor", "Touch screen", "Screen size"]);
       expect(h.customForm.variantOptions.map((a) => a.name)).toEqual(["RAM", "SSD", "Color"]);
       expect(h.customForm.variantOptions[2].hasImages).toBe(true);
+      expect(h.customForm.title).toBe(""); // a form saved without a name still works
       const tree = await request(app).get("/api/categories?tree=true&catalogType=all&_t=1");
       const th = (tree.body.results || tree.body.result || []).find((c) => c.slug === "laptops");
       expect(th.productFormType).toBe("custom");
       expect(th.customForm.fields).toHaveLength(3);
+      expect((await saveForm(hdr._id, { ...LAPTOP, title: "  Gaming   Laptop " })).body.result.customForm.title).toBe("Gaming Laptop");
     });
     it("a bad form is not saved and the header stays normal", async () => {
       const res = await saveForm(hdr._id, { fields: [], variantOptions: [] });
