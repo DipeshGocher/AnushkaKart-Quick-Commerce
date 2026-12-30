@@ -15,6 +15,7 @@ import { emitNotificationEvent } from "../../modules/notifications/notification.
 import { NOTIFICATION_EVENTS } from "../../modules/notifications/notification.constants.js";
 import { invalidate, buildKey } from "../cacheService.js";
 import { parseWeightKg } from "../../utils/parcelCheck.js";
+import { codAdvanceAmount, codCashDue, isCodAdvancePending } from "../../utils/codAdvance.js";
 import {
   normalizeShipmentStatus,
   outOfOrderReason,
@@ -373,7 +374,7 @@ export async function processShiprocketOrder(orderParam) {
     err.statusCode = 400;
     throw err;
   }
-  if (order.status === "cancelled" || (order.paymentMode === "ONLINE" && order.paymentStatus !== "PAID")) {
+  if (order.status === "cancelled" || (order.paymentMode === "ONLINE" && order.paymentStatus !== "PAID") || isCodAdvancePending(order)) {
     const err = new Error("Courier shipment requires an active order with completed online payment");
     err.statusCode = 409;
     throw err;
@@ -577,6 +578,11 @@ export async function processShiprocketOrder(orderParam) {
     tax: 0,
   }));
 
+  // The courier collects only what is still due: a COD advance already paid online is taken off the COD
+  // amount (Shiprocket has no field for it, so it goes in with the discount).
+  const cashAtDoor = order.paymentMode === "COD" && !(codAdvanceAmount(order) > 0 && codCashDue(order) === 0);
+  const advancePaid = cashAtDoor ? codAdvanceAmount(order) : 0;
+
   const payload = {
     order_id: order.orderId,
     order_date: orderDate,
@@ -592,11 +598,11 @@ export async function processShiprocketOrder(orderParam) {
     billing_phone: billingPhone,
     shipping_is_billing: true,
     order_items: orderItems,
-    payment_method: order.paymentMode === "COD" ? "COD" : "Prepaid",
+    payment_method: cashAtDoor ? "COD" : "Prepaid",
     sub_total: subtotal,
     shipping_charges: deliveryFee,
     transaction_charges: additionalCharges,
-    total_discount: totalDiscount,
+    total_discount: totalDiscount + advancePaid,
     length: finalLength,
     breadth: finalBreadth,
     height: finalHeight,
@@ -611,7 +617,7 @@ export async function processShiprocketOrder(orderParam) {
     length: finalLength,
     breadth: finalBreadth,
     height: finalHeight,
-    cod: order.paymentMode === "COD" ? 1 : 0,
+    cod: cashAtDoor ? 1 : 0,
   });
 
   try {
@@ -1564,6 +1570,8 @@ export async function updateShiprocketManualStatus(orderId, { status, remarks = 
     try {
       await compensateOrderCancellation(order, order.orderId, {
         reason: order.cancelReason || remarks || "Shiprocket shipment cancelled or returned to seller (RTO)",
+        // returned to origin = the customer did not take the parcel
+        forfeitCodAdvance: upperStatus !== "CANCELLED",
       });
     } catch (cancelErr) {
       console.error("[Shiprocket] compensateOrderCancellation error:", cancelErr.message);
@@ -1838,6 +1846,7 @@ export async function processShiprocketWebhook(payload = {}, headers = {}) {
     try {
       await compensateOrderCancellation(order, order.orderId, {
         reason: order.cancelReason,
+        forfeitCodAdvance: isRto,
       });
     } catch (cancelErr) {
       console.error("[Shiprocket Webhook] compensateOrderCancellation error:", cancelErr.message);

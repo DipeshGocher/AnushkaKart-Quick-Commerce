@@ -20,6 +20,7 @@ export const adminSettingsApi = {
     // Payment modes (COD / online / UPI QR per delivery type) and return windows
     savePaymentModes: (data) => axiosInstance.put('/settings/payment-modes', data),
     saveReturnWindows: (data) => axiosInstance.put('/settings/return-windows', data),
+    saveCodAdvance: (data) => axiosInstance.put('/settings/cod-advance', data),
     uploadSettingsImage: (formData, type = 'logo') =>
         axiosInstance.post(`/settings/upload?type=${type}`, formData),
 };

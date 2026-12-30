@@ -42,3 +42,12 @@ export function validateEmiForm({ name, phone, pan, aadhaar }, { hasResult = tru
   if (aadhaar && !/^\d{12}$/.test(String(aadhaar).trim())) return "Aadhaar must be 12 digits.";
   return "";
 }
+
+/**
+ * What the mobile finally costs on EMI: the down payment paid now plus every EMI
+ * (= price + interest + finance charge). Added in paise so no float dust shows up.
+ */
+export function emiTotalPrice(result) {
+  if (!result) return null;
+  return (Math.round(Number(result.downPayment) * 100) + Math.round(Number(result.totalPayable) * 100)) / 100;
+}

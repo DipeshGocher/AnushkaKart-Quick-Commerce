@@ -4,6 +4,7 @@ import Transaction from "../../models/transaction.js";
 import Notification from "../../models/notification.js";
 import Order from "../../models/order.js";
 import { reconcileCodCash } from "../finance/orderFinanceService.js";
+import { codCashDue, codCashDueExpression } from "../../utils/codAdvance.js";
 import { buildKey, del } from "../cacheService.js";
 
 export async function getDeliveryCashBalancesData({ page, limit, skip }) {
@@ -290,11 +291,8 @@ export async function getDeliveryCashBalancesData({ page, limit, skip }) {
         $group: {
           _id: null,
           count: { $sum: 1 },
-          amount: {
-            $sum: {
-              $ifNull: ["$paymentBreakdown.grandTotal", "$pricing.total"],
-            },
-          },
+          // what the riders still have to collect (a COD advance is already paid)
+          amount: { $sum: codCashDueExpression() },
         },
       },
     ]),
@@ -552,7 +550,7 @@ export async function getRiderCashDetailsData(riderId) {
       paymentMode: { $in: ["COD", "cod"] },
       status: { $in: ["placed", "confirmed", "processing", "packed", "shipped", "picked_up", "out_for_delivery"] },
     })
-      .select("orderId paymentBreakdown pricing status createdAt")
+      .select("orderId paymentBreakdown pricing codAdvance status createdAt")
       .sort({ createdAt: -1 })
       .lean(),
 
@@ -575,7 +573,7 @@ export async function getRiderCashDetailsData(riderId) {
 
   const pendingFormatted = pendingOrders.map((o) => ({
     orderId: o.orderId,
-    amount: o.paymentBreakdown?.grandTotal || o.pricing?.total || 0,
+    amount: codCashDue(o),
     status: o.status,
     createdAt: o.createdAt,
   }));

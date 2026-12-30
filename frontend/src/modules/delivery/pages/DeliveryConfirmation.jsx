@@ -79,7 +79,8 @@ const DeliveryConfirmation = () => {
     return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
   }
 
-  const orderAmount = order?.pricing?.total || 0;
+  // a COD advance is already paid online: only the rest is taken at the door
+  const orderAmount = Math.max(0, (order?.pricing?.total || 0) - (order?.codAdvance?.amount || 0));
   const isPrepaid = order?.payment?.method?.toLowerCase() !== 'cash' && order?.payment?.method?.toLowerCase() !== 'cod';
 
   if (isCompleted) {

@@ -85,12 +85,12 @@ export function validateConfigInput(input = {}) {
   out.interestRatePerMonth = rate;
 
   const slabs = Array.isArray(input.fileChargeSlabs) ? input.fileChargeSlabs : [];
-  if (slabs.length < 1 || slabs.length > 20) throw err("Add between 1 and 20 file charge slabs.");
+  if (slabs.length < 1 || slabs.length > 20) throw err("Add between 1 and 20 finance charge slabs.");
   let prev = 0;
   out.fileChargeSlabs = slabs.map((s, i) => {
     const isLast = i === slabs.length - 1;
     const fileCharge = num(s?.fileCharge);
-    if (!Number.isFinite(fileCharge) || fileCharge < 0) throw err(`Slab ${i + 1}: file charge must be 0 or more.`);
+    if (!Number.isFinite(fileCharge) || fileCharge < 0) throw err(`Slab ${i + 1}: finance charge must be 0 or more.`);
     if (isLast) {
       if (s?.upTo !== null && s?.upTo !== undefined && s?.upTo !== "") {
         throw err("The last slab must be 'all amounts above' (leave its limit empty).");
@@ -340,9 +340,10 @@ export function buildQuotationMessage(quote) {
     `Product price: ${fmtMoney(r.price)}`,
     `Down payment: ${fmtMoney(r.downPayment)}`,
     `Finance amount: ${fmtMoney(r.financeAmount)}`,
-    `File charge: ${fmtMoney(r.fileCharge)}`,
+    `Finance charge: ${fmtMoney(r.fileCharge)}`,
     `Interest (${r.interestType === "reducing" ? "reducing" : "flat"}): ${fmtMoney(r.remainingInterest)}`,
-    `Total payable: ${fmtMoney(r.totalPayable)}`,
+    `Total payable in EMIs: ${fmtMoney(r.totalPayable)}`,
+    `*Total price with EMI: ${fmtMoney(Math.round((r.downPayment + r.totalPayable) * 100) / 100)}* (down payment + EMIs)`,
     `EMI duration: ${r.months} months`,
     `${r.emiVaries ? "First EMI" : "Monthly EMI"}: ${fmtMoney(r.monthlyEmi)}`,
     `First EMI date: ${fmtDate(r.firstEmiDate)}`,

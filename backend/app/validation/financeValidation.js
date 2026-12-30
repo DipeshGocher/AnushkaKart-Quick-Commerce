@@ -69,6 +69,8 @@ export const createFinanceOrderSchema = checkoutPreviewSchema.keys({
   items: Joi.array().items(orderItemSchema).min(1).optional(),
   paymentMode: Joi.string().valid("ONLINE", "COD", "UPI_QR").required(),
   walletAmount: Joi.number().min(0).default(0),
+  // COD advance: the customer saw "pay Rs X now, not refundable" and agreed (see utils/codAdvance.js).
+  codAdvanceAccepted: Joi.boolean().optional(),
   // UPI QR: the customer pays first and the order is only created together with
   // the 12-digit UTR / reference number from the payment receipt.
   utrNumber: Joi.string().trim().pattern(/^\d{12}$/).messages({

@@ -304,7 +304,7 @@ export default function OrderDetails() {
         </View>
         {showCollect ? (
           <View style={s.collect}>
-            <Text style={s.collectText}>COLLECT CASH: ₹{Math.max(0, (order.pricing?.total || 0) - (order.pricing?.walletAmount || 0))}</Text>
+            <Text style={s.collectText}>COLLECT CASH: ₹{Math.max(0, (order.pricing?.total || 0) - (order.pricing?.walletAmount || 0) - (order.codAdvance?.amount || 0))}</Text>
           </View>
         ) : null}
       </View>

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Vibration } from "react-native";
 import { useAudioPlayer } from "../native/audio";
+import { stopOrderRings } from "../native/orderRing";
 import { sellerApi } from "../api/sellerApi";
 import { useAuth } from "../auth/AuthContext";
 import { getOrderSocket, onSellerOrderNew, onOrderStatusUpdate, onReturnDropOtp } from "../realtime/orderSocket";
@@ -76,7 +77,7 @@ export function PanelProvider({ children, pathname }) {
   const earningsFetched = useRef(false);
   const accepting = useRef(false);
 
-  const ringtone = useAudioPlayer("order_alert");
+  const ringtone = useAudioPlayer("new_order_voice");
 
   const setAlert = useCallback((order) => {
     alertRef.current = order;
@@ -141,27 +142,47 @@ export function PanelProvider({ children, pathname }) {
     };
   }, [token, setAlert]);
 
-  // ---- ringtone + vibration while an alert is open
+  // ---- the app is open: it takes over from the ringing notification
+  useEffect(() => {
+    const clear = (state) => state === "active" && stopOrderRings().catch(() => {});
+    clear(AppState.currentState);
+    const sub = AppState.addEventListener("change", clear);
+    return () => sub.remove();
+  }, []);
+
+  // ---- voice alert (in a loop) + vibration while an alert is open and the app is on screen;
+  // in the background the ringing notification does this, so the two never play over each other
   useEffect(() => {
     if (!newOrderAlert) return undefined;
-    try {
-      ringtone.loop = true;
-      ringtone.volume = 1;
-      ringtone.seekTo(0);
-      ringtone.play();
-    } catch {
-      // sound is optional
-    }
-    Vibration.vibrate(VIBRATION);
-    const v = setInterval(() => Vibration.vibrate(VIBRATION), 3000);
-    return () => {
+    let v = null;
+    const stop = () => {
       clearInterval(v);
+      v = null;
       Vibration.cancel();
       try {
         ringtone.pause();
       } catch {
         // ignore
       }
+    };
+    const start = () => {
+      if (v) return;
+      try {
+        ringtone.loop = true;
+        ringtone.volume = 1;
+        ringtone.seekTo(0);
+        ringtone.play();
+      } catch {
+        // sound is optional
+      }
+      Vibration.vibrate(VIBRATION);
+      v = setInterval(() => Vibration.vibrate(VIBRATION), 3000);
+    };
+    if (AppState.currentState !== "background") start();
+    const sub = AppState.addEventListener("change", (state) => (state === "active" ? start() : stop()));
+    return () => {
+      sub.remove();
+      stop();
     };
   }, [newOrderAlert, ringtone]);
 

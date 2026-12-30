@@ -1008,7 +1008,7 @@ const HeaderCategories = () => {
                         checked={formData.financeEnabled === true}
                         onChange={(on) => setFormData({ ...formData, financeEnabled: on })}
                         title="Allow EMI on this category"
-                        description='Customers see a "Buy on EMI" button on the product page. Turn this ON for Mobiles. Interest and file charges are set under Finance (EMI) → EMI Settings.'
+                        description='Customers see a "Buy on EMI" button on the product page. Turn this ON for Mobiles. Interest and finance charges are set under Finance (EMI) → EMI Settings.'
                       />
                     </FormCard>
 

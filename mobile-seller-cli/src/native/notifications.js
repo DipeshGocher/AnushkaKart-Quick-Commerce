@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import { getMessaging, onMessage, getToken, onTokenRefresh, getInitialNotification, onNotificationOpenedApp } from "@react-native-firebase/messaging";
 import notifee, { AndroidImportance as NotifeeImportance, EventType } from "@notifee/react-native";
+import { isOrderRing } from "./orderRing";
 
 // Push on Android: Firebase Cloud Messaging for the device token + delivery, Notifee to show a banner while the app is open.
 // The small interface (permissions, channel, token, tap response) is what src/push/* already used.
@@ -21,6 +22,7 @@ export function setNotificationHandler(handler) {
   if (foregroundOn || !handler) return;
   foregroundOn = true;
   onMessage(getMessaging(), async (msg) => {
+    if (isOrderRing(msg)) return; // the open app rings by itself (PanelContext)
     const behaviour = await handler.handleNotification(msg).catch(() => ({ shouldShowBanner: true }));
     if (behaviour?.shouldShowBanner === false) return;
     await showBanner(msg);

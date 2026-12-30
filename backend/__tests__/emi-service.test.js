@@ -73,7 +73,7 @@ describe("admin finance settings validation", () => {
     ["no slabs", (c) => (c.fileChargeSlabs = []), /slab/],
     ["slab limits not increasing", (c) => (c.fileChargeSlabs = [{ upTo: 20000, fileCharge: 1 }, { upTo: 10000, fileCharge: 2 }, { upTo: null, fileCharge: 3 }]), /higher than the previous/],
     ["last slab with a limit", (c) => (c.fileChargeSlabs = [{ upTo: 10000, fileCharge: 1 }, { upTo: 20000, fileCharge: 2 }]), /last slab/i],
-    ["negative file charge", (c) => (c.fileChargeSlabs[0].fileCharge = -5), /file charge/],
+    ["negative file charge", (c) => (c.fileChargeSlabs[0].fileCharge = -5), /finance charge/],
     ["no tenures", (c) => (c.tenures = []), /durations/],
     ["fractional tenure", (c) => (c.tenures = [3, 2.5]), /durations/],
     ["tenure too long", (c) => (c.tenures = [3, 120]), /durations/],
@@ -162,9 +162,10 @@ describe("WhatsApp quotation message", () => {
     expect(msg).toContain("Galaxy A15 (6/128 GB)");
     expect(msg).not.toContain("IMEI");
     expect(msg).toContain("Down payment: Rs 5,000");
-    expect(msg).toContain("File charge: Rs 2,000");
+    expect(msg).toContain("Finance charge: Rs 2,000");
     expect(msg).toContain("Interest (flat): Rs 5,500");
-    expect(msg).toContain("Total payable: Rs 32,500");
+    expect(msg).toContain("Total payable in EMIs: Rs 32,500");
+    expect(msg).toContain("Total price with EMI: Rs 37,500.00"); // 5,000 down + 32,500 in EMIs
     expect(msg).toContain("PAN: ABCDE****F");
     expect(msg).toContain("Aadhaar: XXXX XXXX 1234");
   });

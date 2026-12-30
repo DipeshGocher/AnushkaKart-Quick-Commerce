@@ -208,6 +208,9 @@ const PaymentPage = () => {
   // parcel. It is quoted by the server with the preview and shows up only while Cash on Delivery is the
   // selected option; the server adds the same amount when the order is placed as COD.
   const { codFee, payableAmount } = getCodFeeView({ pricingPreview, selectedMode: openAccordion, finalAmountToPay });
+  // COD advance: for some categories part of a COD order is paid online first (the server decides how much)
+  const codAdvance = Number(pricingPreview?.codAdvance?.amount || 0);
+  const codAdvanceRest = Math.max(Math.round((Number(finalAmountToPay) + codFee - codAdvance) * 100) / 100, 0);
 
   // Cheap string building; computed inline because this runs after the early
   // return above, where hooks are not allowed.
@@ -310,6 +313,8 @@ const PaymentPage = () => {
     const buildOrderData = (mode) => ({
       address: orderAddress,
       paymentMode: mode === "online" ? "ONLINE" : mode === "upi_qr" ? "UPI_QR" : "COD",
+      // the COD button showed the advance and that it is not refundable
+      ...(mode === "cod" && codAdvance > 0 ? { codAdvanceAccepted: true } : {}),
       discountTotal,
       taxTotal: pricingPreview?.taxTotal || 0,
       tipAmount: 0,
@@ -362,8 +367,8 @@ const PaymentPage = () => {
           return;
         }
 
-        // Online (Razorpay) Flow
-        if (mode === "online") {
+        // Online (Razorpay) Flow - also pays the advance of a COD order, which is not placed until then
+        if (mode === "online" || mainOrder?.codAdvance?.status === "PENDING") {
           try {
             const paymentRes = await customerApi.createPaymentOrder({
               orderRef: paymentRef,
@@ -749,6 +754,25 @@ const PaymentPage = () => {
                   Pay with cash or UPI at the time of delivery at your doorstep.
                 </div>
 
+                {codAdvance > 0 && (
+                  <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-[12.5px] space-y-1.5" data-testid="cod-advance-panel">
+                    <p className="font-bold text-amber-900">
+                      These items need an advance for Cash on Delivery.
+                    </p>
+                    <div className="flex justify-between text-slate-900 font-bold">
+                      <span>Pay now (online)</span>
+                      <span>₹{codAdvance}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Pay on delivery</span>
+                      <span>₹{codAdvanceRest}</span>
+                    </div>
+                    <p className="text-[11.5px] text-amber-800 leading-relaxed">
+                      The advance is not refundable if you cancel or do not take the delivery.
+                    </p>
+                  </div>
+                )}
+
                 {codFee > 0 && (
                   <div className="text-[12.5px] space-y-1.5" data-testid="cod-fee-panel">
                     <div className="flex justify-between text-slate-600">
@@ -779,7 +803,7 @@ const PaymentPage = () => {
                       <span>Placing Order...</span>
                     </>
                   ) : (
-                    <span>Place Order</span>
+                    <span>{codAdvance > 0 ? `Pay ₹${codAdvance} advance & place order` : "Place Order"}</span>
                   )}
                 </button>
               </div>

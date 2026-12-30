@@ -144,7 +144,7 @@ const FinanceSettings = () => {
             </span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Set the interest, file charges and dates once. Customers see the result on the product page. Turn finance on for a
+            Set the interest, finance charges and dates once. Customers see the result on the product page. Turn finance on for a
             category (like Mobile) from Categories → Header Categories.
           </p>
         </div>
@@ -195,13 +195,13 @@ const FinanceSettings = () => {
       </Section>
 
       <Section
-        title="File charge"
+        title="Finance charge"
         hint="The shop's charge for making the finance. It depends on how much money is financed (price minus down payment). It is a separate charge, added on top of the interest, and is paid through the EMIs."
       >
         <div className="rounded-xl border border-slate-100 overflow-hidden">
           <div className="grid grid-cols-[1fr_9rem_2.5rem] gap-3 px-4 py-2 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
             <span>If the finance amount is</span>
-            <span>File charge</span>
+            <span>Finance charge</span>
             <span />
           </div>
           {slabs.map((s, i) => {
@@ -228,7 +228,7 @@ const FinanceSettings = () => {
                   <input
                     className={`${inputBase} w-full`}
                     inputMode="numeric"
-                    aria-label={`Slab ${i + 1} file charge`}
+                    aria-label={`Slab ${i + 1} finance charge`}
                     value={s.fileCharge}
                     onChange={(e) => updateSlab(i, { fileCharge: e.target.value.replace(/\D/g, "") })}
                   />
@@ -249,7 +249,7 @@ const FinanceSettings = () => {
           <Plus size={15} /> Add another amount range
         </button>
         <p className="text-[11px] text-slate-400">
-          If a plan is so short that its interest is less than the file charge, the customer pays the file charge.
+          The finance charge is added on top of the interest, for every duration, and is paid through the EMIs.
         </p>
       </Section>
 

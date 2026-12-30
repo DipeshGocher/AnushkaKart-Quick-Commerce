@@ -113,6 +113,8 @@ const autoCancelExpiredOrders = async () => {
           $or: [
             { paymentMode: { $in: ["ONLINE", "online"] } },
             { "payment.method": "online" },
+            // COD order whose advance was never paid
+            { "codAdvance.status": "PENDING" },
           ],
         },
         {
@@ -146,6 +148,7 @@ const autoCancelExpiredOrders = async () => {
           {
             _id: row._id,
             paymentStatus: { $nin: ["PAID", "completed", "CAPTURED"] },
+            "codAdvance.status": { $ne: "PAID" },
             status: { $ne: "cancelled" },
           },
           {

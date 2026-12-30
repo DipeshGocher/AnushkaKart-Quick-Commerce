@@ -19,6 +19,7 @@ import Order from "../../models/order.js";
 import Transaction from "../../models/transaction.js";
 import Wallet from "../../models/wallet.js";
 import { roundCurrency } from "../../utils/money.js";
+import { codCashDue } from "../../utils/codAdvance.js";
 import { buildKey, getOrSet, getTTL } from "../cacheService.js";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -468,7 +469,7 @@ async function computeDeliveryCodCashSummary(deliveryBoyId) {
     orderStatus: { $ne: "cancelled" },
   })
     .select(
-      "orderId status orderStatus deliveredAt createdAt financeFlags paymentBreakdown pricing",
+      "orderId status orderStatus deliveredAt createdAt financeFlags paymentBreakdown pricing codAdvance",
     )
     .sort({ createdAt: -1 })
     .limit(200)
@@ -478,9 +479,8 @@ async function computeDeliveryCodCashSummary(deliveryBoyId) {
     const codMarkedCollected = Boolean(
       order.financeFlags?.codMarkedCollected,
     );
-    const gross = roundCurrency(
-      order.paymentBreakdown?.grandTotal ?? order.pricing?.total ?? 0,
-    );
+    // the cash to take at the door (a COD advance is already paid)
+    const gross = roundCurrency(codCashDue(order));
     const riderCommission = roundCurrency(
       order.paymentBreakdown?.riderPayoutTotal ?? 0,
     );
@@ -522,7 +522,7 @@ async function computeDeliveryCodCashSummary(deliveryBoyId) {
   const toCollect = normalized
     .filter(
       (row) =>
-        !row.codMarkedCollected && Number(row.amountNetExpected || 0) > 0,
+        !row.codMarkedCollected && Number(row.amountGross || 0) > 0,
     )
     .slice(0, 50);
 

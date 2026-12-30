@@ -9,7 +9,7 @@ import { apiErrorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { toast } from "../utils/toast";
 import { emiMoney, emiDate, shareEmiPdf } from "./emiPdf";
-import { validateEmiForm, checkDownPayment, defaultDownPaymentAmount } from "./emiForm";
+import { validateEmiForm, checkDownPayment, defaultDownPaymentAmount, emiTotalPrice } from "./emiForm";
 import { openWhatsappChat } from "./whatsappLink";
 import { fonts } from "../theme";
 import SlideModal from "../components/SlideModal";
@@ -266,9 +266,29 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                       <Text style={[styles.tileValue, { fontSize: 19 }]}>{loanAmount === null ? "—" : emiMoney(loanAmount)}</Text>
                     </View>
                     <View style={[styles.tile, { padding: 14 }]}>
-                      <Text style={styles.tileLabel}>File Charge</Text>
+                      <Text style={styles.tileLabel}>Finance Charge</Text>
                       <Text style={[styles.tileValue, { fontSize: 19 }]}>{fileCharge === null ? "—" : emiMoney(fileCharge)}</Text>
                     </View>
+                  </View>
+                  {/* What the mobile finally costs with the chosen duration: down payment + all EMIs. */}
+                  <View style={styles.totalBox}>
+                    <Text style={styles.totalLabel}>{`Total Price on EMI${r ? ` · ${r.months} ${r.months === 1 ? "Month" : "Months"}` : ""}`}</Text>
+                    <Text style={styles.totalValue}>{dp.ok && r ? emiMoney(emiTotalPrice(r)) : "—"}</Text>
+                    {dp.ok && r && (
+                      <View style={styles.totalRows}>
+                        {[
+                          ["Mobile price", r.price],
+                          ["+ Interest", r.interest],
+                          ["+ Finance charge", r.fileCharge],
+                        ].map(([label, amount]) => (
+                          <View key={label} style={styles.totalRow}>
+                            <Text style={styles.totalRowText}>{label}</Text>
+                            <Text style={styles.totalRowText}>{emiMoney(amount)}</Text>
+                          </View>
+                        ))}
+                        <Text style={styles.totalSplit}>{`You pay ${emiMoney(r.downPayment)} now and ${emiMoney(r.totalPayable)} in EMIs.`}</Text>
+                      </View>
+                    )}
                   </View>
                 </View>
 
@@ -306,7 +326,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                       <Text style={styles.total}>
                         {"Total payable: "}
                         <Text style={{ fontFamily: fonts.bold, color: "#1E293B" }}>{emiMoney(r.totalPayable)}</Text>
-                        {" (loan + interest + file charge)"}
+                        {" (loan + interest + finance charge)"}
                       </Text>
                       <Pressable onPress={() => setShowSchedule((s) => !s)} style={styles.scheduleBtn}>
                         <Text style={styles.scheduleBtnText}>{`${showSchedule ? "Hide" : "Show"} all instalments`}</Text>
@@ -431,6 +451,13 @@ const styles = StyleSheet.create({
   optionSmall: { fontSize: 10.5, fontFamily: fonts.regular, color: "#64748B" },
   optionEmi: { fontSize: 14, fontFamily: fonts.extrabold, color: "#065F46" },
   total: { fontSize: 12.5, fontFamily: fonts.regular, color: "#64748B" },
+  totalBox: { backgroundColor: "#047857", borderRadius: 12, padding: 16 },
+  totalLabel: { fontSize: 12, fontFamily: fonts.regular, color: "#D1FAE5", textAlign: "center" },
+  totalValue: { fontSize: 25, fontFamily: fonts.extrabold, color: "#FFFFFF", textAlign: "center", marginTop: 2 },
+  totalRows: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: "rgba(255,255,255,0.25)", gap: 4 },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
+  totalRowText: { fontSize: 12.5, fontFamily: fonts.regular, color: "#FFFFFF" },
+  totalSplit: { fontSize: 11.5, fontFamily: fonts.regular, color: "#D1FAE5", paddingTop: 4 },
   scheduleBtn: { marginTop: 8, flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" },
   scheduleBtnText: { fontSize: 12.5, fontFamily: fonts.bold, color: "#2563EB" },
   table: { marginTop: 8, borderRadius: 12, borderWidth: 1, borderColor: "#F1F5F9", overflow: "hidden" },

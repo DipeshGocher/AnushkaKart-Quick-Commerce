@@ -25,6 +25,9 @@ import logger from "./logger.js";
  */
 export async function compensateOrderCancellation(order, orderIdString, opts = {}) {
   const { actorId = null, reason = "Cancelled before settlement" } = opts;
+  // COD advance: kept only when the customer cancelled or refused; callers that know better pass the flag.
+  // Read from the order passed in, which already carries who cancelled even before it is saved.
+  const forfeitCodAdvance = opts.forfeitCodAdvance ?? order?.cancelledBy === "customer";
 
   const existing = await Order.findById(order._id);
   if (existing) {
@@ -79,6 +82,7 @@ export async function compensateOrderCancellation(order, orderIdString, opts = {
       await reverseOrderFinanceOnCancellation(existing._id, {
         actorId,
         reason,
+        forfeitCodAdvance,
       });
     } catch (financeError) {
       logger.warn?.("compensateOrderCancellation finance reversal failed", {

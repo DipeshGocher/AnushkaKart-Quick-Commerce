@@ -711,7 +711,7 @@ const OrderDetails = () => {
             !isCancelled &&
             step < 4 && (
               <span className={`mt-1 text-white text-[10px] font-black px-2 py-0.5 rounded shadow-sm animate-pulse bg-[#6666FF]`}>
-                COLLECT CASH: ₹{Math.max(0, (order.pricing?.total || 0) - (order.pricing?.walletAmount || 0))}
+                COLLECT CASH: ₹{Math.max(0, (order.pricing?.total || 0) - (order.pricing?.walletAmount || 0) - (order.codAdvance?.amount || 0))}
               </span>
             )}
         </div>

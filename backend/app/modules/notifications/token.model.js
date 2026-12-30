@@ -34,6 +34,12 @@ const tokenSchema = new mongoose.Schema(
       enum: ["web", "app"],
       required: true,
     },
+    // What the client said about itself, e.g. "seller-native Android 33" (see sellerOrderRing.js).
+    device: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     isActive: {
       type: Boolean,
       default: true,

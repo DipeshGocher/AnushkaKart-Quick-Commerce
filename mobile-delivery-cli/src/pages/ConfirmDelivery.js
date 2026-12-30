@@ -52,7 +52,8 @@ export default function ConfirmDelivery() {
     );
   }
 
-  const amount = order?.pricing?.total || 0;
+  // a COD advance is already paid online: only the rest is taken at the door
+  const amount = Math.max(0, (order?.pricing?.total || 0) - (order?.codAdvance?.amount || 0));
   const method = String(order?.payment?.method || "").toLowerCase();
   const prepaid = method !== "cash" && method !== "cod";
 

@@ -33,6 +33,8 @@ const {
   buildSellerOrdersQuery,
   fetchAvailableOrdersForDelivery,
   UNAPPROVED_UPI_ORDER,
+  UNPAID_ONLINE_ORDER,
+  UNPAID_ADVANCE_ORDER,
 } = await import("../app/services/orderQueryService.js");
 
 function makeOrderQueryChain(result) {
@@ -85,22 +87,22 @@ describe("orderQueryService", () => {
     };
     for (const statusParam of [undefined, "all", "pending", "confirmed", "processed", "delivered", "cancelled", "returned"]) {
       const q = buildSellerOrdersQuery({ role: "admin", userId: "admin-1", statusParam });
-      expect(q.$nor).toEqual([unapproved]);
+      expect(q.$nor).toEqual([UNPAID_ONLINE_ORDER, UNPAID_ADVANCE_ORDER, unapproved]);
     }
 
     const pendingPage = buildSellerOrdersQuery({ role: "admin", userId: "admin-1", statusParam: "upi-pending" });
     expect(pendingPage).toMatchObject(unapproved);
-    expect(pendingPage.$nor).toBeUndefined();
+    expect(pendingPage.$nor).not.toContainEqual(unapproved);
 
     // underscore spelling used by some callers is the same page
     const alt = buildSellerOrdersQuery({ role: "admin", userId: "admin-1", statusParam: "upi_pending" });
-    expect(alt.$nor).toBeUndefined();
+    expect(alt.$nor).not.toContainEqual(unapproved);
   });
 
   test("a seller never sees an order whose UPI payment admin has not approved (even with the upi-pending filter)", () => {
     for (const statusParam of ["pending", "all", "upi-pending"]) {
       const q = buildSellerOrdersQuery({ role: "seller", userId: "seller-1", statusParam });
-      expect(q.$nor).toEqual([{ ...UNAPPROVED_UPI_ORDER }]);
+      expect(q.$nor).toEqual([{ ...UNPAID_ONLINE_ORDER }, { ...UNPAID_ADVANCE_ORDER }, { ...UNAPPROVED_UPI_ORDER }]);
       expect(q.seller).toBe("seller-1");
     }
   });

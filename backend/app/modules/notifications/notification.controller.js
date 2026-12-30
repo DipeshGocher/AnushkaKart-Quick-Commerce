@@ -153,6 +153,7 @@ export const registerPushToken = async (req, res) => {
           userModel,
           token,
           platform,
+          device: String(req.body?.device || "").slice(0, 120),
           isActive: true,
           lastUsedAt: new Date(),
           invalidatedAt: null,

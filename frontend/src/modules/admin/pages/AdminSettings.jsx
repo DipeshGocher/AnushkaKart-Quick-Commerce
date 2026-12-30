@@ -97,6 +97,7 @@ const AdminSettings = () => {
         metaKeywords: '',
         keywords: [],
         lowStockAlertsEnabled: true,
+        sellerOrderRingRepeat: false,
         upiId: '',
         upiDisplayName: '',
         supportWhatsappNumber: '',
@@ -580,6 +581,36 @@ const AdminSettings = () => {
                                             )}
                                         />
                                     </button>
+                                </div>
+
+                                {/* New-order voice in the seller app when it is not open */}
+                                <div className="md:col-span-2 rounded-2xl bg-slate-50 border border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div>
+                                        <p className="text-sm font-black text-slate-900">Seller new-order voice (app closed or phone locked)</p>
+                                        <p className="text-xs font-bold text-slate-500 mt-1">
+                                            When the seller app is open, the voice always repeats until the order is accepted or rejected.
+                                        </p>
+                                    </div>
+                                    <div role="radiogroup" aria-label="Seller new-order voice" className="inline-flex shrink-0 rounded-xl bg-slate-200 p-1">
+                                        {[
+                                            [false, "Play once"],
+                                            [true, "Keep ringing"],
+                                        ].map(([value, label]) => (
+                                            <button
+                                                key={label}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={Boolean(settings.sellerOrderRingRepeat) === value}
+                                                onClick={() => handleInputChange('sellerOrderRingRepeat', value)}
+                                                className={cn(
+                                                    "px-4 py-2 rounded-lg text-xs font-black cursor-pointer transition-colors",
+                                                    Boolean(settings.sellerOrderRingRepeat) === value ? "bg-emerald-500 text-white shadow" : "text-slate-600"
+                                                )}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
                         </Card>

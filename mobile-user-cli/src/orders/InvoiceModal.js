@@ -101,6 +101,12 @@ export default function InvoiceModal({ isOpen, onClose, order }) {
                 <Text style={{ fontFamily: fonts.black, fontSize: 16, color: colors.slate800 }}>Grand Total</Text>
                 <Text style={{ fontFamily: fonts.black, fontSize: 16, color: colors.slate800 }}>₹{p.total || 0}</Text>
               </View>
+              {order.codAdvance?.status === "PAID" && (
+                <>
+                  <Line label="Advance paid online" value={`₹${order.codAdvance.amount}`} />
+                  <Line label="To pay on delivery" value={`₹${Math.max(0, (p.total || 0) - (order.codAdvance.amount || 0))}`} />
+                </>
+              )}
             </View>
           </ScrollView>
 

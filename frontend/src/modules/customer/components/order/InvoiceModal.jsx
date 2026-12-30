@@ -127,6 +127,18 @@ const InvoiceModal = ({ isOpen, onClose, order }) => {
                                         <span>Grand Total</span>
                                         <span>₹{order.pricing?.total || 0}</span>
                                     </div>
+                                    {order.codAdvance?.status === 'PAID' && (
+                                        <>
+                                            <div className="flex justify-between text-sm text-slate-500">
+                                                <span>Advance paid online</span>
+                                                <span>₹{order.codAdvance.amount}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm font-bold text-slate-800">
+                                                <span>To pay on delivery</span>
+                                                <span>₹{Math.max(0, (order.pricing?.total || 0) - (order.codAdvance.amount || 0))}</span>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
                             </div>
 

@@ -73,6 +73,7 @@ const PAYMENT_STATUS_LABEL = {
     AWAITING_VERIFICATION: 'Awaiting verification', REJECTED: 'Rejected', FAILED: 'Failed',
     REFUNDED: 'Refunded', COD_PENDING: 'Pay on delivery', completed: 'Paid',
 };
+import { COD_ADVANCE_STATUS_LABEL, getCodAdvance, keepAdvanceFlag } from "@/shared/utils/codAdvance";
 const paymentModeLabel = (o) => PAYMENT_MODE_LABEL[o.paymentMode] || PAYMENT_MODE_LABEL[String(o.payment?.method || '').toUpperCase()] || o.paymentMode || o.payment?.method || '—';
 const paymentStatusLabel = (o) => {
     const s = o.paymentStatus || o.payment?.status || 'PENDING';
@@ -249,6 +250,7 @@ const OrderDetail = () => {
                 if (!reason || !reason.trim()) return; // controlled <select> snaps back to the real status
                 payload.overrideReason = reason.trim();
             }
+            if (newStatus === "cancelled") Object.assign(payload, keepAdvanceFlag(order));
             await adminApi.updateOrderStatus(orderId, payload);
             showToast(`Order status updated to ${newStatus}`, "success");
             fetchDetail(); // Refresh data
@@ -1057,6 +1059,19 @@ const OrderDetail = () => {
                                 </span>
                             </div>
 
+                            {getCodAdvance(order) && (
+                                <div data-testid="admin-cod-advance" className="p-3 bg-amber-50/70 rounded-xl border border-amber-100 space-y-1.5">
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="font-bold text-slate-500">COD advance ({COD_ADVANCE_STATUS_LABEL[getCodAdvance(order).status]})</span>
+                                        <span className="font-black text-slate-900">₹{getCodAdvance(order).amount}</span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-xs">
+                                        <span className="font-bold text-slate-500">Cash on delivery</span>
+                                        <span className="font-black text-slate-900">₹{getCodAdvance(order).cashDue}</span>
+                                    </div>
+                                </div>
+                            )}
+
                             {order.paymentMode === 'UPI_QR' && (
                                 <div className="p-3 bg-blue-50/60 rounded-xl border border-blue-100 space-y-2">
                                     <div className="flex items-center justify-between">
@@ -1238,6 +1253,15 @@ const OrderDetail = () => {
                                             <td align="left" style={{ fontSize: "15px", fontWeight: "900", color: "#0f172a" }}>Grand Total</td>
                                             <td align="right" style={{ fontSize: "24px", fontWeight: "900", color: "#2563eb" }}>{money(order.pricing?.total)}</td>
                                         </tr>
+                                        {getCodAdvance(order)?.status === "PAID" && [
+                                            ["Advance paid online", getCodAdvance(order).amount],
+                                            ["To pay on delivery", getCodAdvance(order).cashDue],
+                                        ].map(([label, value]) => (
+                                            <tr key={label}>
+                                                <td align="left" style={{ fontSize: "12px", color: "#64748b", fontWeight: "700" }}>{label}</td>
+                                                <td align="right" style={{ fontSize: "13px", fontWeight: "800", color: "#0f172a" }}>{money(value)}</td>
+                                            </tr>
+                                        ))}
                                     </table>
                                 </td>
                             </tr>

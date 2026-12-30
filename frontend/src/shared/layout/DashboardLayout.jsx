@@ -17,6 +17,7 @@ import { getOrderSocket, onSellerOrderNew, onOrderStatusUpdate, onReturnDropOtp,
 import { createSocketTokenReader } from '@core/utils/authStorage';
 import { STORAGE_KEYS } from '@core/utils/storage';
 import orderAlertSound from '@/assets/sounds/order_alert.mp3';
+import newOrderVoice from '@/assets/sounds/new_order_voice.wav';
 
 const POLL_INTERVAL_MS = 15000;
 
@@ -129,7 +130,7 @@ const DashboardLayout = ({ children, navItems, title }) => {
 
     const getOrderRingtone = () => {
         if (!orderRingtoneRef.current) {
-            const audio = new Audio(orderAlertSound);
+            const audio = new Audio(newOrderVoice);
             audio.loop = true;
             audio.preload = 'auto';
             audio.muted = false;

@@ -41,6 +41,7 @@ ${(p.packagingFee || 0) > 0 ? line("Packaging Fee", `₹${p.packagingFee}`) : ""
 ${(p.discount || 0) > 0 ? line("Discount", `- ₹${p.discount}`, "green") : ""}
 ${line("Tax (GST)", `₹${p.gst || 0}`)}
 ${line("Grand Total", `₹${p.total || 0}`, "total")}
+${order.codAdvance?.status === "PAID" ? line("Advance paid online", `₹${order.codAdvance.amount}`) + line("To pay on delivery", `₹${Math.max(0, (p.total || 0) - (order.codAdvance.amount || 0))}`) : ""}
 </body></html>`;
 }
 

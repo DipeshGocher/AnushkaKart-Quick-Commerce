@@ -183,6 +183,9 @@ export default function PaymentScreen() {
 
   // COD fee quoted by the server; shown only while Cash on Delivery is the selected option
   const { codFee, payableAmount } = getCodFeeView({ pricingPreview, selectedMode: openAccordion, finalAmountToPay });
+  // COD advance: for some categories part of a COD order is paid online first (the server decides how much)
+  const codAdvance = Number(pricingPreview?.codAdvance?.amount || 0);
+  const codAdvanceRest = Math.max(Math.round((Number(finalAmountToPay) + codFee - codAdvance) * 100) / 100, 0);
 
   const whatsappUrl = (() => {
     const rawPhone = settings?.whatsappNumber || settings?.supportPhone || settings?.phone || "";
@@ -232,6 +235,8 @@ export default function PaymentScreen() {
   const buildOrderData = (mode) => ({
     address: orderAddress,
     paymentMode: mode === "online" ? "ONLINE" : mode === "upi_qr" ? "UPI_QR" : "COD",
+    // the COD button showed the advance and that it is not refundable
+    ...(mode === "cod" && codAdvance > 0 ? { codAdvanceAccepted: true } : {}),
     discountTotal,
     taxTotal: pricingPreview?.taxTotal || 0,
     tipAmount: 0,
@@ -334,7 +339,8 @@ export default function PaymentScreen() {
         return;
       }
 
-      if (mode === "online") {
+      // Online payment - also pays the advance of a COD order, which is not placed until then
+      if (mode === "online" || mainOrder?.codAdvance?.status === "PENDING") {
         try {
           const paymentRes = await customerApi.createPaymentOrder({ orderRef: paymentRef, orderId: mainOrderId });
           if (!paymentRes.data?.success) throw new Error(paymentRes.data?.message || "Failed to initiate payment gateway");
@@ -544,7 +550,22 @@ export default function PaymentScreen() {
                     <Text style={styles.codHint}>Pay online or by UPI QR to avoid the COD fee.</Text>
                   </View>
                 )}
-                <PayButton placing={placing} label="Place Order" busyLabel="Placing Order..." onPress={() => handlePlaceOrder("cod")} />
+                {codAdvance > 0 && (
+                  <View style={{ gap: 6, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: "#FDE68A", backgroundColor: "#FFFBEB" }}>
+                    <Text style={{ fontFamily: fonts.bold, fontSize: 12.5, color: "#78350F" }}>These items need an advance for Cash on Delivery.</Text>
+                    <Row bold label="Pay now (online)" value={`₹${codAdvance}`} />
+                    <Row label="Pay on delivery" value={`₹${codAdvanceRest}`} />
+                    <Text style={{ fontFamily: fonts.medium, fontSize: 11.5, color: "#92400E", lineHeight: 17 }}>
+                      The advance is not refundable if you cancel or do not take the delivery.
+                    </Text>
+                  </View>
+                )}
+                <PayButton
+                  placing={placing}
+                  label={codAdvance > 0 ? `Pay ₹${codAdvance} advance & place order` : "Place Order"}
+                  busyLabel="Placing Order..."
+                  onPress={() => handlePlaceOrder("cod")}
+                />
               </View>
             )}
           </View>

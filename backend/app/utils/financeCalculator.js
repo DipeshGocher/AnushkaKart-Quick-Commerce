@@ -171,6 +171,7 @@ export function calculateEmi({ price, downPayment, months, config, now = new Dat
     totalInterest: totalCharge, // legacy name: interest + file charge = total paid on top of the loan
     remainingInterest: interest, // legacy name of `interest` (older saved quotations use it)
     totalPayable,
+    totalPrice: round2(down + totalPayable), // what the product finally costs: down payment + every EMI
     monthlyEmi: schedule[0].amount,
     // True when the EMIs really differ (reducing). A last EMI a few paise lower (rounding) is not "varying".
     emiVaries: Math.max(...amounts) - Math.min(...amounts) > 1,

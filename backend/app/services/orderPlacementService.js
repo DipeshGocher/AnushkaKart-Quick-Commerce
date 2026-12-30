@@ -49,6 +49,7 @@ import {
 } from "./idempotencyService.js";
 import { buildCheckoutPricingSnapshot } from "./checkoutPricingService.js";
 import { assertPaymentModeAllowed, getPlatformRules } from "./platformRulesService.js";
+import { COD_ADVANCE_STATUS, computeCodAdvance } from "../utils/codAdvance.js";
 import { emitNotificationEvent } from "../modules/notifications/notification.emitter.js";
 import { NOTIFICATION_EVENTS } from "../modules/notifications/notification.constants.js";
 import * as logger from "./logger.js";
@@ -542,14 +543,39 @@ export async function placeOrderAtomic({
       });
     }
 
+    // COD advance: for the admin's chosen categories a part of a Cash on Delivery checkout is paid online
+    // first. Such an order waits, unpaid and hidden from the seller, exactly like an online order.
+    let codAdvance = { amount: 0, shares: [] };
+    if (paymentMode === "COD") {
+      const { codAdvanceRules } = await getPlatformRules();
+      codAdvance = computeCodAdvance({
+        rules: codAdvanceRules,
+        orders: pricingSnapshot.sellerBreakdownEntries.map((e) => ({
+          items: e.items,
+          total: e.breakdown.grandTotal,
+        })),
+      });
+    }
+    const needsAdvance = codAdvance.amount > 0;
+    if (needsAdvance && !normalizedPayload.codAdvanceAccepted) {
+      // an app that does not know about the advance would show the order as placed: refuse it instead
+      const advanceErr = new Error(
+        `Cash on Delivery for this order needs an advance of Rs ${codAdvance.amount} paid online (not refundable if you cancel or refuse delivery). Please open the payment screen again (update the app if needed), or pay online.`,
+      );
+      advanceErr.statusCode = 400;
+      throw advanceErr;
+    }
+    // how the order behaves until it is paid: like an online order (stock held for a short time only)
+    const holdMode = needsAdvance ? "ONLINE" : paymentMode;
+
     const checkoutGroupId = await generateUniqueCheckoutGroupId({ session });
-    const checkoutReservation = computeStockReservationWindow(paymentMode);
+    const checkoutReservation = computeStockReservationWindow(holdMode);
     const checkoutGroup = new CheckoutGroup({
       checkoutGroupId,
       customer: customerId,
       paymentMode,
       paymentStatus: buildCheckoutGroupPaymentStatus(paymentMode),
-      status: buildCheckoutGroupStatus(paymentMode),
+      status: buildCheckoutGroupStatus(holdMode),
       stockReservation: checkoutReservation,
       pricingSummary: pricingSnapshot.aggregateBreakdown,
       walletAmount,
@@ -572,12 +598,12 @@ export async function placeOrderAtomic({
     const orders = [];
     const pendingLowStockAlerts = [];
     const sellerTimeoutMs = DEFAULT_SELLER_TIMEOUT_MS();
-    const shouldStartSellerWorkflow = paymentMode === "COD";
+    const shouldStartSellerWorkflow = paymentMode === "COD" && !needsAdvance;
 
     for (let index = 0; index < pricingSnapshot.sellerBreakdownEntries.length; index += 1) {
       const entry = pricingSnapshot.sellerBreakdownEntries[index];
       const orderId = await generateUniquePublicOrderId({ session });
-      const orderReservation = computeStockReservationWindow(paymentMode);
+      const orderReservation = computeStockReservationWindow(holdMode);
       const sellerPendingUntil = shouldStartSellerWorkflow
         ? new Date(Date.now() + sellerTimeoutMs)
         : null;
@@ -592,7 +618,7 @@ export async function placeOrderAtomic({
         sellerId: entry.sellerId,
         orderId,
         session,
-        paymentMode,
+        paymentMode: holdMode,
       });
       if (Array.isArray(sellerLowStockAlerts) && sellerLowStockAlerts.length > 0) {
         pendingLowStockAlerts.push(...sellerLowStockAlerts);
@@ -698,6 +724,9 @@ export async function placeOrderAtomic({
         sellerAutoCancelAt,
         expiresAt: orderExpiresAt,
         stockReservation: orderReservation,
+        ...(needsAdvance
+          ? { codAdvance: { amount: codAdvance.shares[index], status: COD_ADVANCE_STATUS.PENDING } }
+          : {}),
         checkoutGroupId,
         checkoutGroupSize: pricingSnapshot.sellerCount,
         checkoutGroupIndex: index,

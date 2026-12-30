@@ -50,6 +50,11 @@ export const UNPAID_ONLINE_ORDER = Object.freeze({
   paymentStatus: { $in: ["CREATED", "FAILED"] },
 });
 
+/** A COD order whose advance is not paid yet (or was never paid) is not an order for the seller or admin. */
+export const UNPAID_ADVANCE_ORDER = Object.freeze({
+  "codAdvance.status": "PENDING",
+});
+
 function isUpiPendingFilter(statusParam) {
   return String(statusParam || "").toLowerCase().trim().replace(/_/g, "-") === "upi-pending";
 }
@@ -166,7 +171,7 @@ export function buildSellerOrdersQuery({
   };
   // Unapproved UPI orders are not real orders yet: a seller never sees them, and the admin sees them only
   // on the Pending UPI Approvals page.
-  withStatus.$nor = [{ ...UNPAID_ONLINE_ORDER }];
+  withStatus.$nor = [{ ...UNPAID_ONLINE_ORDER }, { ...UNPAID_ADVANCE_ORDER }];
   if (role !== "admin" || !isUpiPendingFilter(statusParam)) {
     withStatus.$nor.push({ ...UNAPPROVED_UPI_ORDER });
   }
@@ -195,7 +200,7 @@ export async function fetchSellerOrdersPage({
   const baseScope = role === "admin" ? {} : { seller: targetId };
   // Admin totals count approved orders only; unapproved UPI orders are reported as `upiPending`.
   const summaryQuery = appendDateRange(
-    { ...baseScope, $nor: [{ ...UNAPPROVED_UPI_ORDER }, { ...UNPAID_ONLINE_ORDER }] },
+    { ...baseScope, $nor: [{ ...UNAPPROVED_UPI_ORDER }, { ...UNPAID_ONLINE_ORDER }, { ...UNPAID_ADVANCE_ORDER }] },
     { startDate, endDate },
   );
 
@@ -967,7 +972,7 @@ export async function getSellerReturns({
  *   returns = return requests to approve + items waiting for QC + open disputes
  */
 export async function getAdminNavCounts() {
-  const notUnapprovedUpi = { $nor: [{ ...UNAPPROVED_UPI_ORDER }, { ...UNPAID_ONLINE_ORDER }] };
+  const notUnapprovedUpi = { $nor: [{ ...UNAPPROVED_UPI_ORDER }, { ...UNPAID_ONLINE_ORDER }, { ...UNPAID_ADVANCE_ORDER }] };
   const [upiPending, newOrders, activeOrders, activeReturns, returnRequests, qcWaiting, openDisputes] = await Promise.all([
     Order.countDocuments({ ...UNAPPROVED_UPI_ORDER }),
     Order.countDocuments({ status: "pending", ...notUnapprovedUpi }),

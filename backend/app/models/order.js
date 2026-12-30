@@ -183,6 +183,15 @@ const orderSchema = new mongoose.Schema(
       default: "CREATED",
       index: true,
     },
+    // Cash on Delivery orders of chosen categories: the part paid online first (utils/codAdvance.js).
+    // Absent on every other order. The cash to collect is total - amount.
+    codAdvance: {
+      amount: { type: Number, min: 0 },
+      status: { type: String, enum: ["PENDING", "PAID", "REFUNDED", "FORFEITED"] },
+      paidAt: { type: Date },
+      closedAt: { type: Date },
+      transactionId: { type: String },
+    },
     stockReservation: {
       status: {
         type: String,

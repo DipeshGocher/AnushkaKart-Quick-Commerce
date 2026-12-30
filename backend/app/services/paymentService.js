@@ -11,7 +11,8 @@ import {
   PAYMENT_STATUS,
   canTransitionPaymentStatus,
 } from "../constants/payment.js";
-import { handleOnlineOrderFinance } from "./finance/orderFinanceService.js";
+import { handleCodAdvanceFinance, handleOnlineOrderFinance } from "./finance/orderFinanceService.js";
+import { COD_ADVANCE_STATUS, codAdvanceAmount, isCodAdvancePending } from "../utils/codAdvance.js";
 import {
   DEFAULT_SELLER_TIMEOUT_MS,
   DEFAULT_SELLER_AUTO_CANCEL_MS,
@@ -167,7 +168,8 @@ function validatePaymentEligibility(target, userId) {
       err.statusCode = 403;
       throw err;
     }
-    if (order.paymentMode !== "ONLINE") {
+    // online orders, and COD orders whose advance is still to be paid
+    if (order.paymentMode !== "ONLINE" && !(order.paymentMode === "COD" && isCodAdvancePending(order))) {
       const err = new Error("Payment is allowed only for ONLINE orders");
       err.statusCode = 400;
       throw err;
@@ -198,7 +200,10 @@ function validatePaymentEligibility(target, userId) {
 function getPayableAmountPaise(target) {
   const amountRupees = target.orders.reduce(
     (sum, order) =>
-      sum + Number(order?.paymentBreakdown?.grandTotal ?? order?.pricing?.total ?? 0),
+      sum +
+      (order?.paymentMode === "COD"
+        ? codAdvanceAmount(order) // only the advance is paid online
+        : Number(order?.paymentBreakdown?.grandTotal ?? order?.pricing?.total ?? 0)),
     0,
   );
   if (!Number.isFinite(amountRupees) || amountRupees <= 0) {
@@ -281,7 +286,10 @@ async function moveOrderToSellerPendingAfterPayment(orderId) {
       _id: orderId,
       workflowVersion: { $gte: 2 },
       workflowStatus: WORKFLOW_STATUS.CREATED,
-      paymentMode: "ONLINE",
+      $or: [
+        { paymentMode: "ONLINE" },
+        { paymentMode: "COD", "codAdvance.status": COD_ADVANCE_STATUS.PAID },
+      ],
     },
     {
       $set: {
@@ -364,16 +372,25 @@ async function handleOrderSideEffectsFromPaymentStatus(payment, nextStatus, reas
   const orders = await getRelatedOrdersForPayment(payment);
   if (!orders.length) return;
 
+  const forCodAdvance = orders.some((order) => order.paymentMode === "COD" && order.codAdvance?.status);
+
   if (nextStatus === PAYMENT_STATUS.CAPTURED) {
     for (const order of orders) {
-      await handleOnlineOrderFinance(order._id, {
+      const moneyDetails = {
         actorId: null,
         transactionId: payment.gatewayPaymentId || "",
         metadata: {
           paymentId: payment._id.toString(),
           checkoutGroupId: payment.checkoutGroupId || null,
         },
-      });
+      };
+      if (forCodAdvance) {
+        const advance = await handleCodAdvanceFinance(order._id, moneyDetails);
+        // paid twice, or paid after the order had been cancelled: there is no order to announce
+        if (!advance.placed) continue;
+      } else {
+        await handleOnlineOrderFinance(order._id, moneyDetails);
+      }
       await moveOrderToSellerPendingAfterPayment(order._id);
       emitNotificationEvent(NOTIFICATION_EVENTS.ORDER_PLACED, {
         orderId: order.orderId,
@@ -395,7 +412,24 @@ async function handleOrderSideEffectsFromPaymentStatus(payment, nextStatus, reas
         sellerId: order.seller || undefined,
       });
     }
-    await updateCheckoutGroupPaymentStatus(payment.checkoutGroupId, nextStatus);
+    // a COD checkout stays "cash pending": only its advance has been paid
+    if (!forCodAdvance) await updateCheckoutGroupPaymentStatus(payment.checkoutGroupId, nextStatus);
+    else if (payment.checkoutGroupId) {
+      await CheckoutGroup.updateOne(
+        { checkoutGroupId: payment.checkoutGroupId, status: "PAYMENT_PENDING" },
+        { $set: { status: "CREATED", "stockReservation.status": "COMMITTED" } },
+      );
+    }
+    return;
+  }
+
+  // A failed or waiting attempt changes nothing on a COD advance order: it stays unpaid (and hidden) until
+  // paid, and is cancelled by the same timeout as an unpaid online order.
+  if (forCodAdvance) {
+    if (nextStatus === PAYMENT_STATUS.REFUNDED) {
+      // refunded by hand in the gateway dashboard: the order still counts the advance as paid
+      logger.warn("cod_advance_refunded_at_gateway", { paymentId: payment._id.toString(), publicOrderId: payment.publicOrderId });
+    }
     return;
   }
 

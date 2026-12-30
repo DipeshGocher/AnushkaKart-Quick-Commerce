@@ -31,6 +31,7 @@ import {
   WORKFLOW_STATUS,
 } from "../constants/orderWorkflow.js";
 import logger from "../services/logger.js";
+import { computeCodAdvance } from "../utils/codAdvance.js";
 import { validateBody as validateWithJoi } from "../middleware/validate.js";
 import { getErrorStatus } from "../utils/httpError.js";
 import { expiryAfterUtrSubmitted, expiryWaitingForUtr } from "../utils/upiApprovalPolicy.js";
@@ -66,7 +67,15 @@ export const previewCheckoutFinance = async (req, res) => {
 
     // Which payment modes this exact checkout may use (admin "Payment Modes" page): the payment
     // screen shows only these. Place-order re-checks it on the server.
-    const { paymentModes } = await getPlatformRules();
+    const { paymentModes, codAdvanceRules } = await getPlatformRules();
+    // Part of a COD order that has to be paid online first (0 = plain COD). Place-order recomputes it.
+    const codAdvance = computeCodAdvance({
+      rules: codAdvanceRules,
+      orders: pricingSnapshot.sellerBreakdownEntries.map((entry) => ({
+        items: entry.items,
+        total: entry.breakdown.grandTotal,
+      })),
+    });
     const allowedPaymentModes = allowedPaymentModesFor(
       pricingSnapshot.sellerBreakdownEntries.map((entry) => entry.fulfillmentType),
       paymentModes,
@@ -92,6 +101,7 @@ export const previewCheckoutFinance = async (req, res) => {
       itemCount: pricingSnapshot.itemCount,
       sellerBreakdowns,
       allowedPaymentModes,
+      codAdvance: { amount: codAdvance.amount },
       fulfillmentType: pricingSnapshot.fulfillmentType,
       deliveryEstimate: pricingSnapshot.deliveryEstimate,
       isLocal: pricingSnapshot.isLocal,
@@ -136,6 +146,7 @@ export const createOrderWithFinancialSnapshot = async (req, res) => {
       // coupon engine fills the discount in via `couponCode`/`couponId`
       // instead.
       couponCode: validated.couponCode || null,
+      codAdvanceAccepted: validated.codAdvanceAccepted === true,
       utrNumber: validated.paymentMode === "UPI_QR" ? validated.utrNumber || null : null,
     };
     const idempotencyKey = String(req.headers["idempotency-key"] || "").trim() || null;

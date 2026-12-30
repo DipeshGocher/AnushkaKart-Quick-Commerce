@@ -64,6 +64,7 @@ import {
 } from "@/core/services/orderSocket";
 import { getLegacyStatusFromOrder } from "@/shared/utils/orderStatus";
 import { getPaymentDisplay as getPaymentInfo } from "@/shared/utils/paymentDisplay";
+import { getCodAdvance } from "@/shared/utils/codAdvance";
 import { createSocketTokenReader } from "@core/utils/authStorage";
 import { STORAGE_KEYS } from "@core/utils/storage";
 
@@ -700,7 +701,9 @@ const OrderDetailPage = () => {
       status === "cancelled" ||
       order.status === "cancelled" ||
       order.workflowStatus === "CANCELLED";
-    return isOnline && !isPaid && !isCancelled;
+    // a COD order whose advance is not paid yet waits for payment in the same way
+    const advancePending = order.codAdvance?.status === "PENDING";
+    return ((isOnline && !isPaid) || advancePending) && !isCancelled;
   }, [order, status]);
 
   // 15-Minute Online Payment Expiry Countdown Timer
@@ -1222,6 +1225,8 @@ const OrderDetailPage = () => {
                 <p className="text-xs text-amber-800 font-medium leading-relaxed">
                   {isPaymentWindowExpired
                     ? "The 15-minute payment window has expired. Reserved items will be released."
+                    : getCodAdvance(order)?.pending
+                    ? `Pay the ₹${getCodAdvance(order).amount} advance to place this Cash on Delivery order. ₹${getCodAdvance(order).cashDue} is paid on delivery. The advance is not refundable if you cancel or do not take the delivery.`
                     : `Complete your payment of ₹${order.pricing?.total || order.total || 0} to proceed with this order.`}
                 </p>
               </div>
@@ -1668,6 +1673,24 @@ const OrderDetailPage = () => {
                 {pay.statusLabel}
               </span>
             </div>
+
+            {/* COD advance: what was paid online and what is paid at the door */}
+            {getCodAdvance(order) && (
+              <div className="pt-2 border-t border-slate-200/60 space-y-1 text-xs" data-testid="order-cod-advance">
+                <div className="flex justify-between text-slate-600">
+                  <span>
+                    {getCodAdvance(order).status === "PENDING" ? "Advance to pay" : getCodAdvance(order).status === "REFUNDED" ? "Advance given back to your wallet" : getCodAdvance(order).status === "FORFEITED" ? "Advance (not refundable)" : "Advance paid"}
+                  </span>
+                  <span className="font-bold text-slate-900">₹{getCodAdvance(order).amount}</span>
+                </div>
+                {status !== "cancelled" && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Cash on delivery</span>
+                    <span className="font-bold text-slate-900">₹{getCodAdvance(order).cashDue}</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* UPI QR Specific State Information */}
             {order.paymentMode === 'UPI_QR' && (

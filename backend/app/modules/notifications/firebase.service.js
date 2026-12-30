@@ -80,7 +80,12 @@ export async function sendFCM(tokens = [], payload = {}) {
   };
 
   for (const chunk of chunks) {
-    const result = await messaging.sendEachForMulticast({
+    const result = await messaging.sendEachForMulticast(payload.dataOnly ? {
+      // Data only: the app draws the notification itself (used for the seller's ringing new-order alert).
+      tokens: chunk,
+      data: { ...data, title, body },
+      android: { priority: "high", ttl: payload.ttlMs },
+    } : {
       tokens: chunk,
       notification: {
         title,

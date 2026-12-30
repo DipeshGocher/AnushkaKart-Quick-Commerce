@@ -1,3 +1,4 @@
+import { codAdvanceAmount } from "../utils/codAdvance.js";
 import Transaction from "../models/transaction.js";
 import {
   handleCodOrderFinance,
@@ -62,9 +63,10 @@ export async function applyDeliveredSettlement(order, orderIdString) {
       // keeps (this is what he hands over, and what the admin's Collect Cash screen must show).
       const Order = (await import("../models/order.js")).default;
       const fresh = await Order.findById(settled._id).select("paymentBreakdown").lean();
+      // with a COD advance the rider may hold less than the total, even nothing
       const cashHeld = Number(fresh?.paymentBreakdown?.codCollectedAmount || 0) ||
-        Number(settled.paymentBreakdown?.grandTotal || settled.pricing?.total || 0);
-      await Transaction.findOneAndUpdate(
+        (codAdvanceAmount(settled) > 0 ? 0 : Number(settled.paymentBreakdown?.grandTotal || settled.pricing?.total || 0));
+      if (cashHeld > 0 || codAdvanceAmount(settled) === 0) await Transaction.findOneAndUpdate(
         { reference: `CASH-COL-${orderIdString}` },
         {
           $setOnInsert: {

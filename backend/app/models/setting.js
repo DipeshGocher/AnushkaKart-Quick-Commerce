@@ -337,6 +337,23 @@ const settingSchema = new mongoose.Schema(
             type: Boolean,
             default: true,
         },
+        // COD advance: categories whose Cash on Delivery orders need part of the money paid online first
+        // (utils/codAdvance.js). Empty = plain COD for everything.
+        codAdvanceRules: [
+            {
+                _id: false,
+                category: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true },
+                type: { type: String, enum: ["fixed", "percent"], required: true },
+                value: { type: Number, required: true, min: 1 },
+                enabled: { type: Boolean, default: true },
+            },
+        ],
+        // New order while the seller app is closed or the phone is locked: false = the voice plays once,
+        // true = it repeats until the answer window ends. (The open app always repeats.)
+        sellerOrderRingRepeat: {
+            type: Boolean,
+            default: false,
+        },
         productApproval: {
             sellerCreateRequiresApproval: {
                 type: Boolean,

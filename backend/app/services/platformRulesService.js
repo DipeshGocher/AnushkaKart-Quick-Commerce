@@ -195,7 +195,7 @@ async function loadSettingsDoc() {
   // never needs the model layer.
   const { default: Setting } = await import("../models/setting.js");
   const doc = await Setting.findOne({ $or: [{ tenantId: null }, { tenantId: { $exists: false } }] })
-    .select("paymentModes returnWindows codEnabled onlineEnabled upiEnabled upiId")
+    .select("paymentModes returnWindows codEnabled onlineEnabled upiEnabled upiId codAdvanceRules")
     .lean();
   cache = { at: Date.now(), doc: doc || null };
   return cache.doc;
@@ -215,7 +215,7 @@ export function withUpiAvailability(modes, doc) {
   };
 }
 
-/** @returns {Promise<{paymentModes: ReturnType<typeof normalizePaymentModes>, returnWindows: ReturnType<typeof normalizeReturnWindows>}>} */
+/** @returns {Promise<{paymentModes: ReturnType<typeof normalizePaymentModes>, returnWindows: ReturnType<typeof normalizeReturnWindows>, codAdvanceRules: Array}>} */
 export async function getPlatformRules() {
   let doc = null;
   try {
@@ -223,7 +223,11 @@ export async function getPlatformRules() {
   } catch {
     doc = null; // a settings read problem must never block ordering or returns: use the defaults
   }
-  return { paymentModes: withUpiAvailability(normalizePaymentModes(doc), doc), returnWindows: normalizeReturnWindows(doc) };
+  return {
+    paymentModes: withUpiAvailability(normalizePaymentModes(doc), doc),
+    returnWindows: normalizeReturnWindows(doc),
+    codAdvanceRules: doc?.codAdvanceRules || [],
+  };
 }
 
 export async function getReturnWindowFor(fulfillmentType) {

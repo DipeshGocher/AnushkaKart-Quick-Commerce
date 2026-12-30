@@ -182,6 +182,7 @@ export const placeOrder = async (req, res) => {
         "COD",
       timeSlot: timeSlot || "now",
       tipAmount: 0,
+      codAdvanceAccepted: req.body?.codAdvanceAccepted === true,
     });
 
     const idempotencyKey = String(req.headers?.["idempotency-key"] || "").trim() || null;
@@ -771,6 +772,9 @@ export const updateOrderStatus = async (req, res) => {
       try {
         await compensateOrderCancellation(order, canonicalOrderId, {
           reason: order.cancelReason,
+          // the admin says the customer refused the parcel: the COD advance is not given back
+          forfeitCodAdvance:
+            role === "customer" || (role === "admin" && req.body?.keepCodAdvance === true),
         });
       } catch (cancelErr) {
         console.error("[updateOrderStatus] compensateOrderCancellation error:", cancelErr.message);

@@ -4,12 +4,14 @@ import { getMessaging, setBackgroundMessageHandler } from "@react-native-firebas
 import notifee from "@notifee/react-native";
 import App from "./src/App";
 import { showBanner } from "./src/native/notifications";
+import { isOrderRing, showOrderRing } from "./src/native/orderRing";
 import { name as appName } from "./app.json";
 
 // Push while the app is in the background or closed: notification messages are drawn by Android itself;
 // data-only messages are drawn here.
 setBackgroundMessageHandler(getMessaging(), async (msg) => {
-  if (!msg?.notification) await showBanner(msg);
+  if (isOrderRing(msg)) await showOrderRing(msg);
+  else if (!msg?.notification) await showBanner(msg);
 });
 notifee.onBackgroundEvent(async () => {});
 

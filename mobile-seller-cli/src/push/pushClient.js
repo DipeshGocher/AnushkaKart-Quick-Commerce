@@ -2,6 +2,7 @@ import * as Notifications from "../native/notifications";
 import * as SecureStore from "../native/secureStore";
 import { Platform } from "react-native";
 import { sellerApi } from "../api/sellerApi";
+import { ensureRingChannel } from "../native/orderRing";
 
 // Native replacement for core/firebase/pushClient.js. The web app registers the Firebase token with
 // platform "app" when it runs inside the old wrapper; this does the same with the real device token.
@@ -24,10 +25,12 @@ async function ensureChannel() {
     vibrationPattern: [0, 250, 250, 250],
     lightColor: "#6666FF",
   });
+  await ensureRingChannel();
 }
 
 async function sendToken(token) {
-  await sellerApi.registerPushToken({ token, platform: "app", device: `Android ${Platform.Version}` });
+  // "seller-native" tells the server this app can show the ringing new-order alert.
+  await sellerApi.registerPushToken({ token, platform: "app", device: `seller-native Android ${Platform.Version}` });
   await SecureStore.setItemAsync(KEY, token).catch(() => {});
 }
 

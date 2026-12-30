@@ -38,6 +38,7 @@ import {
 import { onOrderStatusUpdate } from '@/core/services/orderSocket';
 import { createSocketTokenReader } from '@core/utils/authStorage';
 import { STORAGE_KEYS } from '@core/utils/storage';
+import { keepAdvanceFlag } from '@/shared/utils/codAdvance';
 
 const getReturnDisplayInfo = (returnStatus) => {
     switch (String(returnStatus || '').toLowerCase()) {
@@ -368,6 +369,8 @@ const OrdersListPage = ({ group: groupParam }) => {
                     returnStatus: o.returnStatus,
                     paymentMode: o.paymentMode,
                     paymentStatus: o.paymentStatus,
+                    codAdvance: o.codAdvance,
+                    pricing: o.pricing,
                     utrNumber: o.utrNumber,
                     utrSubmittedAt: o.utrSubmittedAt ? new Date(o.utrSubmittedAt).toLocaleString('en-IN') : null,
                     paymentRejectedReason: o.paymentRejectedReason,
@@ -424,6 +427,10 @@ const OrdersListPage = ({ group: groupParam }) => {
                 if (!reason || !reason.trim()) return; // controlled <select> snaps back to the real status
                 payload.overrideReason = reason.trim();
             }
+            if (newStatus === "cancelled") {
+                const row = orders.find((o) => o.id === orderId || o._id === orderId);
+                Object.assign(payload, keepAdvanceFlag(row));
+            }
             await adminApi.updateOrderStatus(orderId, payload);
             showToast(`Order status updated to ${newStatus}`, "success");
             fetchOrders(); // Refresh table
@@ -431,7 +438,7 @@ const OrdersListPage = ({ group: groupParam }) => {
             console.error("Failed to update status:", error);
             showToast(error.response?.data?.message || error.message || "Failed to update status", "error");
         }
-    }, [fetchOrders, showToast]);
+    }, [fetchOrders, showToast, orders]);
 
     const handleApproveUpi = useCallback(async (orderMongoId, publicOrderId, amount, utr) => {
         try {

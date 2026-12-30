@@ -8,6 +8,7 @@ import { ArrowLeft, ChevronDown, ChevronUp, Home as HomeIcon, User, X, Package, 
 import { customerApi } from "../api/customerApi";
 import { useSettings } from "../settings/SettingsContext";
 import { isAwaitingUpiApproval } from "../utils/upiPending";
+import { COD_ADVANCE_LABEL, getCodAdvance } from "../utils/codAdvance";
 import { getLegacyStatusFromOrder } from "../utils/orderStatus";
 import { getPaymentDisplay as getPaymentInfo } from "../utils/paymentDisplay";
 import { customerReturnLabel, customerReturnMinutes } from "../utils/platformRules";
@@ -342,7 +343,9 @@ export default function OrderDetailScreen() {
     const isOnline = order.paymentMode === "ONLINE" || order.paymentMode === "online" || order.payment?.method === "online";
     const isPaid = order.paymentStatus === "PAID" || order.paymentStatus === "completed" || order.payment?.status === "completed";
     const isCancelled = status === "cancelled" || order.status === "cancelled" || order.workflowStatus === "CANCELLED";
-    return isOnline && !isPaid && !isCancelled;
+    // a COD order whose advance is not paid yet waits for payment in the same way
+    const advancePending = order.codAdvance?.status === "PENDING";
+    return ((isOnline && !isPaid) || advancePending) && !isCancelled;
   }, [order, status]);
 
   // 15 minute online payment countdown
@@ -670,7 +673,7 @@ export default function OrderDetailScreen() {
                   )}
                 </View>
                 <Text style={{ fontFamily: fonts.medium, fontSize: 12, color: "#92400E", lineHeight: 18 }}>
-                  {paymentExpired ? "The 15-minute payment window has expired. Reserved items will be released." : `Complete your payment of ₹${order.pricing?.total || order.total || 0} to proceed with this order.`}
+                  {paymentExpired ? "The 15-minute payment window has expired. Reserved items will be released." : getCodAdvance(order)?.pending ? `Pay the ₹${getCodAdvance(order).amount} advance to place this Cash on Delivery order. ₹${getCodAdvance(order).cashDue} is paid on delivery. The advance is not refundable if you cancel or do not take the delivery.` : `Complete your payment of ₹${order.pricing?.total || order.total || 0} to proceed with this order.`}
                 </Text>
               </View>
               {!paymentExpired && (
@@ -928,6 +931,20 @@ export default function OrderDetailScreen() {
                 <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.slate900 }}>Total amount</Text>
                 <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.slate900 }}>₹{pricing.total ?? 0}</Text>
               </View>
+              {getCodAdvance(order) && (
+                <>
+                  <View style={styles.billRow}>
+                    <Text style={styles.billLabel}>{COD_ADVANCE_LABEL[getCodAdvance(order).status]}</Text>
+                    <Text style={styles.billValue}>₹{getCodAdvance(order).amount}</Text>
+                  </View>
+                  {status !== "cancelled" && (
+                    <View style={styles.billRow}>
+                      <Text style={styles.billLabel}>Cash on delivery</Text>
+                      <Text style={styles.billValue}>₹{getCodAdvance(order).cashDue}</Text>
+                    </View>
+                  )}
+                </>
+              )}
             </View>
 
           <View style={{ marginTop: 16, backgroundColor: colors.slate50, borderRadius: 16, padding: 14, gap: 12 }}>

@@ -7,6 +7,7 @@ import {
   getNotificationQueueStats,
 } from "./notification.queue.js";
 import { sendFCM } from "./firebase.service.js";
+import { splitSellerRingTokens, isSellerRingRepeatOn } from "./sellerOrderRing.js";
 import {
   INVALID_FCM_TOKEN_CODES,
   NOTIFICATION_QUEUE_CONCURRENCY,
@@ -125,18 +126,37 @@ export async function deliverNotificationById(notificationId) {
     return;
   }
 
+  const message = {
+    title: notification.title,
+    body: notification.body || notification.message,
+    message: notification.message,
+    data: notification.data || {},
+  };
+  const { normal, ringing, ringMs } = splitSellerRingTokens(notification, tokens);
+  const orderedTokens = [...normal, ...ringing]; // same order as the responses below
+  const send = async () => {
+    const results = [];
+    if (normal.length) results.push(await sendFCM(normal.map((t) => t.token), message));
+    if (ringing.length) {
+      const loop = (await isSellerRingRepeatOn()) ? "1" : "0";
+      results.push(await sendFCM(ringing.map((t) => t.token), {
+        ...message,
+        data: { ...message.data, alert: "new_order", ringMs, loop },
+        dataOnly: true,
+        ttlMs: ringMs,
+      }));
+    }
+    return {
+      successCount: results.reduce((n, r) => n + Number(r?.successCount || 0), 0),
+      failureCount: results.reduce((n, r) => n + Number(r?.failureCount || 0), 0),
+      responses: results.flatMap((r) => r?.responses || []),
+    };
+  };
+
   let fcmResponse;
   try {
     fcmResponse = await Promise.race([
-      sendFCM(
-        tokens.map((tokenDoc) => tokenDoc.token),
-        {
-          title: notification.title,
-          body: notification.body || notification.message,
-          message: notification.message,
-          data: notification.data || {},
-        },
-      ),
+      send(),
       new Promise((_, reject) =>
         setTimeout(
           () => reject(new Error("FCM send timeout")),
@@ -166,7 +186,7 @@ export async function deliverNotificationById(notificationId) {
   const sent = Number(fcmResponse?.successCount || 0);
   const failed = Number(fcmResponse?.failureCount || 0);
   const responses = fcmResponse?.responses || [];
-  const invalidTokens = await deactivateInvalidTokens(tokens, responses);
+  const invalidTokens = await deactivateInvalidTokens(orderedTokens, responses);
   const status = sent > 0 ? "sent" : "failed";
   const update = {
     status,

@@ -144,7 +144,7 @@ const RULES = [
   ["*", /^\/admin\/(seller-withdrawals|delivery-withdrawals|customer-withdrawals|withdrawals)(\/|$)/, "withdrawals"],
   ["*", /^\/admin\/(delivery-cash|rider-cash-details|settle-cash|reject-cash-handover|cash-history)(\/|$)/, "cash_collection"],
   ["*", /^\/admin\/settings\/(platform|delivery)$/, ["billing", "settings"]],
-  ["PUT", /^\/settings\/payment-modes$/, "payment_modes"],
+  ["PUT", /^\/settings\/(payment-modes|cod-advance)$/, "payment_modes"],
   ["PUT", /^\/settings\/return-windows$/, "return_modes"],
 
   // ── Store setup & website content ──

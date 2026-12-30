@@ -15,6 +15,7 @@ import {
   validatePaymentModes,
   validateReturnWindows,
 } from "../services/platformRulesService.js";
+import { validateCodAdvanceRules } from "../utils/codAdvance.js";
 
 /** Allowed keys for settings update (strip unknown keys) */
 const ALLOWED_KEYS = [
@@ -75,6 +76,7 @@ const ALLOWED_KEYS = [
   "upiDisplayName",
   "supportWhatsappNumber",
   "lowStockAlertsEnabled",
+  "sellerOrderRingRepeat",
   "productApproval",
   "categoriesBanner",
   "orderStatusBanner",
@@ -197,6 +199,7 @@ const updateSettingsSchema = Joi.object({
     "string.pattern.base": "Support WhatsApp Number must be a valid 10-digit number",
   }),
   lowStockAlertsEnabled: Joi.boolean(),
+  sellerOrderRingRepeat: Joi.boolean(),
   productApproval: Joi.object({
     _id: Joi.any(),
     sellerCreateRequiresApproval: Joi.boolean(),
@@ -266,7 +269,7 @@ export const getPublicSettings = async (req, res) => {
       async () => {
         const existing = await Setting.findOne(filter)
           .select(
-            "appName supportEmail supportPhone whatsappNumber currencySymbol currencyCode timezone logoUrl faviconUrl primaryColor secondaryColor address facebook twitter instagram linkedin youtube playStoreLink appStoreLink footerMessage footerEmoji footerDescription footerQuickLinksTitle footerQuickLinks footerCategoriesTitle footerCategoriesLinks footerContactTitle footerCopyright footerPrivacyUrl footerTermsUrl footerBgColor footerEnabled returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled upiEnabled paymentModes returnWindows upiId upiDisplayName supportWhatsappNumber lowStockAlertsEnabled productApproval categoriesBanner orderStatusBanner deliveryBadgeText deliveryBadgeImage deliveryBadgeBg deliveryBadgeEnabled bestSellingTitle bestSellingCategoryIds categoryTopDeals createdAt",
+            "appName supportEmail supportPhone whatsappNumber currencySymbol currencyCode timezone logoUrl faviconUrl primaryColor secondaryColor address facebook twitter instagram linkedin youtube playStoreLink appStoreLink footerMessage footerEmoji footerDescription footerQuickLinksTitle footerQuickLinks footerCategoriesTitle footerCategoriesLinks footerContactTitle footerCopyright footerPrivacyUrl footerTermsUrl footerBgColor footerEnabled returnDeliveryCommission deliveryPricingMode pricingMode customerBaseDeliveryFee riderBasePayout baseDeliveryCharge baseDistanceCapacityKm incrementalKmSurcharge deliveryPartnerRatePerKm fleetCommissionRatePerKm fixedDeliveryFee handlingFeeStrategy codEnabled onlineEnabled upiEnabled paymentModes returnWindows codAdvanceRules upiId upiDisplayName supportWhatsappNumber lowStockAlertsEnabled sellerOrderRingRepeat productApproval categoriesBanner orderStatusBanner deliveryBadgeText deliveryBadgeImage deliveryBadgeBg deliveryBadgeEnabled bestSellingTitle bestSellingCategoryIds categoryTopDeals createdAt",
           )
           .lean();
         return existing || null;
@@ -414,6 +417,31 @@ export const updatePaymentModes = async (req, res) => {
     return handleResponse(res, 200, "Payment modes saved", {
       paymentModes: normalizePaymentModes(settings),
     });
+  } catch (err) {
+    return handleResponse(res, getErrorStatus(err), err.message);
+  }
+};
+
+/**
+ * PUT /api/settings/cod-advance (admin only)
+ * Body: { rules: [{ category, type: "fixed"|"percent", value, enabled }] }  - the whole list.
+ * Which categories need part of a Cash on Delivery order paid online first (utils/codAdvance.js).
+ */
+export const updateCodAdvance = async (req, res) => {
+  try {
+    const clean = validateCodAdvanceRules(req.body?.rules);
+    const tenantId = req.tenantId ?? null;
+    const filter = tenantId
+      ? { tenantId }
+      : { $or: [{ tenantId: null }, { tenantId: { $exists: false } }] };
+    const settings = await Setting.findOneAndUpdate(
+      filter,
+      { $set: { codAdvanceRules: clean } },
+      { new: true, upsert: true },
+    );
+    await invalidate("cache:platform:settings:*");
+    invalidatePlatformRulesCache();
+    return handleResponse(res, 200, "COD advance saved", { codAdvanceRules: settings.codAdvanceRules });
   } catch (err) {
     return handleResponse(res, getErrorStatus(err), err.message);
   }

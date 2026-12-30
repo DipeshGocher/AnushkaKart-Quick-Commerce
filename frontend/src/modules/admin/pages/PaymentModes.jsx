@@ -5,6 +5,7 @@ import { useToast } from "@shared/components/ui/Toast";
 import { adminSettingsApi } from "../services/api/settingsApi";
 import { paymentFormFromSettings, paymentProblem, paymentPayload, paymentWarnings } from "@shared/utils/platformRules";
 import { Link } from "react-router-dom";
+import CodAdvanceSection from "../components/CodAdvanceSection";
 
 function Switch({ checked, onChange, disabled, testId, label }) {
   return (
@@ -216,6 +217,8 @@ const PaymentModes = () => {
       <p className="text-xs text-slate-500">
         If a customer&apos;s cart has both local and courier items, only the modes that are ON for both are offered.
       </p>
+
+      <CodAdvanceSection />
     </div>
   );
 };

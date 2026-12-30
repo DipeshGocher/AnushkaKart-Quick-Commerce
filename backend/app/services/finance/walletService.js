@@ -675,11 +675,24 @@ export async function getAdminFinanceSummary() {
         // Total Admin Earning = what the platform really earns (commission + fees, minus rider / courier
         // costs and coupons, returns taken into account). Delivered orders and returned ones (a returned order
         // keeps its delivery fee and has costs), online and cash alike; older orders fall back to the old figure.
-        { $match: { status: { $in: ["delivered", "returned"] } } },
+        // A cancelled order whose COD advance the platform kept counts that advance, nothing else.
+        {
+          $match: {
+            $or: [{ status: { $in: ["delivered", "returned"] } }, { "codAdvance.status": "FORFEITED" }],
+          },
+        },
         {
           $group: {
             _id: null,
-            amount: { $sum: { $ifNull: ["$platformEarning.net", "$paymentBreakdown.platformTotalEarning"] } },
+            amount: {
+              $sum: {
+                $cond: [
+                  { $eq: ["$codAdvance.status", "FORFEITED"] },
+                  { $ifNull: ["$codAdvance.amount", 0] },
+                  { $ifNull: ["$platformEarning.net", "$paymentBreakdown.platformTotalEarning"] },
+                ],
+              },
+            },
             cashPending: {
               $sum: {
                 $cond: [

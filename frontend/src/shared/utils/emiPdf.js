@@ -1,3 +1,4 @@
+import { emiTotalPrice } from "./emiForm";
 /**
  * EMI quotation -> PDF, drawn the way the shop's own EMI sheet looks (compact, Hindi labels).
  * The page is rendered as an image and placed on A4 pages, which keeps Hindi text correct
@@ -79,12 +80,13 @@ export function buildEmiPdfHtml({ quote, print }) {
     ${row("डाउन पेमेंट", emiMoney(r.downPayment))}
     ${row("फाइनेंस रकम", emiMoney(r.financeAmount))}
     ${row("ब्याज का प्रकार", r.interestType === "reducing" ? "रिड्यूसिंग" : "फ्लैट")}
-    ${row("फाइल चार्ज", emiMoney(r.fileCharge))}
+    ${row("फाइनेंस चार्ज", emiMoney(r.fileCharge))}
     ${row("ब्याज", emiMoney(r.interest ?? r.remainingInterest))}
     ${row("कुल देय रकम", emiMoney(r.totalPayable))}
     ${row("EMI अवधि", r.months + " महीने")}
     ${row(r.emiVaries ? "पहली EMI" : "मासिक EMI", emiMoney(r.monthlyEmi))}
     ${row("पहली EMI तारीख", emiDate(r.firstEmiDate))}
+    <div class="cell full"><b>मोबाइल की कुल कीमत (EMI पर)</b> <strong>${esc(emiMoney(emiTotalPrice(r)))}</strong> (डाउन पेमेंट + सभी EMI)</div>
   </div>
   <h2>EMI विवरण — किस्तों का स्ट्रक्चर</h2>
   <table>

@@ -21,6 +21,7 @@ import {
 import { createPendingPayoutForOrder } from "./payoutService.js";
 import { computeOverallSettlement } from "./settlementStatus.js";
 import { computePlatformEarning } from "../../utils/platformEarning.js";
+import { COD_ADVANCE_STATUS, codAdvanceAmount, codCashDue } from "../../utils/codAdvance.js";
 import { emitNotificationEvent } from "../../modules/notifications/notification.emitter.js";
 import { NOTIFICATION_EVENTS } from "../../modules/notifications/notification.constants.js";
 
@@ -225,7 +226,7 @@ export async function releaseHeldSellerPayout(orderOrId, { actorId = null } = {}
   }
 }
 
-export async function createPendingRiderPayout(order, { session, actorId } = {}) {
+export async function createPendingRiderPayout(order, { session, actorId, amount: partAmount = null } = {}) {
   if (!order?.deliveryBoy) {
     order.settlementStatus = {
       ...(order.settlementStatus || {}),
@@ -235,7 +236,7 @@ export async function createPendingRiderPayout(order, { session, actorId } = {})
   }
   if (order.financeFlags?.riderPayoutQueued) return null;
 
-  const amount = roundCurrency(order.delivery?.riderEarning ?? order.paymentBreakdown?.riderPayoutTotal ?? 0);
+  const amount = roundCurrency(partAmount ?? order.delivery?.riderEarning ?? order.paymentBreakdown?.riderPayoutTotal ?? 0);
   if (amount <= 0) {
     order.settlementStatus = {
       ...(order.settlementStatus || {}),
@@ -417,6 +418,128 @@ export async function handleOnlineOrderFinance(
   }
 }
 
+/**
+ * The advance of a COD order was paid online (utils/codAdvance.js): the money goes to the platform, the order
+ * stays Cash on Delivery for the rest. Idempotent. `placed` is true only when this call turned a waiting
+ * order into a real one. Money that arrives for an order already cancelled goes to the customer's wallet.
+ */
+export async function handleCodAdvanceFinance(
+  orderOrId,
+  { actorId = null, transactionId = "", metadata = {} } = {},
+) {
+  const session = await mongoose.startSession();
+  try {
+    session.startTransaction();
+    const order = await findOrderForUpdate(orderOrId, session);
+
+    if (order.paymentMode !== "COD" || order.codAdvance?.status !== COD_ADVANCE_STATUS.PENDING) {
+      await session.commitTransaction();
+      return { order, placed: false };
+    }
+
+    const amount = codAdvanceAmount(order);
+    const cancelled = order.status === "cancelled" || order.orderStatus === "cancelled";
+
+    order.codAdvance.status = COD_ADVANCE_STATUS.PAID;
+    order.codAdvance.paidAt = new Date();
+    order.codAdvance.transactionId = transactionId || undefined;
+    if (!cancelled) {
+      order.stockReservation.status = "COMMITTED";
+      order.stockReservation.expiresAt = null;
+    }
+
+    if (amount > 0) {
+      const credit = await creditWallet({
+        ownerType: OWNER_TYPE.ADMIN,
+        ownerId: null,
+        amount,
+        bucket: "available",
+        session,
+      });
+      await createLedgerEntry(
+        {
+          orderId: order._id,
+          walletId: credit.wallet._id,
+          actorType: OWNER_TYPE.ADMIN,
+          actorId: null,
+          type: LEDGER_TRANSACTION_TYPE.ORDER_ONLINE_PAYMENT_CAPTURED,
+          direction: LEDGER_DIRECTION.CREDIT,
+          amount,
+          paymentMode: "COD",
+          metadata: { ...metadata, codAdvance: true, gatewayTransactionId: transactionId || undefined },
+          description: "Cash on Delivery advance paid online by the customer",
+          reference: order.orderId,
+          balanceBefore: credit.before,
+          balanceAfter: credit.after,
+        },
+        { session },
+      );
+    }
+
+    if (cancelled) await refundCodAdvanceToWallet(order, { session, reason: "Paid after the order was cancelled" });
+
+    await createFinanceAuditLog(
+      {
+        action: "ONLINE_PAYMENT_VERIFIED",
+        actorType: OWNER_TYPE.ADMIN,
+        actorId: actorId || null,
+        orderId: order._id,
+        metadata: { amount, codAdvance: true, gatewayTransactionId: transactionId || null },
+      },
+      { session },
+    );
+
+    await order.save({ session });
+    await session.commitTransaction();
+    return { order, placed: !cancelled };
+  } catch (error) {
+    await session.abortTransaction();
+    throw error;
+  } finally {
+    session.endSession();
+  }
+}
+
+/** Gives a paid advance back to the customer's wallet. The caller saves the order in the same session. */
+async function refundCodAdvanceToWallet(order, { session, reason }) {
+  const amount = codAdvanceAmount(order);
+  order.codAdvance.status = COD_ADVANCE_STATUS.REFUNDED;
+  order.codAdvance.closedAt = new Date();
+  if (amount <= 0 || !order.customer) return 0;
+
+  await creditWallet({
+    ownerType: OWNER_TYPE.CUSTOMER,
+    ownerId: order.customer,
+    amount,
+    bucket: "available",
+    session,
+    ledgerType: LEDGER_TRANSACTION_TYPE.WALLET_REFUND,
+    ledgerReference: `ADV-REF-${order.orderId}`,
+    ledgerDescription: `COD advance refunded: ${reason}`,
+    orderId: order._id,
+    paymentMode: "COD",
+    idempotencyKey: `ADV-CUST-REFUND-${order._id}`,
+    metadata: { source: "cod_advance_refund", reason },
+  });
+  const { default: Transaction } = await import("../../models/transaction.js");
+  await Transaction.create(
+    [
+      {
+        user: order.customer,
+        userModel: "User",
+        order: order._id,
+        type: "Refund",
+        amount,
+        status: "Settled",
+        reference: `ADV-REF-${order.orderId}`,
+        meta: { orderId: order._id, type: "cod_advance_refund" },
+      },
+    ],
+    { session },
+  );
+  return amount;
+}
+
 export async function handleCodOrderFinance(
   orderOrId,
   { amount = null, deliveryPartnerId = null, actorId = null } = {},
@@ -454,10 +577,14 @@ export async function handleCodOrderFinance(
       throw new Error("Delivery partner is required for COD collection");
     }
 
+    // an advance already paid online is not collected again
+    const advance = codAdvanceAmount(order);
+    const cashDue = codCashDue(order);
     const codAmountGross = roundCurrency(
-      amount == null ? order.paymentBreakdown?.grandTotal || order.pricing?.total || 0 : amount,
+      amount == null ? cashDue : advance > 0 ? Math.min(Number(amount), cashDue) : amount,
     );
-    if (codAmountGross <= 0) {
+    // 0 is possible only when the advance covered the whole order
+    if (codAmountGross <= 0 && !(advance > 0 && cashDue === 0)) {
       throw new Error("COD collection amount must be greater than 0");
     }
 
@@ -470,12 +597,14 @@ export async function handleCodOrderFinance(
       Math.max(codAmountGross - deliveryPartnerCommission, 0),
     );
 
-    await updateCashInHand({
-      ownerType: OWNER_TYPE.DELIVERY_PARTNER,
-      ownerId: partnerId,
-      deltaAmount: codAmountNet,
-      session,
-    });
+    if (codAmountNet > 0 || advance === 0) {
+      await updateCashInHand({
+        ownerType: OWNER_TYPE.DELIVERY_PARTNER,
+        ownerId: partnerId,
+        deltaAmount: codAmountNet,
+        session,
+      });
+    }
 
     if (!order.paymentBreakdown) order.paymentBreakdown = {};
     order.paymentBreakdown.codCollectedAmount = roundCurrency(
@@ -507,21 +636,23 @@ export async function handleCodOrderFinance(
       partnerId,
       { session },
     );
-    await createLedgerEntry(
-      {
-        orderId: order._id,
-        walletId: riderWallet._id,
-        actorType: OWNER_TYPE.DELIVERY_PARTNER,
-        actorId: partnerId,
-        type: LEDGER_TRANSACTION_TYPE.ORDER_COD_COLLECTED,
-        direction: LEDGER_DIRECTION.CREDIT,
-        amount: codAmountNet,
-        paymentMode: "COD",
-        description: "COD cash added to system float (net of rider commission)",
-        reference: order.orderId,
-      },
-      { session },
-    );
+    if (codAmountNet > 0 || advance === 0) {
+      await createLedgerEntry(
+        {
+          orderId: order._id,
+          walletId: riderWallet._id,
+          actorType: OWNER_TYPE.DELIVERY_PARTNER,
+          actorId: partnerId,
+          type: LEDGER_TRANSACTION_TYPE.ORDER_COD_COLLECTED,
+          direction: LEDGER_DIRECTION.CREDIT,
+          amount: codAmountNet,
+          paymentMode: "COD",
+          description: "COD cash added to system float (net of rider commission)",
+          reference: order.orderId,
+        },
+        { session },
+      );
+    }
 
     await createFinanceAuditLog(
       {
@@ -569,8 +700,8 @@ export async function recordCourierCodCollected(orderOrId) {
       await session.commitTransaction();
       return order;
     }
-    const total = roundCurrency(order.paymentBreakdown?.grandTotal || order.pricing?.total || 0);
-    if (total <= 0) {
+    const total = roundCurrency(codCashDue(order));
+    if (total <= 0 && codAdvanceAmount(order) === 0) {
       await session.commitTransaction();
       return order;
     }
@@ -744,7 +875,14 @@ export async function settleDeliveredOrder(orderOrId, { actorId = null } = {}) {
         sellerPayout: "HOLD",
       };
     }
-    if (order.paymentMode === "COD") {
+    const riderShortfall =
+      order.paymentMode === "COD" && order.deliveryBoy && codAdvanceAmount(order) > 0
+        ? roundCurrency(Math.max(Number(order.paymentBreakdown?.riderPayoutTotal || 0) - codCashDue(order), 0))
+        : 0;
+    if (riderShortfall > 0) {
+      // the advance left less cash at the door than the rider's commission: pay the difference
+      await createPendingRiderPayout(order, { session, actorId, amount: riderShortfall });
+    } else if (order.paymentMode === "COD") {
       // On COD the rider keeps their commission out of the collected cash
       // (handleCodOrderFinance only books gross minus commission as owed), so
       // queuing a payout as well would pay them twice.
@@ -924,7 +1062,7 @@ export async function reconcileCodCash(
 
 export async function reverseOrderFinanceOnCancellation(
   orderOrId,
-  { actorId = null, reason = "Order cancelled before settlement" } = {},
+  { actorId = null, reason = "Order cancelled before settlement", forfeitCodAdvance = null } = {},
 ) {
   const session = await mongoose.startSession();
   try {
@@ -987,6 +1125,17 @@ export async function reverseOrderFinanceOnCancellation(
         walletRefundedAmount = refundAmount;
       }
       order.paymentStatus = ORDER_PAYMENT_STATUS.REFUNDED;
+    }
+
+    // COD advance: kept when the customer cancels or refuses the parcel, otherwise given back to the wallet.
+    if (order.codAdvance?.status === COD_ADVANCE_STATUS.PAID) {
+      const forfeit = forfeitCodAdvance ?? order.cancelledBy === "customer";
+      if (forfeit) {
+        order.codAdvance.status = COD_ADVANCE_STATUS.FORFEITED;
+        order.codAdvance.closedAt = new Date();
+      } else {
+        walletRefundedAmount += await refundCodAdvanceToWallet(order, { session, reason });
+      }
     }
 
     // NEW: Refund Wallet Amount Used
