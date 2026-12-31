@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { Image } from "../Img";
 import { useRouter } from "../../navigation/router";
 import { customerApi } from "../../api/customerApi";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { fonts } from "../../theme";
+import useLiveRefresh from "../../live/useLiveRefresh";
 
 // "Favourite Brands" of a header category page: the brands the admin linked to this header (Admin > Brands),
 // 5 in a row; more than 5 go to the next row. A tap opens the Brand Store page of the brand.
@@ -16,26 +17,30 @@ export default function BrandStrip({ headerId, cardW: cardWidth }) {
   const { width: screenW } = useWindowDimensions();
   const [brands, setBrands] = useState(() => cache.get(String(headerId)) || []);
 
-  useEffect(() => {
-    if (!headerId) return undefined;
-    let alive = true;
-    const key = String(headerId);
-    if (cache.has(key)) setBrands(cache.get(key));
-    else setBrands([]);
+  const current = useRef(headerId);
+  current.current = headerId;
+
+  const load = useCallback((key) => {
     customerApi
       .getBrands({ headerId: key })
       .then((res) => {
-        if (!alive) return;
         const list = res?.data?.result || res?.data?.results || res?.data || [];
         const clean = (Array.isArray(list) ? list : []).filter((b) => b && b.slug && b.name);
         cache.set(key, clean);
-        setBrands(clean);
+        if (String(current.current) === key) setBrands(clean);
       })
       .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [headerId]);
+  }, []);
+
+  useEffect(() => {
+    if (!headerId) return;
+    const key = String(headerId);
+    if (cache.has(key)) setBrands(cache.get(key));
+    else setBrands([]);
+    load(key);
+  }, [headerId, load]);
+
+  useLiveRefresh(() => headerId && load(String(headerId)));
 
   if (brands.length === 0) return null;
   const cardW = cardWidth || Math.floor((screenW - 32 - 40) / 5);

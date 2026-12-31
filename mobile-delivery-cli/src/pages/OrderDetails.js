@@ -21,6 +21,7 @@ import ReturnPickupProofUpload from "../order/ReturnPickupProofUpload";
 import { CancelledBanner, DeliveredBanner, EtaCard, ItemsCard, NavigateButton, PlaceCard, ReturnAcceptCard, Stepper, TakenByOtherBanner } from "../order/OrderParts";
 import { NORMAL_STEPS, RETURN_STEPS, buildSummary, getPersistedRiderStep, getPublicStatusStage, isCashPayment } from "../order/orderLogic";
 import { colors, fonts, headerGradient } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 const STAGE_LABEL = {
   normal: { 1: "Confirmed", 2: "Out for Delivery", 3: "Delivered" },
@@ -84,6 +85,30 @@ export default function OrderDetails() {
       alive = false;
     };
   }, [orderId, router]);
+
+  // the seller or the admin changed this order: read it again without a spinner. Some steps move only
+  // on this phone ("arrived"), so the page never goes back to an earlier step here.
+  const shownId = useRef(orderId);
+  shownId.current = orderId;
+  useLiveRefresh(
+    () => {
+      if (!order || loading) return;
+      const asked = orderId;
+      deliveryApi
+        .getOrderDetails(asked)
+        .then((res) => {
+          const ord = res.data?.result;
+          if (!ord || shownId.current !== asked) return;
+          setOrder(ord);
+          setStep((current) => {
+            const saved = getPersistedRiderStep(ord);
+            return saved === 0 ? 0 : Math.max(current, saved);
+          });
+        })
+        .catch(() => {});
+    },
+    { topics: ["activity"] },
+  );
 
   useEffect(() => {
     const iv = setInterval(() => setClockTick(Date.now()), 30000);

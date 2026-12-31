@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, memo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
 import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
@@ -12,6 +12,7 @@ import VoiceSearchModal from "../components/VoiceSearchModal";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
 import { slugify } from "../utils/slug";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 // Port of customer/pages/CategoriesPage.jsx (phone layout): left sidebar of header categories, right pane of
 // main categories (3 columns) and sub categories.
@@ -97,29 +98,26 @@ export default function CategoriesScreen() {
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
   const paneRef = useRef(null);
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      if (!memoryCategoriesCache) setIsLoading(true);
-      try {
-        const response = await customerApi.getCategories({ tree: "true", catalogType: "all" });
-        if (!response.data?.success) return;
-        const tree = response.data.results || response.data.result || response.data.data || [];
-        memoryCategoriesCache = parseTree(tree);
-        if (alive) {
-          setData(memoryCategoriesCache);
-          setFailed(false);
-        }
-      } catch {
-        if (alive && !memoryCategoriesCache) setFailed(true);
-      } finally {
-        if (alive) setIsLoading(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+  // quiet when a list is already shown: used on open and again when the admin changed a category
+  const load = useCallback(async () => {
+    if (!memoryCategoriesCache) setIsLoading(true);
+    try {
+      const response = await customerApi.getCategories({ tree: "true", catalogType: "all" });
+      if (!response.data?.success) return;
+      const tree = response.data.results || response.data.result || response.data.data || [];
+      memoryCategoriesCache = parseTree(tree);
+      setData(memoryCategoriesCache);
+      setFailed(false);
+    } catch {
+      if (!memoryCategoriesCache) setFailed(true);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  useLiveRefresh(load);
 
   const sections = data?.sections || [];
   const query = searchQuery.trim().toLowerCase();

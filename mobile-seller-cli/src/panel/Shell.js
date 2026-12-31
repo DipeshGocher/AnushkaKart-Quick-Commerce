@@ -27,6 +27,8 @@ import { useAuth } from "../auth/AuthContext";
 import { useSettings } from "../settings/SettingsContext";
 import { onNotificationNew } from "../realtime/orderSocket";
 import { colors, fonts, radius } from "../theme";
+import { routeFromNotificationData } from "../push/notificationLink";
+import { subscribeLive } from "../live/live";
 import { toast } from "../utils/toast";
 import { Dialog } from "../components/ui";
 
@@ -92,11 +94,13 @@ export function Topbar({ onMenu }) {
       }, 200);
     };
     const off = onNotificationNew(refresh);
+    const offLive = subscribeLive((topics) => topics.includes("activity") && refresh());
     const poll = setInterval(fetchNotifications, 60000);
     return () => {
       if (scheduled) clearTimeout(scheduled);
       clearInterval(poll);
       off();
+      offLive();
     };
   }, [token, fetchNotifications]);
 
@@ -109,6 +113,15 @@ export function Topbar({ onMenu }) {
       toast.error("Failed to mark as read");
     }
   };
+  // a tap marks it read and opens the page it is about
+  const openNote = (n) => {
+    if (!n.isRead) markRead(n._id || n.id);
+    const path = routeFromNotificationData(n.data);
+    if (!path) return;
+    setShowNotes(false);
+    router.navigate(path);
+  };
+
   const markAll = async () => {
     try {
       await sellerApi.markAllNotificationsRead();
@@ -145,7 +158,7 @@ export function Topbar({ onMenu }) {
         </Pressable>
       </View>
 
-      <NotificationPopup visible={showNotes} notifications={notifications} onMarkRead={markRead} onMarkAll={markAll} onClose={() => setShowNotes(false)} top={56 + insets.top} />
+      <NotificationPopup visible={showNotes} notifications={notifications} onOpen={openNote} onMarkAll={markAll} onClose={() => setShowNotes(false)} top={56 + insets.top} />
 
       <Dialog
         visible={confirmOut}
@@ -173,7 +186,7 @@ export function Topbar({ onMenu }) {
   );
 }
 
-function NotificationPopup({ visible, notifications, onMarkRead, onMarkAll, onClose, top }) {
+function NotificationPopup({ visible, notifications, onOpen, onMarkAll, onClose, top }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.35)" }} onPress={onClose}>
@@ -195,12 +208,11 @@ function NotificationPopup({ visible, notifications, onMarkRead, onMarkAll, onCl
               keyExtractor={(n, i) => String(n?._id || n?.id || i)}
               style={{ maxHeight: Dimensions.get("window").height * 0.6 }}
               renderItem={({ item: n }) => {
-                const id = n?._id || n?.id;
                 const message = n?.message || n?.body || "";
                 const Icon = n.type === "order" ? CheckCircle2 : n.type === "payment" ? Clock : CircleAlert;
                 const tone = n.type === "payment" ? { bg: "#FFFBEB", fg: "#D97706" } : { bg: colors.brand50, fg: colors.brand600 };
                 return (
-                  <Pressable onPress={() => !n.isRead && onMarkRead(id)} style={[s.note, !n.isRead && { backgroundColor: "rgba(102,102,255,0.04)" }]}>
+                  <Pressable onPress={() => onOpen(n)} style={[s.note, !n.isRead && { backgroundColor: "rgba(102,102,255,0.04)" }]}>
                     {!n.isRead ? <View style={s.unreadBar} /> : null}
                     <View style={[s.noteIcon, { backgroundColor: tone.bg }]}>
                       <Icon size={20} color={tone.fg} />

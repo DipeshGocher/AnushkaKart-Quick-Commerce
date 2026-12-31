@@ -11,6 +11,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { toast } from "../../utils/toast";
 import { apiMessage } from "../../utils/format";
 import { colors, fonts } from "../../theme";
+import useLiveRefresh from "../../live/useLiveRefresh";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const inr = (n) => Number(n || 0).toLocaleString("en-IN");
@@ -25,9 +26,9 @@ export default function Withdrawals() {
   const [open, setOpen] = useState(false);
   const [stats, setStats] = useState({ availableBalance: 0, pendingWithdrawals: 0, history: [] });
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (quiet) => {
     try {
-      setFetching(true);
+      if (quiet !== true) setFetching(true);
       const [wdr, wallet] = await Promise.allSettled([deliveryApi.getWithdrawals(), deliveryApi.getWalletSummary()]);
       let available = 0;
       let pending = 0;
@@ -62,7 +63,7 @@ export default function Withdrawals() {
       }
       setStats({ availableBalance: available, pendingWithdrawals: pending, history });
     } catch {
-      toast.error("Failed to load withdrawal data");
+      if (quiet !== true) toast.error("Failed to load withdrawal data");
     } finally {
       setFetching(false);
     }
@@ -71,6 +72,8 @@ export default function Withdrawals() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+  // the admin paid or rejected a request
+  useLiveRefresh(() => fetchData(true), { topics: ["activity"] });
 
   const bank = user?.bankDetails || {};
   const upi = bank.upiId || user?.upiId;

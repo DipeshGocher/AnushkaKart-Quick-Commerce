@@ -9,6 +9,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { Server } from "socket.io";
 import setupRoutes from "./app/routes/index.js";
+import { mountLiveVersion } from "./app/services/liveVersion.js";
 import { initSocket, getIO } from "./app/socket/socketManager.js";
 import { registerOrderSocketGetter } from "./app/services/orderSocketEmitter.js";
 import { registerTicketSocketGetter } from "./app/services/ticketSocketEmitter.js";
@@ -184,6 +185,8 @@ function createApp() {
     }),
   );
   app.use(cors(corsOptions));
+  // before the rate limiter: the apps ask this every few seconds (services/liveVersion.js)
+  mountLiveVersion(app);
   app.use(globalApiRateLimiter);
 
   // Static uploads directory for server-side local media storage

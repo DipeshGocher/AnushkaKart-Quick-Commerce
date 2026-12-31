@@ -13,6 +13,7 @@ import { fileField, pickImages, takePhoto, settle } from "../../utils/pickImages
 import { toast } from "../../utils/toast";
 import { apiMessage } from "../../utils/format";
 import { colors, fonts } from "../../theme";
+import useLiveRefresh from "../../live/useLiveRefresh";
 
 const MAX = 10 * 1024 * 1024;
 const VALID = ["image/jpeg", "image/png", "image/webp", "image/jpg", "application/pdf"];
@@ -41,6 +42,7 @@ export default function Documents() {
     if (authUser) setProfile((prev) => ({ ...prev, ...authUser }));
     fetchProfile();
   }, [authUser, fetchProfile]);
+  useLiveRefresh(fetchProfile, { topics: ["activity", "catalog"] });
 
   const upload = async (docType, title, file) => {
     if (!file) return;

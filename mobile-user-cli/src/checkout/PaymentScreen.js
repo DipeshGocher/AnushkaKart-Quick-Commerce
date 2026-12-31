@@ -20,6 +20,7 @@ import RazorpayCheckout from "../payment/RazorpayCheckout";
 import { shareQrPng } from "../payment/qrShare";
 import { openWhatsappChat } from "../finance/whatsappLink";
 import { colors, fonts } from "../theme";
+import { holdLive } from "../live/live";
 
 // Port of customer/pages/PaymentPage.jsx: the last step. Pay With QR (UTR), Pay Online (Razorpay in one WebView),
 // Cash on Delivery, and Contact for Finance (WhatsApp).
@@ -118,6 +119,10 @@ export default function PaymentScreen() {
   const [rzp, setRzp] = useState(null); // { options, mainOrderId, merchantOrderId, postExitRoute }
 
   useEffect(() => () => exitTimer.current && clearTimeout(exitTimer.current), []);
+
+  // while an order or a payment is on its way nothing is reloaded under the customer's feet
+  const payingNow = placing || Boolean(rzp) || Boolean(upiModal);
+  useEffect(() => (payingNow ? holdLive() : undefined), [payingNow]);
 
   // Android back: close the QR box first, never leave while the order is being sent
   useFocusEffect(

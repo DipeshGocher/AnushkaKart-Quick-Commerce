@@ -49,6 +49,7 @@ const ADMIN_ONLY = ["isTopDeal", "isFeatured", "isMonthlyKit"];
 
 /** Removes what the client may not decide: the server fills these. Admin may set Top Deal / Featured. */
 export function stripProtectedFields(payload, role) {
+  delete payload.announcePending; // server bookkeeping: a client could otherwise re-send "new product" messages
   for (const f of NEVER_FROM_CLIENT) delete payload[f];
   if (String(role || "").toLowerCase() !== "admin") {
     for (const f of ADMIN_ONLY) delete payload[f];

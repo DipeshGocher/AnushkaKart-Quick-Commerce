@@ -16,6 +16,7 @@ import GroceryVariantRows from "../product/GroceryVariantRows";
 import ParcelSizeFields from "../product/ParcelSizeFields";
 import VariantMatrixEditor from "../product/VariantMatrixEditor";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { pickImages, fileField } from "../utils/pickImages";
 import { parcelConfirmQuestion, validateParcel } from "../utils/parcel";
 import { checkVariantNumbers } from "../utils/productNumbers";
@@ -158,16 +159,27 @@ export default function AddProduct() {
     });
   }, [formData.name]);
 
+  const loadCategories = async (quiet) => {
+    try {
+      const res = await sellerApi.getCategoryTree();
+      if (res.data.success) setDbCategories((res.data.results || res.data.result || []).filter((h) => h.slug !== "all" && String(h.name || "").trim().toLowerCase() !== "all"));
+    } catch {
+      if (quiet !== true) toast.error("Failed to load categories");
+    }
+  };
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await sellerApi.getCategoryTree();
-        if (res.data.success) setDbCategories((res.data.results || res.data.result || []).filter((h) => h.slug !== "all" && String(h.name || "").trim().toLowerCase() !== "all"));
-      } catch {
-        toast.error("Failed to load categories");
-      }
-    })();
+    loadCategories();
   }, []);
+  // a category or brand the admin added meanwhile appears in the lists
+  useLiveRefresh(() => {
+    loadCategories(true);
+    const headerId = formData.header;
+    if (!headerId) return;
+    sellerApi
+      .getBrands(headerId)
+      .then((res) => Array.isArray(res.data?.results) && setBrands(res.data.results))
+      .catch(() => {});
+  });
 
   const categories = dbCategories;
 

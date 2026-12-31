@@ -10,6 +10,7 @@ import Page from "../components/Page";
 import { Pagination, SearchBox } from "../components/extras";
 import { Button, Dialog, SelectField, Sheet, VariantBadge } from "../components/ui";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { applyCloudinaryTransform } from "../utils/imageUtils";
 import { draftReasonLabel } from "../utils/draftReason";
 import { toast } from "../utils/toast";
@@ -139,9 +140,9 @@ export default function ProductManagement() {
   const reqId = useRef(0);
 
   const fetchProducts = useCallback(
-    async (requestedPage = 1) => {
+    async (requestedPage = 1, quiet = false) => {
       const mine = ++reqId.current; // only the newest request may change the list
-      setIsLoading(true);
+      if (!quiet) setIsLoading(true);
       try {
         const params = { page: requestedPage, limit: PAGE_SIZE, sort: sortBy };
         if (debouncedSearch && debouncedSearch.trim()) params.search = debouncedSearch.trim();
@@ -167,7 +168,7 @@ export default function ProductManagement() {
           setPage(typeof payload.page === "number" ? payload.page : requestedPage);
         }
       } catch {
-        if (mine === reqId.current) toast.error("Failed to fetch products");
+        if (mine === reqId.current && !quiet) toast.error("Failed to fetch products");
       } finally {
         if (mine === reqId.current) setIsLoading(false);
       }
@@ -175,16 +176,22 @@ export default function ProductManagement() {
     [debouncedSearch, filterCategory, filterStatus, sortBy, priceMin, priceMax],
   );
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await sellerApi.getCategoryTree();
-        if (res.data.success) setDbCategories((res.data.results || res.data.result || []).filter((h) => h.slug !== "all" && String(h.name || "").trim().toLowerCase() !== "all"));
-      } catch {
-        // the category filter is optional
-      }
-    })();
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await sellerApi.getCategoryTree();
+      if (res.data.success) setDbCategories((res.data.results || res.data.result || []).filter((h) => h.slug !== "all" && String(h.name || "").trim().toLowerCase() !== "all"));
+    } catch {
+      // the category filter is optional
+    }
   }, []);
+  useEffect(() => {
+    fetchCategories();
+  }, [fetchCategories]);
+  // approved / hidden by the admin, sold, or a new category: the same page again, without a spinner
+  useLiveRefresh(() => {
+    fetchCategories();
+    fetchProducts(page, true);
+  });
 
   useEffect(() => {
     fetchProducts(1);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "../navigation/router";
 import { Building2, CheckCircle, CreditCard, Edit2, Globe, Mail, MapPin, Phone, Rocket, Save, Shield, Store, User, X } from "lucide-react-native";
@@ -10,6 +10,7 @@ import Page from "../components/Page";
 import ShopLocationPicker from "../components/ShopLocationPicker";
 import { Button, GradientBox, TextField } from "../components/ui";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { toast } from "../utils/toast";
 
 const EMPTY = {
@@ -75,7 +76,7 @@ export default function SellerProfile() {
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [formData, setFormData] = useState(EMPTY);
 
-  const fetchProfile = useCallback(async () => {
+  const fetchProfile = useCallback(async (quiet) => {
     try {
       const response = await sellerApi.getProfile();
       const data = response.data.result || response.data.data;
@@ -101,7 +102,7 @@ export default function SellerProfile() {
         upiId: bank.upiId || "",
       });
     } catch {
-      toast.error("Failed to fetch profile");
+      if (quiet !== true) toast.error("Failed to fetch profile");
     } finally {
       setIsLoading(false);
     }
@@ -110,6 +111,15 @@ export default function SellerProfile() {
   useEffect(() => {
     fetchProfile();
   }, [fetchProfile]);
+  // never while the seller is editing: typed values must not be replaced
+  const editingRef = useRef(false);
+  editingRef.current = isEditing;
+  useLiveRefresh(
+    () => {
+      if (!editingRef.current) fetchProfile(true);
+    },
+    { topics: ["catalog", "activity"] },
+  );
 
   const handleLocationSelect = (location) => {
     setFormData((prev) => ({
@@ -193,7 +203,7 @@ export default function SellerProfile() {
   const startEdit = () => setIsEditing(true);
 
   return (
-    <Page onRefresh={isEditing ? undefined : fetchProfile}>
+    <Page onRefresh={isEditing ? undefined : () => fetchProfile()}>
       {/* header banner */}
       <GradientBox colors={["#0B132B", "#1C2541", "#6666FF"]} radius={24} style={{ padding: 20, gap: 16 }}>
         <View style={s.avatarRing}>
@@ -227,7 +237,7 @@ export default function SellerProfile() {
           </Pressable>
         ) : (
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <Pressable onPress={() => { setIsEditing(false); fetchProfile(); }} style={s.cancelBtn} accessibilityLabel="Cancel editing">
+            <Pressable onPress={() => { editingRef.current = false; setIsEditing(false); fetchProfile(); }} style={s.cancelBtn} accessibilityLabel="Cancel editing">
               <X size={20} color={colors.white} />
             </Pressable>
             <Pressable disabled={isSaving} onPress={handleSubmit} style={({ pressed }) => [s.editBtn, { flex: 1 }, (isSaving || pressed) && { opacity: 0.8 }]}>

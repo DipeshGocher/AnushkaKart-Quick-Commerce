@@ -107,6 +107,11 @@ function cleanL1() {
   }
 }
 
+/** Forget everything this process remembers itself (Redis is not touched). See services/liveVersion.js. */
+export function clearLocalCache() {
+  l1Cache.clear();
+}
+
 /**
  * Get cached value
  * @param {string} key - Cache key

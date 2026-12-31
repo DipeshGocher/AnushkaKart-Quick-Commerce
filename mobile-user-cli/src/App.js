@@ -8,6 +8,7 @@ import { CartProvider } from "./cart/CartContext";
 import { WishlistProvider } from "./cart/WishlistContext";
 import { VariantSelectionProvider } from "./product/VariantSelection";
 import usePushNotifications from "./push/usePushNotifications";
+import { startLive } from "./live/live";
 import ErrorBoundary from "./components/ErrorBoundary";
 import AppNavigator from "./navigation/AppNavigator";
 import { hideAsync, preventAutoHideAsync } from "./native/splash";
@@ -20,6 +21,8 @@ function Root() {
   useEffect(() => {
     if (ready) hideAsync().catch(() => {});
   }, [ready]);
+  // notices changes made by the admin or a seller while the app is open, and when it comes back
+  useEffect(() => startLive(), []);
   if (!ready) return null;
   return <AppNavigator />;
 }

@@ -936,6 +936,7 @@ export async function customerCancelV2(customerId, orderId, reason) {
     customerId: updated.customer,
     userId: updated.customer,
     sellerId: updated.seller,
+    deliveryId: updated.deliveryBoy,
     customerMessage: "Your order has been cancelled successfully.",
     sellerMessage: `Order #${updated.orderId} was cancelled by customer.`,
   });
@@ -1029,6 +1030,10 @@ export async function markArrivedAtStoreAtomic(deliveryId, orderId, lat, lng) {
   emitNotificationEvent(NOTIFICATION_EVENTS.ORDER_READY, {
     orderId: updated.orderId,
     deliveryId: updated.deliveryBoy,
+    sellerId: updated.seller,
+  });
+  emitNotificationEvent(NOTIFICATION_EVENTS.RIDER_AT_STORE, {
+    orderId: updated.orderId,
     sellerId: updated.seller,
   });
   return updated;
@@ -1337,6 +1342,14 @@ export async function requestHandoffOtpAtomic(deliveryId, orderId, lat, lng) {
   );
 
   const expiresAt = new Date(Date.now() + OTP_EXPIRY_MS());
+  // asking for the code is what the rider does at the door (the server checked how near they are);
+  // asking again does not send the message again
+  emitNotificationEvent(NOTIFICATION_EVENTS.RIDER_ARRIVED_DOORSTEP, {
+    orderId: order.orderId,
+    customerId: order.customer,
+    userId: order.customer,
+  });
+
   await OrderOtp.create({
     orderId,
     orderMongoId: order._id,

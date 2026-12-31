@@ -30,6 +30,8 @@ import ProductCard from "../components/ProductCard";
 import ImageLightbox from "../components/ImageLightbox";
 import FinanceCalculatorModal from "../finance/FinanceCalculatorModal";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
+import { onLiveClear } from "../live/live";
 
 // Native port of customer/components/shared/ProductDetailSheet.jsx (the phone layout of the sheet).
 
@@ -43,6 +45,7 @@ const sameVariant = (a, b) =>
 const initialVariantOf = (p) => (p && Array.isArray(p.variants) && p.variants.length > 0 ? pickDefaultVariant(p) : null);
 
 const extendedProductMemoryCache = new Map();
+onLiveClear((topics) => topics.includes("catalog") && extendedProductMemoryCache.clear());
 const reviewsMemoryCache = new Map();
 const similarProductsMemoryCache = new Map();
 
@@ -74,6 +77,7 @@ export default function ProductDetail() {
   const cached = getCachedProduct(idParam);
   const [extendedProduct, setExtendedProduct] = useState(() => extendedProductMemoryCache.get(idParam) || null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [gone, setGone] = useState(false); // hidden or deleted while the customer had it open
   const [fullFailed, setFullFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const selectedProduct = cached || extendedProduct; // known at once (list card) or after the full load
@@ -141,6 +145,31 @@ export default function ProductDetail() {
       alive = false;
     };
   }, [idParam, reloadKey]);
+
+  // price, stock or details changed: read the product again where the customer is; hidden or deleted: say so
+  useLiveRefresh(() => {
+    if (!idParam) return;
+    const loc = locRef.current;
+    const hasLoc = Number.isFinite(loc?.latitude) && Number.isFinite(loc?.longitude);
+    customerApi
+      .getProductById(idParam, hasLoc ? { lat: loc.latitude, lng: loc.longitude } : {})
+      .then((res) => {
+        const full = res.data?.success ? res.data.result : null;
+        if (!full) return;
+        extendedProductMemoryCache.set(idParam, full);
+        cacheProduct(full);
+        setExtendedProduct(full);
+        setGone(false);
+        if (Array.isArray(full.variants) && full.variants.length > 0) {
+          setSelectedVariant((prev) => (prev && full.variants.find((v) => sameVariant(v, prev))) || pickDefaultVariant(full));
+        }
+      })
+      .catch((err) => {
+        if (err?.response?.status !== 404) return;
+        extendedProductMemoryCache.delete(idParam);
+        setGone(true);
+      });
+  });
 
   const productId = String(activeProduct?._id || activeProduct?.id || "");
 
@@ -474,7 +503,7 @@ export default function ProductDetail() {
   const cartBadge = cartCount || 0;
 
   // ---------- no product yet ----------
-  if (!activeProduct) {
+  if (!activeProduct || gone) {
     return (
       <View style={[styles.root, { backgroundColor: HEADER_COLOR }]}>
         <StatusBar style="light" />
@@ -484,7 +513,7 @@ export default function ProductDetail() {
           </Pressable>
         </View>
         <View style={styles.centerBox}>
-          {loadFailed ? (
+          {loadFailed || gone ? (
             <>
               <Text style={styles.notFoundTitle}>Product not found</Text>
               <Text style={styles.notFoundText}>This product is not available right now.</Text>

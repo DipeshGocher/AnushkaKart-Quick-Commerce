@@ -31,9 +31,10 @@ export default function SafetyPrivacy() {
   const holdTimer = useRef(null);
   const holdTick = useRef(null);
 
+  const savedContacts = user?.emergencyContacts ? JSON.stringify(user.emergencyContacts) : "";
   useEffect(() => {
-    if (user?.emergencyContacts) setContacts(user.emergencyContacts);
-  }, [user]);
+    if (savedContacts) setContacts(JSON.parse(savedContacts));
+  }, [savedContacts]);
 
   useEffect(
     () => () => {

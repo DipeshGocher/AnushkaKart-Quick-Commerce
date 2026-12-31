@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Tag, Sparkles, Clock, ArrowRight } from "lucide-react-native";
 import { customerApi } from "../api/customerApi";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 // Port of customer/pages/OffersPage.jsx (coupon deals from /offers).
 const BG = { blue: "#000000", green: "#6666FF", orange: "#F97316" };
@@ -19,21 +20,21 @@ export default function OffersScreen() {
   const [offers, setOffers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const res = await customerApi.getOffers().catch(() => ({ data: {} }));
-        const list = res.data?.results || res.data?.result || res.data || [];
-        if (alive) setOffers(Array.isArray(list) ? list : []);
-      } finally {
-        if (alive) setIsLoading(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+  const load = useCallback(async () => {
+    try {
+      const res = await customerApi.getOffers();
+      const list = res.data?.results || res.data?.result || res.data || [];
+      setOffers(Array.isArray(list) ? list : []);
+    } catch {
+      // keep what is shown
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  useLiveRefresh(load);
 
   const sorted = [...offers].filter((o) => o.status === "active").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 

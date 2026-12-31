@@ -14,6 +14,8 @@ import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
 import { slugify } from "../utils/slug";
 import { extractItems } from "../utils/productUtils";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
+import { reloadPages } from "../live/pages";
 
 // Port of customer/pages/CategoryProductsPage.jsx (phone layout). Works for the three web routes:
 // /category/:header/:main?sub=, /category/sub/:sub and the legacy /category/:name.
@@ -182,28 +184,25 @@ export default function CategoryProductsScreen() {
   const subOffsets = useRef({});
 
   // 1. category tree
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        if (!categoryTreeMemoryCache) setIsLoading(true);
-        const res = await customerApi.getCategories({ tree: true });
-        const list = res?.data?.results || res?.data?.result || res?.data?.data || [];
-        if (!alive) return;
-        const headers = list.filter((c) => (c.type === "header" || !c.parentId) && c.slug !== "all" && c.name?.toLowerCase() !== "all");
-        categoryTreeMemoryCache = { tree: list, headers };
-        setTree(list);
-        setHeaderCategories(headers);
-      } catch {
-        // the screen shows the empty state with a retry
-      } finally {
-        if (alive) setIsLoading(false);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+  const loadTree = useCallback(async () => {
+    try {
+      if (!categoryTreeMemoryCache) setIsLoading(true);
+      const res = await customerApi.getCategories({ tree: true });
+      const list = res?.data?.results || res?.data?.result || res?.data?.data || [];
+      const headers = list.filter((c) => (c.type === "header" || !c.parentId) && c.slug !== "all" && c.name?.toLowerCase() !== "all");
+      categoryTreeMemoryCache = { tree: list, headers };
+      setTree(list);
+      setHeaderCategories(headers);
+    } catch {
+      // the screen shows the empty state with a retry
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    loadTree();
+  }, [loadTree]);
+  const resolvedFor = useRef("");
 
   // 2. resolve header / main / sub from the route
   useEffect(() => {
@@ -212,6 +211,14 @@ export default function CategoryProductsScreen() {
     if (!sel) return;
     setActiveHeader(sel.header);
     setMainCategories(sel.mainCategories);
+    const routeKey = [routeHeader, routeMain, routeSub, legacy, hintMainId, hintSubId].join("|");
+    if (resolvedFor.current === routeKey) {
+      // the same page with a fresher category list: the customer's own choice stays while it still exists
+      setSelectedMainCatId((prev) => (prev === "all" || sel.mainCategories.some((m) => String(idOf(m)) === prev) ? prev : sel.mainId));
+      setSelectedSubCatId((prev) => (prev === "all" || sel.mainCategories.some((m) => (m.children || []).some((c) => String(idOf(c)) === prev)) ? prev : "all"));
+      return;
+    }
+    resolvedFor.current = routeKey;
     setSelectedMainCatId(sel.mainId);
     setSelectedSubCatId(sel.subId);
   }, [tree, headerCategories, routeHeader, routeMain, routeSub, legacy, hintMainId, hintSubId]);
@@ -300,6 +307,26 @@ export default function CategoryProductsScreen() {
       if (activeFetchIdRef.current === fetchId) setIsLoadingMore(false);
     }
   }, [isProductsLoading, isLoadingMore, page, totalPages, buildParams, totalProductsCount]);
+
+  // quiet reload: the categories and every product page on screen; the list does not move
+  useLiveRefresh(async () => {
+    loadTree();
+    if (isProductsLoading || isLoadingMore) return;
+    if (!activeHeader?._id && (!selectedMainCatId || selectedMainCatId === "all")) return;
+    const fetchId = activeFetchIdRef.current;
+    const fresh = await reloadPages(async (pageNo) => {
+      const res = await customerApi.getProducts(buildParams(pageNo));
+      const data = res?.data || res;
+      const raw = data?.result;
+      const items = extractItems(res);
+      return { items, total: Number(raw?.total ?? data?.total ?? items.length), totalPages: Number(raw?.totalPages ?? data?.totalPages ?? 1) };
+    }, page);
+    if (!fresh || activeFetchIdRef.current !== fetchId) return;
+    setProducts(fresh.items);
+    setTotalProductsCount(fresh.last.total);
+    setTotalPages(Math.max(1, fresh.last.totalPages));
+    setLoadFailed(false);
+  });
 
   const activeMainCategory = useMemo(() => {
     if (!mainCategories.length) return null;

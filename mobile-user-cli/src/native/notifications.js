@@ -42,6 +42,15 @@ export async function showBanner(msg) {
   });
 }
 
+// Takes the app's notifications out of the phone's tray, which also clears the dot / number on the app icon.
+export async function clearShownNotificationsAsync() {
+  try {
+    await notifee.cancelDisplayedNotifications();
+  } catch {
+    // only tidying up
+  }
+}
+
 // Android 13+ asks for the notification permission; older Android has it already.
 export async function getPermissionsAsync() {
   if (Platform.OS !== "android" || Platform.Version < 33) return { granted: true, canAskAgain: true };
@@ -68,6 +77,22 @@ const fromRemote = (m) => ({
   notification: { request: { identifier: m?.messageId || "", content: { data: m?.data || {} } } },
 });
 
+const fromLocal = (n) => ({
+  actionIdentifier: DEFAULT_ACTION_IDENTIFIER,
+  notification: { request: { identifier: n?.id || "", content: { data: n?.data || {} } } },
+});
+
+// A banner the app drew itself (it was open when the message came) can be tapped later, when the app is in
+// the background or closed. index.js passes that tap here.
+let tappedAway = null;
+const tapListeners = new Set();
+export function handleBackgroundNotificationEvent({ type, detail } = {}) {
+  if (type !== EventType.PRESS) return;
+  const response = fromLocal(detail?.notification);
+  if (tapListeners.size) tapListeners.forEach((fn) => fn(response));
+  else tappedAway = response;
+}
+
 // The notification the customer tapped last: from a closed app, from the background, or from a banner shown in the app.
 export function useLastNotificationResponse() {
   const [last, setLast] = useState(null);
@@ -78,15 +103,21 @@ export function useLastNotificationResponse() {
       .catch(() => {});
     const offOpened = onNotificationOpenedApp(getMessaging(), (m) => setLast(fromRemote(m)));
     const offFg = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS) {
-        const n = detail.notification || {};
-        setLast({ actionIdentifier: DEFAULT_ACTION_IDENTIFIER, notification: { request: { identifier: n.id || "", content: { data: n.data || {} } } } });
-      }
+      if (type === EventType.PRESS) setLast(fromLocal(detail.notification));
     });
+    tapListeners.add(setLast);
+    if (tappedAway) {
+      setLast(tappedAway);
+      tappedAway = null;
+    }
+    Promise.resolve(notifee.getInitialNotification())
+      .then((first) => alive && first?.notification && setLast(fromLocal(first.notification)))
+      .catch(() => {});
     return () => {
       alive = false;
       offOpened();
       offFg();
+      tapListeners.delete(setLast);
     };
   }, []);
   return last;

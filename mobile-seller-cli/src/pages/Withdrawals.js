@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import TextInput from "../components/TextInput";
 import { useRouter } from "../navigation/router";
@@ -10,6 +10,7 @@ import { Pagination, SearchBox } from "../components/extras";
 import { Button, Card, Sheet, VariantBadge } from "../components/ui";
 import { usePanel, useSellerEarnings } from "../panel/PanelContext";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { shareCsv } from "../utils/shareFile";
 import { toast } from "../utils/toast";
 
@@ -28,18 +29,18 @@ export default function Withdrawals() {
   const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
 
-  useEffect(() => {
-    let alive = true;
+  const loadProfile = useCallback(() => {
     sellerApi
       .getProfile()
       .then((res) => {
-        if (alive && res.data?.success) setProfile(res.data.result || res.data.data || null);
+        if (res.data?.success) setProfile(res.data.result || res.data.data || null);
       })
       .catch(() => {});
-    return () => {
-      alive = false;
-    };
   }, []);
+  useEffect(() => {
+    loadProfile();
+  }, [loadProfile]);
+  useLiveRefresh(loadProfile, { topics: ["catalog", "activity"] });
 
   const bank = profile?.bankDetails;
   const bankAccount = bank?.accountNumber || profile?.accountNumber;

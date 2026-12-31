@@ -19,6 +19,8 @@ client.interceptors.request.use((config) => {
   }
   const token = getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // some public lists may be kept by the phone for a few seconds; the app must see changes at once
+  if (String(config.method || "get").toLowerCase() === "get") config.headers["Cache-Control"] = "no-cache";
   return config;
 });
 

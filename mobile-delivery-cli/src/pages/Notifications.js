@@ -10,6 +10,8 @@ import { onDeliveryBroadcastWithdrawn } from "../realtime/orderSocket";
 import { BOTTOM_NAV_HEIGHT } from "../panel/BottomNav";
 import { toast } from "../utils/toast";
 import { colors, fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
+import { routeFromNotificationData } from "../push/notificationLink";
 
 const when = (d) => {
   const x = new Date(d);
@@ -24,14 +26,14 @@ export default function Notifications() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async (pull) => {
+  const load = useCallback(async (pull, quiet) => {
     try {
       if (pull) setRefreshing(true);
-      else setLoading(true);
+      else if (!quiet) setLoading(true);
       const res = await deliveryApi.getNotifications();
       if (res.data.success) setItems(res.data.result.notifications || []);
     } catch {
-      toast.error("Failed to fetch notifications");
+      if (!quiet) toast.error("Failed to fetch notifications");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -41,6 +43,7 @@ export default function Notifications() {
   useEffect(() => {
     load(false);
   }, [load]);
+  useLiveRefresh(() => load(false, true), { topics: ["activity"] });
 
   // An offer taken by another rider disappears from the list
   useEffect(
@@ -61,6 +64,13 @@ export default function Notifications() {
     } catch {
       toast.error("Failed to update status");
     }
+  };
+
+  // a tap marks it read and opens the page it is about
+  const open = (n) => {
+    if (!n.isRead) markRead(n._id);
+    const path = routeFromNotificationData(n.data);
+    if (path && path !== "/notifications") router.push(path);
   };
 
   const markAll = async () => {
@@ -101,7 +111,7 @@ export default function Notifications() {
           contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: BOTTOM_NAV_HEIGHT + 40 + insets.bottom }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} colors={[colors.primary]} />}
           renderItem={({ item: n }) => (
-            <Pressable onPress={() => !n.isRead && markRead(n._id)} accessibilityRole="button">
+            <Pressable onPress={() => open(n)} accessibilityRole="button">
               <View style={[s.card, !n.isRead ? s.unread : { opacity: 0.9 }]}>
                 {!n.isRead ? <View style={s.dot} /> : null}
                 <View style={[s.icon, { backgroundColor: n.type === "order" ? colors.brand100 : n.isRead ? "#F3F4F6" : "#DBEAFE" }]}>

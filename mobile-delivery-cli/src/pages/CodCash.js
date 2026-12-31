@@ -10,6 +10,7 @@ import { deliveryApi } from "../api/deliveryApi";
 import { toast } from "../utils/toast";
 import { apiMessage } from "../utils/format";
 import { colors, fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const RUPEE = "\u20B9";
@@ -29,9 +30,9 @@ export default function CodCash() {
   const [note, setNote] = useState("");
   const [data, setData] = useState(EMPTY);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet) => {
     try {
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const res = await deliveryApi.getCodCashSummary();
       if (res.data?.success && res.data?.result) {
         const r = res.data.result;
@@ -45,7 +46,7 @@ export default function CodCash() {
         });
       }
     } catch (e) {
-      toast.error(apiMessage(e, "Failed to load COD cash details"));
+      if (quiet !== true) toast.error(apiMessage(e, "Failed to load COD cash details"));
     } finally {
       setLoading(false);
     }
@@ -54,6 +55,8 @@ export default function CodCash() {
   useEffect(() => {
     load();
   }, [load]);
+  // the admin approved a handover or an order was delivered
+  useLiveRefresh(() => load(true), { topics: ["activity"] });
 
   const payableNow = data.toRemit.reduce((sum, row) => sum + safeMoney(row.amountNetPending), 0);
   const inHand = Math.max(data.cashInHand, payableNow);

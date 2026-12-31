@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { customerApi } from "../api/customerApi";
 import { useAuth } from "../auth/AuthContext";
+import { subscribeLive } from "../live/live";
 
 // Port of frontend/src/modules/customer/context/WishlistContext.jsx.
 const WISHLIST_KEY = "wishlist";
@@ -85,6 +86,24 @@ export function WishlistProvider({ children }) {
       alive = false;
     };
   }, [isAuthenticated, ready, fetchWishlistIds]);
+
+  // a product changed or was removed: read the saved list again, without a spinner
+  const fullRef = useRef(false);
+  fullRef.current = isFullDataFetched;
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    return subscribeLive((topics) => {
+      if (!topics.includes("catalog")) return;
+      const full = fullRef.current;
+      customerApi
+        .getWishlist({ idsOnly: !full })
+        .then((response) => {
+          const products = response.data.result.products || [];
+          setWishlist(products.map((p) => (typeof p === "string" ? { id: p, _id: p } : mapWishlistProduct(p))).filter(Boolean));
+        })
+        .catch(() => {});
+    });
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (isAuthenticated || !guestLoadedRef.current) return;

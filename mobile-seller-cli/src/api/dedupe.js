@@ -6,6 +6,7 @@ export const TTL = { SHORT: 30 * 1000, MEDIUM: 2 * 60 * 1000, LONG: 5 * 60 * 100
 const MAX_CACHE_ENTRIES = 80;
 const apiCache = new Map();
 const inFlight = new Map();
+let generation = 0;
 
 const keyOf = (url, params = {}) => {
   const entries = Object.entries(params || {}).sort(([a], [b]) => a.localeCompare(b));
@@ -21,14 +22,19 @@ export async function getWithDedupe(url, params = {}, options = {}) {
     const pending = inFlight.get(key);
     if (pending) return pending;
   }
+  const asked = generation;
   const request = client
     .get(url, { params })
     .then((response) => {
+      // asked before the cache was cleared: the answer may be old, do not remember it
+      if (asked !== generation) return response;
       if (apiCache.size > MAX_CACHE_ENTRIES) apiCache.delete(apiCache.keys().next().value);
       apiCache.set(key, { ts: Date.now(), response });
       return response;
     })
-    .finally(() => inFlight.delete(key));
+    .finally(() => {
+      if (inFlight.get(key) === request) inFlight.delete(key);
+    });
   inFlight.set(key, request);
   return request;
 }
@@ -38,5 +44,7 @@ export function invalidateCache(prefix) {
 }
 
 export function clearApiCache() {
+  generation += 1;
   apiCache.clear();
+  inFlight.clear(); // a request from before the change must not answer the reload
 }

@@ -13,6 +13,7 @@ import { joinTicketRoom, leaveTicketRoom, onTicketMessage } from "../../realtime
 import { toast } from "../../utils/toast";
 import { apiMessage } from "../../utils/format";
 import { colors, fonts } from "../../theme";
+import useLiveRefresh from "../../live/useLiveRefresh";
 import SlideModal from "../../components/SlideModal";
 
 const ISSUE_CATEGORIES = ["Order Delivery Issue", "Payout / Cash Query", "App or GPS Glitch", "Customer Dispute", "Accident / Safety Help", "Other Assistance"];
@@ -62,15 +63,15 @@ export default function HelpSupport() {
   const [loadingTickets, setLoadingTickets] = useState(false);
   const [active, setActive] = useState(null);
 
-  const fetchFaqs = useCallback(async () => {
+  const fetchFaqs = useCallback(async (quiet) => {
     try {
-      setFaqsLoading(true);
+      if (quiet !== true) setFaqsLoading(true);
       const res = await deliveryApi.getFaqs({ category: "Delivery", status: "published" });
       const data = res.data?.result ?? res.data;
       const list = Array.isArray(data?.items) ? data.items : Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
       setFaqs(list.length > 0 ? list : DEFAULT_FAQS);
     } catch {
-      setFaqs(DEFAULT_FAQS);
+      if (quiet !== true) setFaqs(DEFAULT_FAQS);
     } finally {
       setFaqsLoading(false);
     }
@@ -79,6 +80,7 @@ export default function HelpSupport() {
   useEffect(() => {
     fetchFaqs();
   }, [fetchFaqs]);
+  useLiveRefresh(() => fetchFaqs(true), { topics: ["content"] });
 
   const activeId = active?._id;
   const fetchTickets = useCallback(async () => {

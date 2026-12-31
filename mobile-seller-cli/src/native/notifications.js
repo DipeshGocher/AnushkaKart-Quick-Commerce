@@ -70,7 +70,23 @@ const fromRemote = (m) => ({
   notification: { request: { identifier: m?.messageId || "", content: { data: m?.data || {} } } },
 });
 
-// The notification the customer tapped last: from a closed app, from the background, or from a banner shown in the app.
+const fromLocal = (n) => ({
+  actionIdentifier: DEFAULT_ACTION_IDENTIFIER,
+  notification: { request: { identifier: n?.id || "", content: { data: n?.data || {} } } },
+});
+
+// A notification the app drew itself can be tapped when the app is in the background or closed.
+// index.js passes that tap here.
+let tappedAway = null;
+const tapListeners = new Set();
+export function handleBackgroundNotificationEvent({ type, detail } = {}) {
+  if (type !== EventType.PRESS) return;
+  const response = fromLocal(detail?.notification);
+  if (tapListeners.size) tapListeners.forEach((fn) => fn(response));
+  else tappedAway = response;
+}
+
+// The notification tapped last: from a closed app, from the background, or from a banner shown in the app.
 export function useLastNotificationResponse() {
   const [last, setLast] = useState(null);
   useEffect(() => {
@@ -80,15 +96,21 @@ export function useLastNotificationResponse() {
       .catch(() => {});
     const offOpened = onNotificationOpenedApp(getMessaging(), (m) => setLast(fromRemote(m)));
     const offFg = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS) {
-        const n = detail.notification || {};
-        setLast({ actionIdentifier: DEFAULT_ACTION_IDENTIFIER, notification: { request: { identifier: n.id || "", content: { data: n.data || {} } } } });
-      }
+      if (type === EventType.PRESS) setLast(fromLocal(detail.notification));
     });
+    tapListeners.add(setLast);
+    if (tappedAway) {
+      setLast(tappedAway);
+      tappedAway = null;
+    }
+    Promise.resolve(notifee.getInitialNotification())
+      .then((first) => alive && first?.notification && setLast(fromLocal(first.notification)))
+      .catch(() => {});
     return () => {
       alive = false;
       offOpened();
       offFg();
+      tapListeners.delete(setLast);
     };
   }, []);
   return last;

@@ -8,6 +8,7 @@ import { Pagination, SearchBox, Tabs } from "../components/extras";
 import { Sheet, VariantBadge } from "../components/ui";
 import { subscribeToOrderLocation, subscribeToOrderRoute } from "../realtime/trackingClient";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { toast } from "../utils/toast";
 
 const PAGE_SIZE = 10;
@@ -212,7 +213,7 @@ export default function DeliveryTracking() {
   const [riderLocation, setRiderLocation] = useState(null);
   const [routeInfo, setRouteInfo] = useState(null);
 
-  const fetchDeliveries = useCallback(async () => {
+  const fetchDeliveries = useCallback(async (quiet) => {
     try {
       const response = await sellerApi.getOrders({ page: 1, limit: 100 });
       const payload = response.data?.result || {};
@@ -220,7 +221,7 @@ export default function DeliveryTracking() {
       // only orders that are confirmed, packed, out for delivery or delivered
       setDeliveries(collected.filter((o) => o.status !== "pending" && o.status !== "cancelled").map(formatOrder));
     } catch {
-      toast.error("Failed to fetch tracking data");
+      if (quiet !== true) toast.error("Failed to fetch tracking data");
     } finally {
       setLoading(false);
     }
@@ -229,6 +230,7 @@ export default function DeliveryTracking() {
   useEffect(() => {
     fetchDeliveries();
   }, [fetchDeliveries]);
+  useLiveRefresh(() => fetchDeliveries(true), { topics: ["activity"] });
 
   // live rider position + route while the sheet is open
   useEffect(() => {

@@ -10,6 +10,8 @@ import { useCart } from "../cart/CartContext";
 import ProductCard from "../components/ProductCard";
 import { StoreHeader, ViewMore, storeStyles as s } from "./StoreShared";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
+import { reloadPages } from "../live/pages";
 
 // Port of customer/pages/StorePage.jsx: /store/<seller slug or id> - seller identity, up to 3 banners, products.
 const PAGE_LIMIT = 30;
@@ -50,6 +52,24 @@ export default function StoreScreen() {
       alive = false;
     };
   }, [rawIdentifier]);
+
+  // quiet reload: the shop's details and every product page on screen
+  useLiveRefresh(async () => {
+    client
+      .get(`/seller/store/${encodeURIComponent(rawIdentifier || "default")}`)
+      .then((res) => setSeller(res.data?.result || res.data?.data || res.data || null))
+      .catch(() => {});
+    if (!resolvedSellerId || loadingProducts || loadingMore) return;
+    const fresh = await reloadPages(async (pageNo) => {
+      const res = await client.get("/products", { params: { sellerId: resolvedSellerId, page: pageNo, limit: PAGE_LIMIT, sort: "newest" } });
+      const data = res.data?.result || res.data?.data || res.data || {};
+      const items = Array.isArray(data.items) ? data.items : Array.isArray(data.products) ? data.products : Array.isArray(data) ? data : [];
+      return { items, total: data.total ?? data.pagination?.total ?? items.length };
+    }, page);
+    if (!fresh) return;
+    setProducts(fresh.items);
+    setTotal(fresh.last.total);
+  });
 
   const resolvedSellerId = useMemo(() => seller?._id || (/^[0-9a-fA-F]{24}$/.test(rawIdentifier) ? rawIdentifier : null), [seller, rawIdentifier]);
 

@@ -1,11 +1,15 @@
-import { useEffect, useState } from "react";
-import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { View, Text, FlatList, ActivityIndicator, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Bell, BellRing } from "lucide-react-native";
 import AccountHeader from "./AccountHeader";
 import { customerApi } from "../api/customerApi";
 import { toast } from "../utils/toast";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
+import { useRouter } from "../navigation/router";
+import { routeFromNotificationData } from "../push/notificationLink";
+import { clearShownNotificationsAsync } from "../native/notifications";
 
 // Port of customer/pages/NotificationsPage.jsx (login required: wrap with RequireAuth in the route file).
 const timeAgo = (date) => {
@@ -36,36 +40,36 @@ const pickList = (resData) =>
 
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const response = await customerApi.getNotifications();
-        const list = pickList(response.data);
-        if (!alive) return;
-        setNotifications(list);
-        // Unread ones are marked as read once they have been shown (same as the web).
-        if (list.some((n) => !n.isRead)) {
-          try {
-            await customerApi.markNotificationsRead();
-            if (alive) setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-          } catch {
-            /* the list stays as it is */
-          }
+  const load = useCallback(async (quiet) => {
+    try {
+      const response = await customerApi.getNotifications();
+      const list = pickList(response.data);
+      setNotifications(list);
+      // they are on screen now: the same ones leave the phone's tray and the app icon
+      clearShownNotificationsAsync();
+      // Unread ones are marked as read once they have been shown (same as the web).
+      if (list.some((n) => !n.isRead)) {
+        try {
+          await customerApi.markNotificationsRead();
+          setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+        } catch {
+          /* the list stays as it is */
         }
-      } catch {
-        toast.error("Failed to load notifications");
-      } finally {
-        if (alive) setLoading(false);
       }
-    })();
-    return () => {
-      alive = false;
-    };
+    } catch {
+      if (!quiet) toast.error("Failed to load notifications");
+    } finally {
+      setLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    load(false);
+  }, [load]);
+  useLiveRefresh(() => load(true), { topics: ["activity"] });
 
   if (loading) {
     return (
@@ -77,8 +81,17 @@ export default function NotificationsScreen() {
 
   const renderItem = ({ item: n }) => {
     const read = !!n.isRead;
+    // a tap opens the order (or wallet, offer...) the message is about, like tapping it in the phone's tray
+    const target = routeFromNotificationData({ eventType: n.type, ...n.data });
+    const path = target && target !== "/notifications" ? target : null;
     return (
-      <View style={[styles.item, read ? styles.itemRead : styles.itemUnread]}>
+      <Pressable
+        onPress={path ? () => router.push(path) : undefined}
+        disabled={!path}
+        accessibilityRole={path ? "button" : undefined}
+        android_ripple={path ? { color: "rgba(15,23,42,0.06)" } : undefined}
+        style={[styles.item, read ? styles.itemRead : styles.itemUnread]}
+      >
         <View style={[styles.icon, { backgroundColor: read ? "#F1F5F9" : "rgba(102,102,255,0.1)" }]}>
           {read ? <Bell size={18} color="#94A3B8" /> : <BellRing size={18} color="#6666FF" />}
         </View>
@@ -89,7 +102,7 @@ export default function NotificationsScreen() {
           </View>
           <Text style={[styles.itemBody, { color: read ? "#64748B" : "#334155" }]}>{n.body || n.message}</Text>
         </View>
-      </View>
+      </Pressable>
     );
   };
 

@@ -1,11 +1,25 @@
 import mongoose from "mongoose";
 import Delivery from "../../models/delivery.js";
 import Transaction from "../../models/transaction.js";
-import Notification from "../../models/notification.js";
+import { notify } from "../../modules/notifications/notification.service.js";
+import { NOTIFICATION_EVENTS } from "../../modules/notifications/notification.constants.js";
 import Order from "../../models/order.js";
 import { reconcileCodCash } from "../finance/orderFinanceService.js";
 import { codCashDue, codCashDueExpression } from "../../utils/codAdvance.js";
 import { buildKey, del } from "../cacheService.js";
+
+// saved in the rider's list and sent to the rider's phone; a failure never undoes the money step
+async function tellRider(eventType, riderId, transaction, data) {
+  try {
+    await notify(eventType, {
+      deliveryId: riderId,
+      messageId: String(transaction._id),
+      data: { ...data, transactionId: String(transaction._id), link: "/delivery/cod-cash" },
+    });
+  } catch {
+    // the settlement itself is already saved
+  }
+}
 
 export async function getDeliveryCashBalancesData({ page, limit, skip }) {
   const ridersPipeline = [
@@ -368,16 +382,7 @@ export async function rejectRiderCashHandover({ riderId, reason, actorId }) {
   } catch (cErr) {
     // Non-blocking
   }
-  try {
-    await Notification.create({
-      recipient: riderId,
-      recipientModel: "Delivery",
-      title: "Cash handover not accepted",
-      message: `Your cash handover ${slip.reference || ""} was not accepted: ${why}. Please submit it again.`,
-      type: "payment",
-      data: { transactionId: slip._id },
-    });
-  } catch (nErr) {}
+  await tellRider(NOTIFICATION_EVENTS.CASH_HANDOVER_REJECTED, riderId, slip, { reason: why, reference: slip.reference || "" });
   return slip;
 }
 
@@ -509,16 +514,7 @@ export async function settleRiderCashEntry({ riderId, amount, method, notes, act
   }
 
   // 4. Notify rider
-  try {
-    await Notification.create({
-      recipient: riderId,
-      recipientModel: "Delivery",
-      title: "Cash Settled at Hub",
-      message: `Admin has collected and verified ₹${collected.toLocaleString()} cash from you. Your balance is updated.`,
-      type: "payment",
-      data: { transactionId: settlement._id },
-    });
-  } catch (nErr) {}
+  await tellRider(NOTIFICATION_EVENTS.CASH_HANDOVER_APPROVED, riderId, settlement, { amount: collected });
 
   return settlement;
 }

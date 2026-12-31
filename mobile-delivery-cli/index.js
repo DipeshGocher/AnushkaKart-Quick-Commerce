@@ -3,7 +3,7 @@ import { AppRegistry } from "react-native";
 import { getMessaging, setBackgroundMessageHandler } from "@react-native-firebase/messaging";
 import notifee from "@notifee/react-native";
 import App from "./src/App";
-import { showBanner } from "./src/native/notifications";
+import { showBanner, handleBackgroundNotificationEvent } from "./src/native/notifications";
 import { name as appName } from "./app.json";
 
 // Push while the app is in the background or closed: notification messages are drawn by Android itself;
@@ -11,6 +11,7 @@ import { name as appName } from "./app.json";
 setBackgroundMessageHandler(getMessaging(), async (msg) => {
   if (!msg?.notification) await showBanner(msg);
 });
-notifee.onBackgroundEvent(async () => {});
+// a tap on a notification the app drew itself, while it was in the background or closed
+notifee.onBackgroundEvent(async (event) => handleBackgroundNotificationEvent(event));
 
 AppRegistry.registerComponent(appName, () => App);

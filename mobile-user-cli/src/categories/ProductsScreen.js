@@ -9,6 +9,8 @@ import { useCart } from "../cart/CartContext";
 import ProductCard from "../components/ProductCard";
 import { extractItems } from "../utils/productUtils";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
+import { reloadPages } from "../live/pages";
 import SlideModal from "../components/SlideModal";
 
 // Port of customer/pages/ProductsPage.jsx (phone layout): sky-blue header with search, header-category chips,
@@ -165,6 +167,32 @@ export default function ProductsScreen() {
       if (activeFetchIdRef.current === fetchId) setIsLoadingMore(false);
     }
   }, [isLoading, isLoadingMore, page, totalPages, buildParams, totalProductsCount]);
+
+  // quiet reload: the category chips and every product page on screen; the list does not move
+  useLiveRefresh(async () => {
+    customerApi
+      .getCategories()
+      .then((res) => {
+        const list = res?.data?.results || res?.data?.result || [];
+        headerCache = list.filter((c) => c.type === "header" && c.name?.toLowerCase() !== "all" && c.status !== "inactive");
+        setHeaderCategories(headerCache);
+      })
+      .catch(() => {});
+    if (isLoading || isLoadingMore) return;
+    const fetchId = activeFetchIdRef.current;
+    const fresh = await reloadPages(async (pageNo) => {
+      const res = await customerApi.getProducts(buildParams(pageNo));
+      const data = res?.data || res;
+      const raw = data?.result;
+      const items = extractItems(res);
+      return { items, total: Number(raw?.total ?? data?.total ?? items.length), totalPages: Number(raw?.totalPages ?? data?.totalPages ?? 1) };
+    }, page);
+    if (!fresh || activeFetchIdRef.current !== fetchId) return;
+    setProducts(fresh.items);
+    setTotalProductsCount(fresh.last.total);
+    setTotalPages(Math.max(1, fresh.last.totalPages));
+    setLoadFailed(false);
+  });
 
   const selectHeader = (id) => {
     setSelectedHeaderId(id);

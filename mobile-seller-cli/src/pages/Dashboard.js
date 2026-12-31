@@ -9,6 +9,7 @@ import { AreaChart, HBarChart } from "../components/charts";
 import { Button, Card, Sheet, Spinner, VariantBadge } from "../components/ui";
 import { usePanel } from "../panel/PanelContext";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { getLegacyStatusFromOrder } from "../utils/orderStatus";
 import { toast } from "../utils/toast";
 
@@ -63,12 +64,12 @@ export default function Dashboard() {
   const [selected, setSelected] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchStats = async () => {
+  const fetchStats = async (quiet) => {
     try {
       const res = await sellerApi.getStats();
       if (res.data.success) setStatsData(res.data.result);
     } catch {
-      toast.error("Failed to load dashboard data");
+      if (quiet !== true) toast.error("Failed to load dashboard data");
     } finally {
       setLoading(false);
     }
@@ -76,6 +77,7 @@ export default function Dashboard() {
   useEffect(() => {
     fetchStats();
   }, []);
+  useLiveRefresh(() => fetchStats(true), { topics: ["activity", "catalog"] });
 
   const safeOrders = useMemo(() => (Array.isArray(orders) ? orders : []), [orders]);
   const recent = useMemo(() => [...safeOrders].sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 5), [safeOrders]);

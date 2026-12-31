@@ -10,6 +10,7 @@ import Page from "../components/Page";
 import { Pagination, SearchBox } from "../components/extras";
 import { Button, Sheet, SelectField, VariantBadge } from "../components/ui";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { toast } from "../utils/toast";
 
 const PAGE_SIZE = 20;
@@ -90,7 +91,7 @@ export default function StockManagement() {
   const queueRef = useRef(Promise.resolve()); // saves run one after another
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
+  const fetchHeaders = useCallback(() => {
     (async () => {
       try {
         let res = await sellerApi.getCategoryTree({ catalogType: "all" });
@@ -105,6 +106,9 @@ export default function StockManagement() {
       }
     })();
   }, []);
+  useEffect(() => {
+    fetchHeaders();
+  }, [fetchHeaders]);
 
   const fetchInventory = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -146,7 +150,7 @@ export default function StockManagement() {
         }),
       );
     } catch {
-      toast.error("Failed to load inventory");
+      if (!silent) toast.error("Failed to load inventory");
     } finally {
       if (!silent) setIsLoading(false);
     }
@@ -158,7 +162,7 @@ export default function StockManagement() {
       const res = await sellerApi.getStockHistory();
       if (res.data.success) setHistory(res.data.results || res.data.result || []);
     } catch {
-      toast.error("Failed to load stock history");
+      if (!silent) toast.error("Failed to load stock history");
     } finally {
       if (!silent) setIsLoading(false);
     }
@@ -168,6 +172,15 @@ export default function StockManagement() {
     if (activeView === "inventory") fetchInventory();
     else fetchHistory();
   }, [activeView, fetchInventory, fetchHistory]);
+  // sold, restocked or changed by the admin: new numbers, the list stays where it is
+  useLiveRefresh(
+    () => {
+      fetchHeaders();
+      if (activeView === "inventory") fetchInventory(true);
+      else fetchHistory(true);
+    },
+    { topics: ["catalog", "activity"] },
+  );
 
   const stats = useMemo(
     () => [

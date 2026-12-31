@@ -23,6 +23,7 @@ import {
   uniqueSlug,
   validatePricing,
 } from "../services/product/productRules.js";
+import { announceCreatedProduct, announceIfNowOnSale, isOnSale } from "../services/product/newProductNotice.js";
 import https from "https";
 
 // Helper function to translate input search terms to English dynamically
@@ -1556,6 +1557,7 @@ export const createProduct = async (req, res) => {
       moderationUpdate = buildSellerApprovedModerationUpdate();
     }
     Object.assign(productData, moderationUpdate);
+    productData.announcePending = !isOnSale(productData);
 
     // (two people saving at the same second can pick the same slug / SKU: try again with the next free one)
     let product;
@@ -1580,6 +1582,7 @@ export const createProduct = async (req, res) => {
       // Enqueue search indexing asynchronously
       await enqueueProductIndex(product._id.toString());
       await invalidate(`cache:catalog:product:${product._id.toString()}`);
+      await announceCreatedProduct(product);
     }
 
     try {
@@ -1639,6 +1642,7 @@ export const setProductHidden = async (req, res) => {
       update = { hiddenByAdmin: false, hiddenByAdminAt: null, status: missing.length === 0 ? "active" : "inactive" };
     }
     const saved = await Product.findByIdAndUpdate(id, { $set: update }, { new: true });
+    await announceIfNowOnSale(saved);
 
     await enqueueProductIndex(id);
     await invalidate(buildKey("catalog", "product", id));
@@ -2123,6 +2127,7 @@ export const updateProduct = async (req, res) => {
     // Enqueue search indexing asynchronously
     await enqueueProductIndex(id);
     await invalidate(buildKey("catalog", "product", id));
+    await announceIfNowOnSale(updatedProduct);
 
     try {
       await invalidate(buildKey("catalog", "productList", "*"));

@@ -12,6 +12,7 @@ import { Tabs } from "../components/extras";
 import { Button, Dialog, Sheet, VariantBadge } from "../components/ui";
 import { onReturnDropOtp } from "../realtime/orderSocket";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import { QC_NOTE_MIN_LENGTH, getDisputeInfo, getQcCountdown, getQcDeciderLabel } from "../utils/returnQc";
 import { toast } from "../utils/toast";
 
@@ -90,18 +91,20 @@ export default function Returns() {
   const [activeOtps, setActiveOtps] = useState({}); // { orderId: { otp, expiresAt } }
   const busy = useRef(false);
 
-  const fetchReturns = async (showLoader = true) => {
+  const fetchReturns = async (showLoader = true, quiet = false) => {
     try {
       if (showLoader) setLoading(true);
       const res = await sellerApi.getReturns();
       const payload = res.data.result || {};
       setReturns((Array.isArray(payload.items) ? payload.items : res.data.results || []) || []);
     } catch {
-      toast.error("Failed to fetch return requests");
+      if (!quiet) toast.error("Failed to fetch return requests");
     } finally {
       setLoading(false);
     }
   };
+
+  useLiveRefresh(() => fetchReturns(false, true), { topics: ["activity"] });
 
   useEffect(() => {
     fetchReturns();

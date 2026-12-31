@@ -27,12 +27,13 @@ export default function BankAccount() {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
+  const savedBank = user ? JSON.stringify(bankOf(user)) : "";
   useEffect(() => {
-    if (user) {
-      const b = bankOf(user);
+    if (savedBank) {
+      const b = JSON.parse(savedBank);
       setForm({ ...b, confirmAccountNumber: b.accountNumber });
     }
-  }, [user]);
+  }, [savedBank]);
 
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 

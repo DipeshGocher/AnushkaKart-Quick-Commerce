@@ -28,6 +28,7 @@ import { Button, Dialog, SelectField, Sheet, VariantBadge } from "../components/
 import { onOrderStatusUpdate } from "../realtime/orderSocket";
 import { usePanel } from "../panel/PanelContext";
 import { colors, fonts, radius } from "../theme";
+import { subscribeLive } from "../live/live";
 import { getLegacyStatusFromOrder, getStageLabel, getStatusOptions } from "../utils/orderStatus";
 import { buildSellerOrderBreakdown, formatRupees } from "../utils/sellerOrderBreakdown";
 import { getCourierBookingView } from "../utils/courierBooking";
@@ -194,9 +195,11 @@ export default function Orders() {
   useEffect(() => {
     const t = setInterval(() => mounted.current && fetchOrders(false, true), 15000);
     const off = onOrderStatusUpdate(() => mounted.current && fetchOrders(false, true));
+    const offLive = subscribeLive((topics) => mounted.current && topics.includes("activity") && fetchOrders(false, true));
     return () => {
       clearInterval(t);
       off();
+      offLive();
     };
   }, [fetchOrders]);
 

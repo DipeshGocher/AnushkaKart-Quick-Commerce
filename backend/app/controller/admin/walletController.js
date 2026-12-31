@@ -8,6 +8,8 @@ import {
   updateWithdrawalStatusById,
 } from "../../services/admin/walletAdminService.js";
 import { getErrorStatus } from "../../utils/httpError.js";
+import { emitNotificationEvent } from "../../modules/notifications/notification.emitter.js";
+import { NOTIFICATION_EVENTS } from "../../modules/notifications/notification.constants.js";
 
 export const getAdminWalletData = async (req, res) => {
   try {
@@ -94,6 +96,21 @@ export const updateWithdrawalStatus = async (req, res) => {
 
     if (!transaction) {
       return handleResponse(res, 404, "Transaction not found");
+    }
+
+    // the seller / rider is told on their phone that it was paid or refused
+    if (status === "Settled" || status === "Failed") {
+      const userModel = transaction.userModel || "Seller";
+      emitNotificationEvent(status === "Settled" ? NOTIFICATION_EVENTS.PARTNER_WITHDRAWAL_PAID : NOTIFICATION_EVENTS.PARTNER_WITHDRAWAL_REJECTED, {
+        partnerId: transaction.user?._id || transaction.user,
+        userModel,
+        messageId: String(transaction._id),
+        data: {
+          amount: Math.abs(transaction.amount || 0),
+          reason: reason || "",
+          link: userModel === "Delivery" ? "/delivery/profile/withdrawals" : "/seller/withdrawals",
+        },
+      });
     }
 
     return handleResponse(res, 200, `Withdrawal ${status} successfully`);

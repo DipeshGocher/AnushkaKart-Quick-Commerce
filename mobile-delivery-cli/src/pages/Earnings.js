@@ -10,6 +10,7 @@ import { Card, Sheet } from "../components/ui";
 import { deliveryApi } from "../api/deliveryApi";
 import { toast } from "../utils/toast";
 import { colors, fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 const RUPEE = "\u20B9";
 const DOT = "\u2022";
@@ -25,9 +26,9 @@ export default function Earnings() {
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [data, setData] = useState(EMPTY);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet) => {
     try {
-      setLoading(true);
+      if (quiet !== true) setLoading(true);
       const res = await deliveryApi.getEarnings(tab, target.toISOString());
       if (res.data.success && res.data.result) {
         const r = res.data.result;
@@ -46,7 +47,7 @@ export default function Earnings() {
         });
       }
     } catch {
-      toast.error("Failed to fetch earnings data");
+      if (quiet !== true) toast.error("Failed to fetch earnings data");
     } finally {
       setLoading(false);
     }
@@ -55,6 +56,7 @@ export default function Earnings() {
   useEffect(() => {
     load();
   }, [load]);
+  useLiveRefresh(() => load(true), { topics: ["activity"] });
 
   const shift = (dir) => {
     const d = new Date(target);
@@ -114,7 +116,7 @@ export default function Earnings() {
   }
 
   return (
-    <Page header={header} bg="#f1f4f8" onRefresh={load} refreshing={loading}>
+    <Page header={header} bg="#f1f4f8" onRefresh={() => load()} refreshing={loading}>
       <View style={{ padding: 24, gap: 24 }}>
         <View style={s.main}>
           <Text style={s.mainLabel}>Total Earnings</Text>

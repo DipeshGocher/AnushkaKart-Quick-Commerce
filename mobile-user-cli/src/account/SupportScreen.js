@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, ScrollView, Modal, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, Linking } from "react-native";
 import TextInput from "../components/TextInput";
 import { useRouter } from "../navigation/router";
@@ -11,6 +11,7 @@ import { customerApi } from "../api/customerApi";
 import client from "../api/client";
 import { toast } from "../utils/toast";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 // Port of customer/pages/SupportPage.jsx (/support and /help). Public page; chat, ticket, call and e-mail need a login.
 const FAQ_TTL_MS = 5 * 60 * 1000;
@@ -68,25 +69,22 @@ export default function SupportScreen() {
 
   const toLogin = (from) => router.push({ pathname: "/login", params: { from } });
 
-  useEffect(() => {
-    let alive = true;
-    if (faqCache && Date.now() - faqCache.at < FAQ_TTL_MS) {
-      setFaqs(faqCache.items);
-      return undefined;
-    }
+  const loadFaqs = useCallback(() => {
     client
       .get("/public/faqs", { params: { category: "Customer", status: "published" } })
       .then((res) => {
         const data = res.data?.result ?? res.data;
         const list = Array.isArray(data?.items) ? data.items : Array.isArray(data?.results) ? data.results : [];
         faqCache = { items: list, at: Date.now() };
-        if (alive) setFaqs(list);
+        setFaqs(list);
       })
       .catch(() => {});
-    return () => {
-      alive = false;
-    };
   }, []);
+  useEffect(() => {
+    if (faqCache && Date.now() - faqCache.at < FAQ_TTL_MS) setFaqs(faqCache.items);
+    else loadFaqs();
+  }, [loadFaqs]);
+  useLiveRefresh(loadFaqs, { topics: ["content"] });
 
   const onChat = () => (isAuthenticated ? router.push("/chat") : toLogin("/chat"));
   const onTicket = () => (isAuthenticated ? setTicketOpen(true) : toLogin("/support"));

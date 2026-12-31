@@ -7,6 +7,8 @@ import { getProcessRole } from "../core/processRole.js";
 function shouldLogRequest(pathname = "", method = "") {
   if (!pathname) return true;
   if (method === "OPTIONS") return false;
+  // every open app asks this every few seconds; it would fill the log
+  if (pathname === "/api/live/version") return false;
   return !pathname.startsWith("/health") && !pathname.startsWith("/metrics");
 }
 

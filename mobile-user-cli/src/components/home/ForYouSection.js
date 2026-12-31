@@ -6,12 +6,16 @@ import ProductCard from "../ProductCard";
 import CategoryIcon from "../CategoryIcon";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { colors, fonts } from "../../theme";
+import useLiveRefresh from "../../live/useLiveRefresh";
+import { onLiveClear } from "../../live/live";
+import { keepOrder, reloadPages } from "../../live/pages";
 
 // "For You" tabs + endless product grid (web components/home/ForYouProductsSection.jsx).
 const forYouIcon = require("../../../assets/for_you_flipkart_icon.png");
 const CACHE_TTL = 30000; // a saved page older than this is loaded again (a deleted / edited product must not linger)
 const cache = new Map();
 export const resetForYouMemo = () => cache.clear();
+onLiveClear(resetForYouMemo);
 const cacheKey = (tabId, lat, lng, scope = "") => {
   const la = Number(lat);
   const lo = Number(lng);
@@ -54,6 +58,25 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
     if (activeTab !== "for_you" && headerList.length > 0 && !headerList.some((c) => String(c._id || c.id) === activeTab)) setActiveTab("for_you");
   }, [headerList, activeTab]);
 
+  const readPage = useCallback(
+    async (pageNum, tabId) => {
+      const params = { page: pageNum, limit: 20, allProducts: "true" };
+      if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+        params.lat = latitude;
+        params.lng = longitude;
+      }
+      if (scopeHeaderId) {
+        params.headerId = scopeHeaderId;
+        if (tabId !== "for_you") params.categoryId = tabId;
+      } else if (tabId !== "for_you") params.headerId = tabId;
+      const res = await customerApi.getProducts(params);
+      const data = res.data?.result || res.data || {};
+      const items = data.items || data.results || (Array.isArray(data) ? data : []);
+      return { items, pages: Number(data.totalPages) || 1 };
+    },
+    [latitude, longitude, scopeHeaderId],
+  );
+
   const fetchPage = useCallback(
     async (pageNum, initial, tabId) => {
       const s = state.current;
@@ -63,20 +86,8 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
       if (initial) setLoading(true);
       else setLoadingMore(true);
       try {
-        const params = { page: pageNum, limit: 20, allProducts: "true" };
-        if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-          params.lat = latitude;
-          params.lng = longitude;
-        }
-        if (scopeHeaderId) {
-          params.headerId = scopeHeaderId;
-          if (tabId !== "for_you") params.categoryId = tabId;
-        } else if (tabId !== "for_you") params.headerId = tabId;
-        const res = await customerApi.getProducts(params);
+        const { items: newItems, pages } = await readPage(pageNum, tabId);
         if (s.tab !== tabId) return; // the customer moved to another tab meanwhile
-        const data = res.data?.result || res.data || {};
-        const newItems = data.items || data.results || (Array.isArray(data) ? data : []);
-        const pages = Number(data.totalPages) || 1;
         const unique = [];
         newItems.forEach((item) => {
           const id = String(item._id || item.id);
@@ -101,8 +112,26 @@ export default function ForYouSection({ headers, latitude, longitude, loadMoreSi
         setLoadingMore(false);
       }
     },
-    [latitude, longitude, scopeHeaderId],
+    [latitude, longitude, scopeHeaderId, readPage],
   );
+
+  // quiet reload: every page on screen is read again; the grid keeps its order and the reader stays put
+  useLiveRefresh(async () => {
+    const s = state.current;
+    if (s.busy) return;
+    s.busy = true;
+    const tabId = s.tab;
+    const fresh = await reloadPages((pageNum) => readPage(pageNum, tabId), s.page);
+    s.busy = false;
+    if (!fresh || s.tab !== tabId) return;
+    s.seen = new Set(fresh.items.map((item) => String(item._id || item.id)));
+    s.hasMore = s.page < fresh.last.pages && fresh.last.items.length > 0;
+    setProducts((prev) => {
+      const next = tabId === "for_you" && !scopeHeaderId ? keepOrder(prev, fresh.items) : fresh.items;
+      cache.set(cacheKey(tabId, latitude, longitude, scopeHeaderId), { products: next, page: s.page, hasMore: s.hasMore, seen: Array.from(s.seen), timestamp: Date.now() });
+      return next;
+    });
+  });
 
   // tab / location changed: use the saved page when it is fresh, else load page 1
   useEffect(() => {

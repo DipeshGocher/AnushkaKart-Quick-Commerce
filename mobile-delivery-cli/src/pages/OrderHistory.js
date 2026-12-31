@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import TextInput from "../components/TextInput";
 import { useRouter } from "../navigation/router";
 import { Calendar, ChevronRight, Clock, Filter, MapPin, Package, Search } from "lucide-react-native";
@@ -12,6 +12,7 @@ import { toast } from "../utils/toast";
 import { BOTTOM_NAV_HEIGHT } from "../panel/BottomNav";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, fonts, radius } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 const FILTERS = ["All", "Delivered", "Cancelled", "Returns"];
 
@@ -67,12 +68,12 @@ export default function OrderHistory() {
   const seq = useRef(0);
   const ctrl = useRef(null);
 
-  const load = useCallback(async (status) => {
+  const load = useCallback(async (status, quiet) => {
     ctrl.current?.abort();
     const ac = new AbortController();
     ctrl.current = ac;
     const mine = ++seq.current;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const res = await deliveryApi.getOrderHistory({ status }, { signal: ac.signal });
       if (mine !== seq.current) return;
@@ -80,7 +81,7 @@ export default function OrderHistory() {
       setOrders(Array.isArray(list) ? list : []);
     } catch (e) {
       if (e?.code === "ERR_CANCELED" || e?.name === "CanceledError" || e?.name === "AbortError") return;
-      if (mine === seq.current) toast.error("Failed to fetch order history");
+      if (mine === seq.current && !quiet) toast.error("Failed to fetch order history");
     } finally {
       if (mine === seq.current) setLoading(false);
     }
@@ -92,18 +93,8 @@ export default function OrderHistory() {
     return () => ctrl.current?.abort();
   }, [filter, load]);
 
-  // Coming back to the app refreshes the list (web: when the tab becomes visible again).
-  useEffect(() => {
-    let wasBackground = false;
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state !== "active") wasBackground = true;
-      else if (wasBackground) {
-        wasBackground = false;
-        load(filter);
-      }
-    });
-    return () => sub.remove();
-  }, [filter, load]);
+  // an order changed, or the app came back from the background: the same list again, without a spinner
+  useLiveRefresh(() => load(filter, true), { topics: ["activity"] });
 
   // Live status changes from the server
   useEffect(() => {

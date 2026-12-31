@@ -15,6 +15,7 @@ import { useDelivery } from "../panel/DeliveryContext";
 import { toast } from "../utils/toast";
 import { apiMessage } from "../utils/format";
 import { cardGradient, colors, fonts, radius, shadow } from "../theme";
+import { subscribeLive } from "../live/live";
 
 const TERMINAL_RETURN = ["returned", "refund_completed", "qc_passed", "qc_failed", "return_rejected", "cancelled"];
 const EMPTY_STATS = { today: 0, todayDeliveries: 0, deliveries: 0, pendingDeliveries: 0, cancelledDeliveries: 0, growthPercentage: 0 };
@@ -77,9 +78,14 @@ export default function Dashboard() {
   // Refresh every time the page comes into view (also after coming back from an order).
   useFocusEffect(
     useCallback(() => {
-      loadStats();
-      loadUnread();
-      if (isOnline && tab === "return") loadReturns();
+      const reload = () => {
+        loadStats();
+        loadUnread();
+        if (isOnline && tab === "return") loadReturns();
+      };
+      reload();
+      // while the page is open: an order or a payment changed
+      return subscribeLive((topics) => topics.includes("activity") && reload());
     }, [loadStats, loadUnread, loadReturns, isOnline, tab])
   );
 

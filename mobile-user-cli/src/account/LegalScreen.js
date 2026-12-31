@@ -11,6 +11,7 @@ import { useSettings } from "../settings/SettingsContext";
 import { DEFAULT_LEGAL_PAGES } from "./../legal/defaultLegalPages";
 import { toast } from "../utils/toast";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 // Port of shared/components/DynamicLegalPage.jsx for the customer app (type "terms" | "privacy", audience "customer").
 // The owner can save the text in the admin panel (GET /legal); otherwise the built-in text is shown.
@@ -37,6 +38,20 @@ export default function LegalScreen({ type = "terms", audience = "customer" }) {
       alive = false;
     };
   }, [type, audience]);
+
+  // the admin edited this page while it was open
+  useLiveRefresh(
+    () => {
+      client
+        .get("/legal", { params: { type, audience } })
+        .then((res) => {
+          const result = res.data?.result || res.data?.data;
+          setPage(result && result.content ? result : null);
+        })
+        .catch(() => {});
+    },
+    { topics: ["content"] },
+  );
 
   const defaults = DEFAULT_LEGAL_PAGES[type]?.[audience] || DEFAULT_LEGAL_PAGES[type]?.customer || DEFAULT_LEGAL_PAGES.terms.customer;
   const title = page?.title || defaults.title;

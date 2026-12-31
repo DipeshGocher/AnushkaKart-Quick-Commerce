@@ -12,12 +12,12 @@ const hostOf = (url) => {
 
 export function routeFromNotificationData(data) {
   const d = data && typeof data === "object" ? data : {};
-  const link = String(d.link || "").trim();
+  const link = String(d.link || d.deepLink || "").trim();
   let path = "";
   if (link.startsWith("/")) {
     path = link;
-  } else if (/^https?:\/\//i.test(link)) {
-    if (hostOf(link) !== hostOf(SITE_URL)) return null; // never follow a link to another site
+  } else if (/^https?:\/\//i.test(link) && hostOf(link) === hostOf(SITE_URL)) {
+    // a link to another site is never followed; the order number below still opens the orders
     const m = /^https?:\/\/[^/]+(\/[^#]*)?/i.exec(link);
     path = (m && m[1]) || "/";
   }

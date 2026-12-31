@@ -9,6 +9,8 @@ import { useCart } from "../cart/CartContext";
 import ProductCard from "../components/ProductCard";
 import { StoreHeader, ViewMore, storeStyles as s } from "./StoreShared";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
+import { reloadPages } from "../live/pages";
 
 // Port of customer/pages/BrandStorePage.jsx: /brand/<slug> - banner, logo, description, products of the brand.
 const PAGE_LIMIT = 30;
@@ -77,6 +79,31 @@ export default function BrandStoreScreen() {
   useEffect(() => {
     fetchProducts(1, false);
   }, [fetchProducts]);
+
+  // quiet reload: the brand's details and every product page on screen
+  useLiveRefresh(async () => {
+    client
+      .get(`/brands/store/${encodeURIComponent(String(slug || ""))}`)
+      .then((res) => {
+        setBrand(res.data?.result || null);
+        setNotFound(false);
+      })
+      .catch((err) => {
+        if (err?.response?.status !== 404) return;
+        setBrand(null);
+        setNotFound(true);
+      });
+    if (!brand?._id || loadingProducts || loadingMore) return;
+    const fresh = await reloadPages(async (pageNo) => {
+      const res = await client.get("/products", { params: { brandId: brand._id, conditionType: tab, page: pageNo, limit: PAGE_LIMIT, sort: "newest" } });
+      const data = res.data?.result || {};
+      const items = Array.isArray(data.items) ? data.items : Array.isArray(data.products) ? data.products : Array.isArray(data) ? data : [];
+      return { items, total: data.total ?? data.pagination?.total ?? items.length };
+    }, page);
+    if (!fresh) return;
+    setProducts(fresh.items);
+    setTotal(fresh.last.total);
+  });
 
   const hasMore = products.length < total;
   const storeName = brand?.storeName || (brand ? `${brand.name} Store` : "Brand Store");

@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { useFocusEffect } from "../navigation/router";
 import { customerApi } from "../api/customerApi";
 import { useAuth } from "../auth/AuthContext";
+import { subscribeLive } from "../live/live";
 
 // Number of unread notifications for the bell on the home header (web: MainLocationHeader).
 // Refreshed when the screen comes back into view (e.g. after reading the list), when the app returns from the
@@ -43,7 +44,9 @@ export default function useUnreadNotifications() {
       const sub = AppState.addEventListener("change", (s) => {
         if (s === "active" && focused.current) load();
       });
+      const unsubscribe = subscribeLive((topics) => topics.includes("activity") && load());
       return () => {
+        unsubscribe();
         focused.current = false;
         clearInterval(timer);
         sub.remove();

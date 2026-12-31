@@ -130,7 +130,8 @@ export async function deliverNotificationById(notificationId) {
     title: notification.title,
     body: notification.body || notification.message,
     message: notification.message,
-    data: notification.data || {},
+    // "preview" (shop, customer address, amounts) is for the list in the app; it is not sent with the push
+    data: (({ preview, ...rest }) => rest)(notification.data || {}),
   };
   const { normal, ringing, ringMs } = splitSellerRingTokens(notification, tokens);
   const orderedTokens = [...normal, ...ringing]; // same order as the responses below

@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { customerApi } from "../api/customerApi";
 import { useAuth } from "../auth/AuthContext";
 import { useLocation } from "../location/LocationContext";
+import { subscribeLive } from "../live/live";
 import { toast } from "../utils/toast";
 import { resolveVariantStock, lineImageFor } from "../utils/productUtils";
 
@@ -92,6 +93,18 @@ export function CartProvider({ children }) {
   const syncCart = useCallback((backendItems) => {
     if (pendingRef.current === 0) setCart(normalizeBackendCart(backendItems));
   }, []);
+
+  // price, stock or a removed product: the signed-in customer's cart is read again, without a spinner
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    return subscribeLive((topics) => {
+      if (!topics.includes("catalog") || pendingRef.current !== 0) return;
+      customerApi
+        .getCart()
+        .then((response) => syncCart(response.data.result.items))
+        .catch(() => {});
+    });
+  }, [isAuthenticated, syncCart]);
 
   // login / logout: the server cart for a signed-in customer, the phone cart for a guest
   useEffect(() => {

@@ -139,35 +139,18 @@ export async function emitDeliveryBroadcastForSeller(sellerId, payload) {
     }
   }
 
-  // Trigger Push Notifications for nearby riders
-  if (ids.length > 0 && !payload.retryAttempt) {
+  // Push + the row in the rider's list (one row per offer; a wider-ring retry adds nothing)
+  if (!payload.retryAttempt) {
     emitNotificationEvent(NOTIFICATION_EVENTS.NEW_DELIVERY_BROADCAST, {
       orderId: payload.orderId,
       deliveryIds: ids,
+      // a later search for the same order is a new offer
+      messageId: `${payload.orderId}:${new Date(payload.deliverySearchExpiresAt || Date.now()).getTime()}`,
+      data: {
+        preview: payload.preview || null,
+        deliverySearchExpiresAt: payload.deliverySearchExpiresAt || null,
+      },
     });
-  }
-
-  // Avoid duplicate DB rows when delivery search retries with wider ring
-  if (!payload.retryAttempt) {
-    try {
-      await Notification.insertMany(
-        ids.map((id) => ({
-          recipient: new mongoose.Types.ObjectId(id),
-          recipientModel: "Delivery",
-          title: "New delivery order",
-          message: `Order ${payload.orderId} — tap Accept on the alert or open this list.`,
-          type: "order",
-          data: {
-            orderId: payload.orderId,
-            preview: payload.preview || null,
-            deliverySearchExpiresAt: payload.deliverySearchExpiresAt || null,
-          },
-        })),
-        { ordered: false },
-      );
-    } catch (e) {
-      console.warn("[emitDeliveryBroadcastForSeller] notifications", e.message);
-    }
   }
 }
 
@@ -282,30 +265,11 @@ export async function emitReturnBroadcastForCustomer(customerLocation, payload) 
     }
   }
 
-  // Send Push Notification
+  // Push + the row in the rider's list
   emitNotificationEvent(NOTIFICATION_EVENTS.NEW_RETURN_BROADCAST, {
     orderId: payload.orderId,
     deliveryIds: ids,
+    messageId: `${payload.orderId}:${Date.now()}`,
+    data: { type: "RETURN_PICKUP", preview: payload.preview || null },
   });
-
-  // DB Sync for in-app notification list
-  try {
-    await Notification.insertMany(
-      ids.map((id) => ({
-        recipient: new mongoose.Types.ObjectId(id),
-        recipientModel: "Delivery",
-        title: "New Return Pickup Task",
-        message: `Return pickup ${payload.orderId} nearby — tap to Accept.`,
-        type: "order",
-        data: {
-          orderId: payload.orderId,
-          type: "RETURN_PICKUP",
-          preview: payload.preview || null,
-        },
-      })),
-      { ordered: false }
-    );
-  } catch (err) {
-    console.warn("[emitReturnBroadcastForCustomer] DB error", err.message);
-  }
 }

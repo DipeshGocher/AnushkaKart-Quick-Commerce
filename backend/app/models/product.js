@@ -175,6 +175,11 @@ const productSchema = new mongoose.Schema(
             default: false,
             index: true,
         },
+        // saved but not yet on sale: customers are told "new product" when it first goes on sale
+        announcePending: {
+            type: Boolean,
+            default: false,
+        },
         // the admin hid this product from customers (status is "inactive" meanwhile); only the admin can show it again
         hiddenByAdmin: {
             type: Boolean,

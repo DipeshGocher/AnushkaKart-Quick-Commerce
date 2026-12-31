@@ -3,6 +3,7 @@ import { AppState, Vibration } from "react-native";
 import { useAudioPlayer } from "../native/audio";
 import { stopOrderRings } from "../native/orderRing";
 import { sellerApi } from "../api/sellerApi";
+import { subscribeLive } from "../live/live";
 import { useAuth } from "../auth/AuthContext";
 import { getOrderSocket, onSellerOrderNew, onOrderStatusUpdate, onReturnDropOtp } from "../realtime/orderSocket";
 import { toast } from "../utils/toast";
@@ -129,6 +130,7 @@ export function PanelProvider({ children, pathname }) {
     const timer = setInterval(fetchOrders, POLL_INTERVAL_MS);
     const sub = AppState.addEventListener("change", (s) => s === "active" && fetchOrders());
     getOrderSocket();
+    const offLive = subscribeLive((topics) => topics.includes("activity") && fetchOrders());
     const offNew = onSellerOrderNew(() => fetchOrders());
     const offStatus = onOrderStatusUpdate(() => fetchOrders());
     const offDrop = onReturnDropOtp((payload) => setReturnOtpAlert(payload));
@@ -136,6 +138,7 @@ export function PanelProvider({ children, pathname }) {
       alive = false;
       clearInterval(timer);
       sub.remove();
+      offLive();
       offNew();
       offStatus();
       offDrop();
@@ -212,8 +215,8 @@ export function PanelProvider({ children, pathname }) {
   const refreshOrders = useCallback(() => fetchRef.current && fetchRef.current(), []);
 
   // ---- earnings (fetched when an earnings / money page is open, like the web)
-  const loadEarnings = useCallback(async () => {
-    setEarningsLoading(true);
+  const loadEarnings = useCallback(async (quiet) => {
+    if (quiet !== true) setEarningsLoading(true);
     try {
       const res = await sellerApi.getEarnings();
       const raw = res?.data?.result ?? res?.data?.data;
@@ -246,6 +249,12 @@ export function PanelProvider({ children, pathname }) {
     if (earningsFetched.current) return;
     earningsFetched.current = true;
     loadEarnings();
+  }, [token, onEarningsRoute, loadEarnings]);
+
+  // an order was settled or a payout made while a money page is open: new numbers, no spinner
+  useEffect(() => {
+    if (!token || !onEarningsRoute) return undefined;
+    return subscribeLive((topics) => topics.includes("activity") && loadEarnings(true));
   }, [token, onEarningsRoute, loadEarnings]);
 
   // ---- accept / decline from the alert

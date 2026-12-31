@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { deliveryApi } from "../api/deliveryApi";
+import { subscribeLive } from "../live/live";
 import { clearApiCache } from "../api/dedupe";
 import { setUnauthorizedHandler } from "../api/client";
 import { removePush } from "../push/pushClient";
@@ -72,6 +73,26 @@ export function AuthProvider({ children }) {
     return () => {
       alive = false;
     };
+  }, [token]);
+
+  // the admin approved, blocked or paid this rider: the profile is read again
+  useEffect(() => {
+    if (!token) return undefined;
+    return subscribeLive((topics) => {
+      if (!topics.includes("activity") && !topics.includes("catalog")) return;
+      deliveryApi
+        .getProfile()
+        .then((res) => {
+          const fetched = res?.data?.result;
+          if (!fetched) return;
+          setUser((prev) => {
+            if (!prev) return prev;
+            const next = mergeUser(prev, fetched);
+            return JSON.stringify(next) === JSON.stringify(prev) ? prev : next;
+          });
+        })
+        .catch(() => {});
+    });
   }, [token]);
 
   const login = useCallback(async ({ token: nextToken, delivery }) => {

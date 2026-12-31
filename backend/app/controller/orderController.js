@@ -400,6 +400,13 @@ export const cancelOrder = async (req, res) => {
       }
     }
 
+    emitNotificationEvent(NOTIFICATION_EVENTS.ORDER_CANCELLED, {
+      orderId: order.orderId,
+      customerId,
+      userId: customerId,
+      sellerId: order.seller,
+      deliveryId: order.deliveryBoy,
+    });
     return handleResponse(res, 200, "Order cancelled successfully", order);
   } catch (error) {
     return handleResponse(res, getErrorStatus(error), error.message);
@@ -785,6 +792,7 @@ export const updateOrderStatus = async (req, res) => {
         customerId: order.customer,
         userId: order.customer,
         sellerId: order.seller,
+        deliveryId: order.deliveryBoy,
       });
     }
 

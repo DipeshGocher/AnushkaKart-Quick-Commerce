@@ -11,6 +11,7 @@ import { headerChips, matchesHeader, ratableItems } from "../utils/orderListHelp
 import { applyCloudinaryTransform } from "../utils/imageUtils";
 import ReviewSubmissionModal from "./ReviewSubmissionModal";
 import { colors, fonts } from "../theme";
+import { subscribeLive } from "../live/live";
 import SlideModal from "../components/SlideModal";
 
 // Port of customer/pages/OrdersPage.jsx (phone layout): search, header-category chips, Filters sheet, Flipkart style rows,
@@ -133,6 +134,8 @@ export default function OrdersScreen() {
     useCallback(() => {
       if (firstLoad.current) firstLoad.current = false;
       fetchOrders();
+      // while the screen is open: a seller or the admin changed an order
+      return subscribeLive((topics) => topics.includes("activity") && fetchOrders());
     }, [fetchOrders]),
   );
 

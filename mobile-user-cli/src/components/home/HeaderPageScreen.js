@@ -13,9 +13,10 @@ import HeroCarousel from "./HeroCarousel";
 import { SectionBanner } from "./SectionBanner";
 import BrandStrip from "./BrandStrip";
 import DealsOfTheDay, { pickDealProducts } from "./DealsOfTheDay";
-import NewArrivals, { resetNewArrivalsMemo } from "./NewArrivals";
-import ForYouSection, { resetForYouMemo } from "./ForYouSection";
-import useRefreshOnReturn from "../../utils/useRefreshOnReturn";
+import NewArrivals from "./NewArrivals";
+import ForYouSection from "./ForYouSection";
+import useLiveRefresh from "../../live/useLiveRefresh";
+import { refreshEverything } from "../../live/live";
 import DeferredSection, { ScrollPositionContext } from "../DeferredSection";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../../utils/imageUtils";
 import { handleBannerPress } from "../../utils/bannerLink";
@@ -50,14 +51,10 @@ export default function HeaderPageScreen() {
   const [reload, setReload] = useState(0);
   const [hasProducts, setHasProducts] = useState(null); // null = still checking
 
-  // read everything again (also when the customer comes back to this page): a deleted / edited product or category must not linger
-  const refreshAll = useCallback(() => {
-    clearApiCache();
-    resetNewArrivalsMemo();
-    resetForYouMemo();
-    setReload((n) => n + 1);
-  }, []);
-  useRefreshOnReturn(refreshAll);
+  // read this page again, quietly, when something changed (a deleted / edited product or category must not linger).
+  // New Arrivals, the product grid and the brands reload themselves.
+  const reloadPage = useCallback(() => setReload((n) => n + 1), []);
+  useLiveRefresh(reloadPage);
 
   useEffect(() => {
     let alive = true;
@@ -89,10 +86,15 @@ export default function HeaderPageScreen() {
       .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0) || String(a.name).localeCompare(String(b.name)));
   }, [all, headerId]);
 
+  // another header: forget the old page (a reload keeps it on screen until the new data is here)
+  useEffect(() => {
+    setHeroConfig(null);
+    setHasProducts(null);
+  }, [headerId]);
+
   useEffect(() => {
     if (!headerId) return undefined;
     let alive = true;
-    setHeroConfig(null);
     customerApi
       .getHeroConfig({ pageType: "header", headerId })
       .then((res) => {
@@ -109,7 +111,6 @@ export default function HeaderPageScreen() {
   useEffect(() => {
     if (!headerId) return undefined;
     let alive = true;
-    setHasProducts(null);
     const params = { headerId, limit: 1, page: 1, conditionType: "all" };
     if (Number.isFinite(currentLocation?.latitude) && Number.isFinite(currentLocation?.longitude)) {
       params.lat = currentLocation.latitude;
@@ -205,7 +206,7 @@ export default function HeaderPageScreen() {
           <ScrollView
             onScroll={onScroll}
             scrollEventThrottle={64}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); refreshAll(); setTimeout(() => setRefreshing(false), 800); }} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); refreshEverything(); setTimeout(() => setRefreshing(false), 800); }} />}
             contentContainerStyle={{ paddingBottom: 24 }}
           >
             {cmsBanners.length > 1 ? (

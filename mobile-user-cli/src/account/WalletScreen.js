@@ -7,6 +7,7 @@ import AccountHeader from "./AccountHeader";
 import { customerApi } from "../api/customerApi";
 import { toast } from "../utils/toast";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 import SlideModal from "../components/SlideModal";
 import {
   accountPayload, accountProblem, accountSummary, amountProblem, cleanAmountInput, emptyAccountForm, formatRupees, historyBadge, MIN_WITHDRAWAL,
@@ -49,13 +50,13 @@ export default function WalletScreen() {
   const [error, setError] = useState("");
   const submitRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet) => {
     try {
       const res = await customerApi.getWallet();
       setWallet(res.data?.result || null);
       setLoadError("");
     } catch (err) {
-      setLoadError(err?.response?.data?.message || "Could not load your wallet. Please try again.");
+      if (quiet !== true) setLoadError(err?.response?.data?.message || "Could not load your wallet. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -64,6 +65,8 @@ export default function WalletScreen() {
   useEffect(() => {
     load();
   }, [load]);
+  // an admin paid a withdrawal, a refund arrived: show it without reopening the screen
+  useLiveRefresh(() => load(true), { topics: ["activity"] });
 
   const balance = wallet?.balance ?? 0;
   const hasAccount = Boolean(wallet?.account);

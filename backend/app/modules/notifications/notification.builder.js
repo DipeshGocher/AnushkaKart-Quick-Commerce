@@ -27,6 +27,15 @@ function truncateText(text, maxLen = 140) {
   return `${value.slice(0, Math.max(0, maxLen - 3))}...`;
 }
 
+// "Order #ORD-123: ..." so a person with several orders knows which one the message is about
+function withOrder(payload, text) {
+  const id = String(payload?.orderId || "").trim();
+  return id && !text.includes(id) ? `Order #${id}: ${text}` : text;
+}
+
+// which app a seller / rider money message is for, from the account type of the withdrawal
+const partnerRole = (payload) => (payload.userModel === "Delivery" ? NOTIFICATION_ROLES.DELIVERY : NOTIFICATION_ROLES.SELLER);
+
 function getFrontendBaseUrl() {
   const explicit =
     process.env.FRONTEND_URL ||
@@ -64,42 +73,49 @@ function buildSellerInventoryLink(productId) {
     : `${baseUrl}/seller/inventory`;
 }
 
-function eventDefinition(eventType) {
+function eventDefinition(eventType, payload = {}) {
   switch (eventType) {
+    case NOTIFICATION_EVENTS.NEW_PRODUCT:
+      return {
+        role: NOTIFICATION_ROLES.CUSTOMER,
+        recipientIds: (payload) => normalizeIdList(payload.customerIds),
+        title: () => "New product added 🛍️",
+        body: (payload) => `${truncateText(payload.productName, 80)} is added in ${payload.appName || "Anushka Connect"}. Please visit.`,
+      };
     case NOTIFICATION_EVENTS.ORDER_PLACED:
       return {
         role: NOTIFICATION_ROLES.CUSTOMER,
         recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
-        title: () => "Order Placed",
-        body: () => "Your order has been placed successfully.",
+        title: () => "Order Placed Successfully",
+        body: (payload) => withOrder(payload, "Your order has been placed and received by the store."),
       };
     case NOTIFICATION_EVENTS.PAYMENT_SUCCESS:
       return {
         role: NOTIFICATION_ROLES.CUSTOMER,
         recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
         title: () => "Payment Successful",
-        body: () => "Payment received for your order.",
+        body: (payload) => withOrder(payload, "Payment received for your order."),
       };
     case NOTIFICATION_EVENTS.ORDER_CONFIRMED:
       return {
         role: NOTIFICATION_ROLES.CUSTOMER,
         recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
-        title: () => "Order Confirmed",
-        body: () => "Seller has confirmed your order.",
+        title: () => "Order Accepted",
+        body: (payload) => withOrder(payload, "The store has accepted your order and is preparing the items."),
       };
     case NOTIFICATION_EVENTS.ORDER_PACKED:
       return {
         role: NOTIFICATION_ROLES.CUSTOMER,
         recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
         title: () => "Order Packed",
-        body: () => "Your order is packed and ready.",
+        body: (payload) => withOrder(payload, "Your order is packed and ready."),
       };
     case NOTIFICATION_EVENTS.OUT_FOR_DELIVERY:
       return {
         role: NOTIFICATION_ROLES.CUSTOMER,
         recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
         title: () => "Out For Delivery",
-        body: () => "Your order is on the way.",
+        body: (payload) => withOrder(payload, "Your order is on the way."),
       };
     case NOTIFICATION_EVENTS.ORDER_DELIVERED:
       return {
@@ -109,7 +125,7 @@ function eventDefinition(eventType) {
             role: NOTIFICATION_ROLES.CUSTOMER,
             recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
             title: () => "Order Delivered",
-            body: () => "Your order has been delivered.",
+            body: (payload) => withOrder(payload, "Your order has been delivered."),
           },
           {
             role: NOTIFICATION_ROLES.SELLER,
@@ -139,7 +155,7 @@ function eventDefinition(eventType) {
             role: NOTIFICATION_ROLES.CUSTOMER,
             recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
             title: () => "Order Cancelled",
-            body: (payload) => payload.customerMessage || "Your order has been cancelled.",
+            body: (payload) => withOrder(payload, payload.customerMessage || "Your order has been cancelled."),
           },
           {
             role: NOTIFICATION_ROLES.SELLER,
@@ -151,6 +167,13 @@ function eventDefinition(eventType) {
                 ? `Order #${payload.orderId} has been cancelled.`
                 : "An order has been cancelled."),
           },
+          {
+            // only when a rider was already on this order
+            role: NOTIFICATION_ROLES.DELIVERY,
+            recipientIds: (payload) => normalizeIdList(payload.deliveryId),
+            title: () => "Order Cancelled",
+            body: (payload) => withOrder(payload, "This order was cancelled. Please do not continue with it."),
+          },
         ],
       };
     case NOTIFICATION_EVENTS.REFUND_INITIATED:
@@ -158,14 +181,14 @@ function eventDefinition(eventType) {
         role: NOTIFICATION_ROLES.CUSTOMER,
         recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
         title: () => "Refund Initiated",
-        body: () => "Refund has been initiated for your order.",
+        body: (payload) => withOrder(payload, "Refund has been initiated for your order."),
       };
     case NOTIFICATION_EVENTS.REFUND_COMPLETED:
       return {
         role: NOTIFICATION_ROLES.CUSTOMER,
         recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
         title: () => "Refund Completed",
-        body: () => "Refund has been completed.",
+        body: (payload) => withOrder(payload, "Refund has been completed."),
       };
     case NOTIFICATION_EVENTS.NEW_ORDER:
       return {
@@ -191,6 +214,7 @@ function eventDefinition(eventType) {
     case NOTIFICATION_EVENTS.NEW_DELIVERY_BROADCAST:
       return {
         role: NOTIFICATION_ROLES.DELIVERY,
+        type: "order", // the rider app reads offers from the list by this type, and removes them by it
         recipientIds: (payload) => normalizeIdList(payload.deliveryIds),
         title: () => "New Delivery Request 🛍️",
         body: (payload) =>
@@ -207,6 +231,52 @@ function eventDefinition(eventType) {
           payload.orderId
             ? `Order #${payload.orderId} is ready for pickup.`
             : "An order is ready for pickup.",
+      };
+    case NOTIFICATION_EVENTS.RIDER_AT_STORE:
+      return {
+        role: NOTIFICATION_ROLES.SELLER,
+        recipientIds: (payload) => normalizeIdList(payload.sellerId),
+        title: () => "Delivery Partner at Your Shop 🛵",
+        body: (payload) => withOrder(payload, "The delivery partner has arrived to pick up this order."),
+      };
+    case NOTIFICATION_EVENTS.RIDER_ARRIVED_DOORSTEP:
+      return {
+        role: NOTIFICATION_ROLES.CUSTOMER,
+        recipientIds: (payload) => normalizeIdList(payload.userId || payload.customerId),
+        title: () => "Delivery Partner at Your Doorstep 🛵",
+        // the code itself is not put on the lock screen
+        body: (payload) => withOrder(payload, "Your delivery partner has arrived at your doorstep. Open the app to see your delivery OTP."),
+      };
+    case NOTIFICATION_EVENTS.CASH_HANDOVER_APPROVED:
+      return {
+        role: NOTIFICATION_ROLES.DELIVERY,
+        recipientIds: (payload) => normalizeIdList(payload.deliveryId),
+        title: () => "Cash Settled at Hub",
+        body: (payload) => `Admin has collected and verified ₹${Number(payload.data?.amount || 0).toLocaleString("en-IN")} cash from you. Your balance is updated.`,
+      };
+    case NOTIFICATION_EVENTS.CASH_HANDOVER_REJECTED:
+      return {
+        role: NOTIFICATION_ROLES.DELIVERY,
+        recipientIds: (payload) => normalizeIdList(payload.deliveryId),
+        title: () => "Cash handover not accepted",
+        body: (payload) => `Your cash handover ${payload.data?.reference || ""} was not accepted: ${truncateText(payload.data?.reason, 100)}. Please submit it again.`,
+      };
+    case NOTIFICATION_EVENTS.PARTNER_WITHDRAWAL_PAID:
+      return {
+        role: partnerRole(payload),
+        recipientIds: (p) => normalizeIdList(p.partnerId),
+        title: () => "Withdrawal Paid",
+        body: (p) => `Your withdrawal of ₹${Number(p.data?.amount || 0).toLocaleString("en-IN")} has been paid.`,
+      };
+    case NOTIFICATION_EVENTS.PARTNER_WITHDRAWAL_REJECTED:
+      return {
+        role: partnerRole(payload),
+        recipientIds: (p) => normalizeIdList(p.partnerId),
+        title: () => "Withdrawal Not Paid",
+        body: (p) =>
+          `Your withdrawal of ₹${Number(p.data?.amount || 0).toLocaleString("en-IN")} was not paid; the money is back in your wallet.${
+            p.data?.reason ? " Reason: " + truncateText(p.data.reason, 100) : ""
+          }`,
       };
     // ── Return Workflow Events ──────────────────────────────────────────────
     case NOTIFICATION_EVENTS.RETURN_REQUESTED:
@@ -244,6 +314,7 @@ function eventDefinition(eventType) {
     case NOTIFICATION_EVENTS.NEW_RETURN_BROADCAST:
       return {
         role: NOTIFICATION_ROLES.DELIVERY,
+        type: "order",
         recipientIds: (payload) => normalizeIdList(payload.deliveryIds),
         title: () => "New Return Pickup Task 📦",
         body: (payload) =>
@@ -272,7 +343,7 @@ function eventDefinition(eventType) {
         body: (payload) =>
           payload.data?.otp
             ? `Your return pickup OTP is ${payload.data.otp}. Share this with the delivery partner. Valid for 10 mins.`
-            : "Your return pickup OTP has been sent.",
+            : withOrder(payload, "Your return pickup OTP has been sent."),
       };
     case NOTIFICATION_EVENTS.RETURN_DROP_OTP:
       return {
@@ -282,7 +353,7 @@ function eventDefinition(eventType) {
         body: (payload) =>
           payload.data?.otp
             ? `Return drop OTP for order #${payload.orderId}: ${payload.data.otp}. Share with delivery partner.`
-            : "A return drop OTP has been generated.",
+            : withOrder(payload, "A return drop OTP has been generated."),
       };
     case NOTIFICATION_EVENTS.RETURN_COMPLETED:
       return {
@@ -596,7 +667,7 @@ function eventData(eventType, payload = {}, role) {
 }
 
 export function buildNotification(eventType, payload = {}) {
-  const result = eventDefinition(eventType);
+  const result = eventDefinition(eventType, payload);
   if (!result) return [];
 
   const definitions = result.multi ? result.definitions : [result];
@@ -617,7 +688,7 @@ export function buildNotification(eventType, payload = {}) {
         role,
         recipient: recipientId,
         recipientModel: ROLE_TO_RECIPIENT_MODEL[role],
-        type: eventType,
+        type: def.type || eventType,
         title,
         body,
         message: body,

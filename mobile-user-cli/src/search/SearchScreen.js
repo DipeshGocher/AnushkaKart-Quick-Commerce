@@ -12,6 +12,7 @@ import VoiceSearchModal from "../components/VoiceSearchModal";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
 import { extractItems } from "../utils/productUtils";
 import { fonts } from "../theme";
+import useLiveRefresh from "../live/useLiveRefresh";
 
 // Port of customer/pages/SearchPage.jsx: recent searches, live product + category suggestions, voice sheet.
 const MAX_RECENT_SEARCHES = 12;
@@ -80,6 +81,10 @@ export default function SearchScreen() {
     router.push({ pathname: "/products", params: { q: finalTerm } });
   };
 
+  // the suggestions on screen are asked again when something changed
+  const [liveKey, setLiveKey] = useState(0);
+  useLiveRefresh(() => setLiveKey((k) => k + 1));
+
   // live suggestions (200 ms debounce)
   useEffect(() => {
     const trimmed = query.trim();
@@ -103,7 +108,7 @@ export default function SearchScreen() {
       current = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, liveKey]);
 
   const suggestions = useMemo(() => {
     const trimmed = query.trim().toLowerCase();
