@@ -43,6 +43,12 @@ export function invalidateCache(prefix) {
   for (const key of Array.from(apiCache.keys())) if (key.startsWith(prefix)) apiCache.delete(key);
 }
 
+// For src/restore: the remembered answers, and putting them back after Android closed the app.
+export const exportCache = () => Array.from(apiCache, ([key, v]) => ({ key, ts: v.ts, data: v.response?.data }));
+export function hydrateCache(entries) {
+  for (const e of entries) apiCache.set(e.key, { ts: Date.now(), response: { data: e.data } });
+}
+
 export function clearApiCache() {
   generation += 1;
   apiCache.clear();

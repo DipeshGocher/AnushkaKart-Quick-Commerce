@@ -32,12 +32,12 @@ async function sendToken(token) {
 }
 
 // Ask for permission (Android 13+ shows a prompt) and register this device. Safe to call again.
-export async function registerPush({ force = false } = {}) {
+export async function registerPush({ force = false, prompt = true } = {}) {
   if (Platform.OS !== "android") return "";
   if (registeredThisLaunch && !force) return "";
   await ensureChannel();
   let perm = await Notifications.getPermissionsAsync();
-  if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
+  if (!perm.granted && perm.canAskAgain && prompt) perm = await Notifications.requestPermissionsAsync();
   if (!perm.granted) return "";
   const res = await Notifications.getDevicePushTokenAsync();
   const token = String(res?.data || "").trim();

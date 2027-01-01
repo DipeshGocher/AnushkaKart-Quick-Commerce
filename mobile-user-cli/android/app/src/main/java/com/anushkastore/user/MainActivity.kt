@@ -10,7 +10,11 @@ import com.zoontek.rnbootsplash.RNBootSplash
 
 class MainActivity : ReactActivity() {
 
+  // true when Android closed the app in the background and is opening it again (not after a swipe from recents)
+  private var restored = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
+    restored = savedInstanceState != null
     supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
     RNBootSplash.init(this, R.style.BootTheme) // show the logo until JS is ready
     super.onCreate(savedInstanceState)
@@ -27,5 +31,7 @@ class MainActivity : ReactActivity() {
    * which allows you to enable New Architecture with a single boolean flags [fabricEnabled]
    */
   override fun createReactActivityDelegate(): ReactActivityDelegate =
-      DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
+      object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+        override fun getLaunchOptions(): Bundle = Bundle().apply { putBoolean("restored", restored) }
+      }
 }

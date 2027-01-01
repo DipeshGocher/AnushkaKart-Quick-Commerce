@@ -32,15 +32,17 @@ function TabsScreen() {
   );
 }
 
-export default function AppNavigator() {
+export default function AppNavigator({ initialState }) {
   useDeepLinks();
   return (
     <NavigationContainer
       ref={navigationRef}
+      initialState={initialState}
       onReady={() => {
         syncNavigationState();
         flushPendingNavigation();
-        openInitialUrl();
+        // a reopened app still carries the link it was first started with: stay on the saved page
+        if (!initialState) openInitialUrl();
       }}
       onStateChange={syncNavigationState}
     >

@@ -9,6 +9,14 @@ const productSummaryCache = new Map();
 // a changed or removed product must not be shown from a remembered copy
 onLiveClear((topics) => topics.includes("catalog") && productSummaryCache.clear());
 
+// the full product of every page opened (ProductDetail fills it; src/restore fills it after Android closed the app)
+export const fullProductCache = new Map();
+onLiveClear((topics) => topics.includes("catalog") && fullProductCache.clear());
+export const rememberFullProduct = (idOrSlug, product) => {
+  fullProductCache.set(String(idOrSlug), product);
+  cacheProduct(product);
+};
+
 export const getCachedProduct = (idOrSlug) => productSummaryCache.get(String(idOrSlug));
 const hasOptions = (p) => Array.isArray(p?.variantOptions) && p.variantOptions.length > 0;
 export const cacheProduct = (product) => {

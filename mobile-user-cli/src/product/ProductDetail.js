@@ -20,7 +20,7 @@ import { iconForSpec } from "../utils/specIcons";
 import { loadEmiHeaders, isFinanceHeader } from "../utils/emiHeaders";
 import { toast } from "../utils/toast";
 import { setDirectBuy } from "../cart/directBuy";
-import { getCachedProduct, cacheProduct } from "./openProduct";
+import { getCachedProduct, cacheProduct, fullProductCache } from "./openProduct";
 import { cleanDescription, reviewDate, trustIcon, resolveTrustBadges } from "./productDetailUtils";
 import { RefurbishedInfo } from "./BrandStoreLink";
 import DeliveryDetailsCard from "./DeliveryDetailsCard";
@@ -31,7 +31,6 @@ import ImageLightbox from "../components/ImageLightbox";
 import FinanceCalculatorModal from "../finance/FinanceCalculatorModal";
 import { fonts } from "../theme";
 import useLiveRefresh from "../live/useLiveRefresh";
-import { onLiveClear } from "../live/live";
 
 // Native port of customer/components/shared/ProductDetailSheet.jsx (the phone layout of the sheet).
 
@@ -44,8 +43,6 @@ const sameVariant = (a, b) =>
   (a?.name && b?.name && String(a.name).trim().toLowerCase() === String(b.name).trim().toLowerCase());
 const initialVariantOf = (p) => (p && Array.isArray(p.variants) && p.variants.length > 0 ? pickDefaultVariant(p) : null);
 
-const extendedProductMemoryCache = new Map();
-onLiveClear((topics) => topics.includes("catalog") && extendedProductMemoryCache.clear());
 const reviewsMemoryCache = new Map();
 const similarProductsMemoryCache = new Map();
 
@@ -75,19 +72,23 @@ export default function ProductDetail() {
   const { settings } = useSettings();
 
   const cached = getCachedProduct(idParam);
-  const [extendedProduct, setExtendedProduct] = useState(() => extendedProductMemoryCache.get(idParam) || null);
+  const [extendedProduct, setExtendedProduct] = useState(() => fullProductCache.get(idParam) || null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [gone, setGone] = useState(false); // hidden or deleted while the customer had it open
   const [fullFailed, setFullFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const selectedProduct = cached || extendedProduct; // known at once (list card) or after the full load
+  // Once on screen, a product stays on screen while it is read again (a live update forgets the remembered copies).
+  const shown = useRef({ id: "", product: null });
+  if (extendedProduct || cached) shown.current = { id: idParam, product: extendedProduct || cached };
+  const kept = shown.current.id === idParam ? shown.current.product : null;
+  const selectedProduct = cached || extendedProduct || kept; // known at once (list card) or after the full load
   const activeProduct = extendedProduct || selectedProduct;
   // A short copy (wishlist, older list cards) has variants but not the variant options. Showing it would open the old
   // "SELECT VARIANT" layout for a moment, so wait for the full product (one design only); if it cannot load, show what we have.
   const summaryOnly = !extendedProduct && !!selectedProduct && Array.isArray(selectedProduct.variants) && selectedProduct.variants.length > 0 && !(Array.isArray(selectedProduct.variantOptions) && selectedProduct.variantOptions.length > 0);
   const awaitingFull = summaryOnly; // (also when the full load failed: the old layout is never shown, a Try again card is)
 
-  const [selectedVariant, setSelectedVariant] = useState(() => initialVariantOf(extendedProductMemoryCache.get(idParam) || cached));
+  const [selectedVariant, setSelectedVariant] = useState(() => initialVariantOf(fullProductCache.get(idParam) || cached));
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const activeImageIndexRef = useRef(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -122,7 +123,7 @@ export default function ProductDetail() {
         if (!alive) return;
         if (res.data?.success && res.data.result) {
           const full = res.data.result;
-          extendedProductMemoryCache.set(idParam, full);
+          fullProductCache.set(idParam, full);
           cacheProduct(full);
           setExtendedProduct(full);
           if (Array.isArray(full.variants) && full.variants.length > 0) {
@@ -139,7 +140,7 @@ export default function ProductDetail() {
       .catch(() => {
         if (!alive) return;
         setFullFailed(true);
-        if (!getCachedProduct(idParam) && !extendedProductMemoryCache.has(idParam)) setLoadFailed(true);
+        if (!getCachedProduct(idParam) && !fullProductCache.has(idParam)) setLoadFailed(true);
       });
     return () => {
       alive = false;
@@ -156,7 +157,7 @@ export default function ProductDetail() {
       .then((res) => {
         const full = res.data?.success ? res.data.result : null;
         if (!full) return;
-        extendedProductMemoryCache.set(idParam, full);
+        fullProductCache.set(idParam, full);
         cacheProduct(full);
         setExtendedProduct(full);
         setGone(false);
@@ -166,7 +167,7 @@ export default function ProductDetail() {
       })
       .catch((err) => {
         if (err?.response?.status !== 404) return;
-        extendedProductMemoryCache.delete(idParam);
+        fullProductCache.delete(idParam);
         setGone(true);
       });
   });
