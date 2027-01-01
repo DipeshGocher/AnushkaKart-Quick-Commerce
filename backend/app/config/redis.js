@@ -146,29 +146,20 @@ export function getRedisClient() {
  * Mirrors bull/lib/queue.js defaults and attaches the same error handler.
  */
 export function createBullRedisClient(type, config) {
-  let client;
-  if (typeof config === "string") {
-    client = new Redis(config, {
-      lazyConnect: true,
-      maxRetriesPerRequest: null,
-      retryStrategy(times) {
-        if (times > 20) return null;
-        return Math.min(times * 200, 3000);
-      },
-    });
-  } else if (["bclient", "subscriber"].includes(type)) {
-    client = new Redis({
-      ...config,
-      lazyConnect: true,
-      maxRetriesPerRequest: null,
-    });
-  } else {
-    client = new Redis({
-      ...config,
-      lazyConnect: true,
-      maxRetriesPerRequest: null,
-    });
-  }
+  // No lazyConnect here: Bull waits for its listening connection to be ready before it takes any job and
+  // sends nothing on it until then, so a lazy one never connects and every job waits for ever.
+  const blocking = ["bclient", "subscriber"].includes(type);
+  const client =
+    typeof config === "string"
+      ? new Redis(config, {
+          maxRetriesPerRequest: null,
+          ...(blocking ? { enableReadyCheck: false } : {}),
+          retryStrategy(times) {
+            if (times > 20) return null;
+            return Math.min(times * 200, 3000);
+          },
+        })
+      : new Redis({ ...config, maxRetriesPerRequest: null });
   attachRedisErrorHandler(client);
   return client;
 }
