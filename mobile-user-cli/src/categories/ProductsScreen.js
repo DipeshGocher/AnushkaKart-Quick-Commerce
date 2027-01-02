@@ -71,6 +71,7 @@ export default function ProductsScreen() {
       setDebouncedQuery(q);
     }
     if (params.category) setSelectedHeaderId(String(params.category));
+    else if (q) setSelectedHeaderId("all"); // a new search looks in every category
   }, [params.q, params.search, params.category]);
 
   useEffect(() => {
@@ -101,7 +102,10 @@ export default function ProductsScreen() {
   const buildParams = useCallback(
     (pageNo) => {
       const p = { page: pageNo, limit: PRODUCT_BATCH_SIZE, sort: mapSortToServer(activeSort) };
-      if (debouncedQuery.trim()) p.search = debouncedQuery.trim();
+      if (debouncedQuery.trim()) {
+        p.search = debouncedQuery.trim();
+        if (activeSort === "relevance") p.sort = "relevance"; // best match on top
+      }
       if (selectedHeaderId && selectedHeaderId !== "all") p.headerId = selectedHeaderId;
       return p;
     },
@@ -209,11 +213,12 @@ export default function ProductsScreen() {
         {headerCategories.map((h) => (
           <Chip key={h._id} label={h.name} selected={String(selectedHeaderId) === String(h._id)} onPress={() => selectHeader(h._id)} />
         ))}
-      </ScrollView>
-      <Pressable onPress={() => setIsSortOpen(true)} style={[styles.sortBtn, activeSort !== "relevance" ? styles.sortBtnOn : null]}>
+        {/* Sort is the last chip of the row: it scrolls with the categories and never covers them */}
+        <Pressable onPress={() => setIsSortOpen(true)} style={[styles.sortBtn, activeSort !== "relevance" ? styles.sortBtnOn : null]}>
         <SlidersHorizontal size={13} color={activeSort !== "relevance" ? "#1D4ED8" : "#475569"} strokeWidth={2.2} />
         <Text style={[styles.sortText, activeSort !== "relevance" && { color: "#1D4ED8" }]}>Sort</Text>
-      </Pressable>
+        </Pressable>
+      </ScrollView>
     </View>
   );
 
@@ -369,13 +374,13 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 13, fontFamily: fonts.medium, color: "#0F172A", paddingVertical: 0 },
   badge: { position: "absolute", top: -4, right: -4, backgroundColor: "#FF6161", minWidth: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   badgeText: { fontSize: 10, fontFamily: fonts.black, color: "#FFFFFF" },
-  chipsBar: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#F1F5F9", minHeight: 56, paddingRight: 14 },
+  chipsBar: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#F1F5F9", minHeight: 56 },
   chipsRow: { paddingHorizontal: 14, paddingVertical: 12, gap: 10, alignItems: "center" },
   chip: { paddingHorizontal: 16, minHeight: 36, borderRadius: 18, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   chipOn: { backgroundColor: "#6666FF", borderColor: "transparent", elevation: 3, shadowColor: "#6666FF", shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   chipOff: { backgroundColor: "#F8FAFC", borderColor: "#E2E8F0" },
   chipText: { fontSize: 13, fontFamily: fonts.semibold },
-  sortBtn: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, minHeight: 36, borderRadius: 18, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#FFFFFF" },
+  sortBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, minHeight: 36, borderRadius: 18, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#FFFFFF" },
   sortBtnOn: { backgroundColor: "#EFF6FF", borderColor: "#60A5FA" },
   sortText: { fontSize: 13, fontFamily: fonts.semibold, color: "#475569" },
   skelGrid: { paddingHorizontal: 16 },

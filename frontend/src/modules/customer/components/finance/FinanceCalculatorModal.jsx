@@ -381,7 +381,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                 {r && (
                   <div className="mt-3.5">
                     <p className="text-[12.5px] text-slate-500" data-testid="total-payable">
-                      Total payable: <span className="font-bold text-slate-800">{emiMoney(r.totalPayable)}</span> (loan + finance charge)
+                      Total payable ({r.months} {r.months === 1 ? "Month" : "Months"}): <span className="font-bold text-slate-800">{emiMoney(r.totalPayable)}</span> (loan + finance charge)
                     </p>
                     <button
                       type="button"

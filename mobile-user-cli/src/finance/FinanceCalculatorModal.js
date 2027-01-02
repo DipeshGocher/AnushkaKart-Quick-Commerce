@@ -319,7 +319,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                   {r && (
                     <View style={{ marginTop: 14 }}>
                       <Text style={styles.total}>
-                        {"Total payable: "}
+                        {`Total payable (${r.months} ${r.months === 1 ? "Month" : "Months"}): `}
                         <Text style={{ fontFamily: fonts.bold, color: "#1E293B" }}>{emiMoney(r.totalPayable)}</Text>
                         {" (loan + finance charge)"}
                       </Text>

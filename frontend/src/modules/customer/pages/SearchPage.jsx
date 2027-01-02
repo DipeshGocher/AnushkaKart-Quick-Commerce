@@ -14,6 +14,8 @@ import { useProductDetail } from '../context/ProductDetailContext';
 import { getJSON, setJSON, STORAGE_KEYS } from '@core/utils/storage';
 import { applyCloudinaryTransform, IMAGE_PRESETS } from '@/core/utils/imageUtils';
 import { cn } from '@/lib/utils';
+import { suggestBrands } from '@shared/utils/searchSuggest';
+import { getProductPriceInfo } from '@/core/utils/productUrl';
 import VoiceSearchModal from '../components/shared/VoiceSearchModal';
 
 const MAX_RECENT_SEARCHES = 12;
@@ -28,6 +30,7 @@ const SearchPage = () => {
   const [query, setQuery] = useState(initialQuery);
   const [liveProducts, setLiveProducts] = useState([]);
   const [liveCategories, setLiveCategories] = useState([]);
+  const [brands, setBrands] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
 
@@ -104,12 +107,18 @@ const SearchPage = () => {
     const timer = setTimeout(async () => {
       setIsLoading(true);
       try {
-        const [prodRes, catRes] = await Promise.allSettled([
-          customerApi.getProducts({ search: trimmed, limit: 10 }),
+        const [prodRes, catRes, brandRes] = await Promise.allSettled([
+          customerApi.getProducts({ search: trimmed, limit: 12, sort: 'relevance' }),
           customerApi.getCategories?.() || Promise.resolve({ data: [] }),
+          customerApi.getBrands(),
         ]);
 
         if (!isCurrent) return;
+
+        if (brandRes.status === 'fulfilled') {
+          const list = brandRes.value?.data?.result || brandRes.value?.data?.results;
+          setBrands(Array.isArray(list) ? list : []);
+        }
 
         if (prodRes.status === 'fulfilled') {
           const data = prodRes.value?.data || prodRes.value;
@@ -124,7 +133,7 @@ const SearchPage = () => {
         }
 
         if (catRes.status === 'fulfilled') {
-          const rawCats = catRes.value?.data?.categories || catRes.value?.data || [];
+          const rawCats = catRes.value?.data?.categories || catRes.value?.data?.results || catRes.value?.data?.result || catRes.value?.data || [];
           const matched = (Array.isArray(rawCats) ? rawCats : []).filter((c) =>
             c.name?.toLowerCase().includes(trimmed.toLowerCase())
           );
@@ -143,55 +152,29 @@ const SearchPage = () => {
     };
   }, [query]);
 
-  // Build suggestion rows
+  // Typed: brand row, then the matching categories, then the matching products. Empty box: recent searches.
+  const typed = query.trim();
+  const brandRow = useMemo(() => suggestBrands(typed, brands, liveProducts), [typed, brands, liveProducts]);
   const suggestions = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-
-    // 1. When query is typed: show live category & product results
-    if (trimmed) {
-      const items = [];
-
-      // Exact term typed at top
-      items.push({
-        term: query.trim(),
-        categoryName: '',
-        image: null,
-        type: 'exact',
-      });
-
-      // Category matches (e.g. "Electronics in Electronics")
+    if (typed) {
+      const items = [{ term: typed, categoryName: '', image: null, type: 'exact' }];
       liveCategories.forEach((cat) => {
-        items.push({
-          term: cat.name,
-          categoryName: `in ${cat.name}`,
-          image: cat.image,
-          type: 'category',
-        });
+        items.push({ term: cat.name, categoryName: 'Category', image: cat.image, type: 'category' });
       });
-
-      // Product title matches
       liveProducts.forEach((p) => {
-        const title = p.name || '';
-        const img = p.image || p.mainImage || p.variants?.[0]?.images?.[0];
-        const catName = p.categoryName || p.categoryId?.name;
-        items.push({
-          term: title,
-          categoryName: catName ? `in ${catName}` : '',
-          image: img,
-          type: 'product',
-          product: p,
-        });
+        const img = p.mainImage || p.image || p.variants?.[0]?.images?.[0];
+        // the same price the product card shows
+        items.push({ term: p.name || '', price: getProductPriceInfo(p).currentPrice, image: img, type: 'product', product: p });
       });
-
-      return items.slice(0, MAX_RECENT_SEARCHES);
+      return items;
     }
+    return pastSearches.slice(0, MAX_RECENT_SEARCHES).map((pastTerm) => ({ term: pastTerm, isRecent: true }));
+  }, [typed, liveProducts, liveCategories, pastSearches]);
 
-    // 2. When query is empty: ONLY show recent searches (max 12)
-    return pastSearches.slice(0, MAX_RECENT_SEARCHES).map((pastTerm) => ({
-      term: pastTerm,
-      isRecent: true,
-    }));
-  }, [query, liveProducts, liveCategories, pastSearches]);
+  const openBrand = (brand) => {
+    saveSearch(brand.name);
+    navigate(`/brand/${brand.slug}`);
+  };
 
   return (
     <div className="min-h-screen bg-white font-sans text-slate-800 pb-16">
@@ -279,7 +262,28 @@ const SearchPage = () => {
         </div>
       )}
 
-      {/* 4. Suggestions / Recent Searches List (Max 12) */}
+      {/* Brands that match the typed text */}
+      {typed && brandRow.length > 0 && (
+        <section className="max-w-4xl mx-auto w-full pt-3 pb-2.5 border-b-8 border-slate-50" data-testid="search-brands">
+          <h2 className="px-4 mb-2.5 text-xs font-bold text-slate-600">Brands</h2>
+          <div className="flex gap-3.5 overflow-x-auto no-scrollbar px-4">
+            {brandRow.map((b) => (
+              <button key={b.slug} type="button" onClick={() => openBrand(b)} className="w-16 shrink-0 flex flex-col items-center gap-1.5 cursor-pointer">
+                <span className="w-14 h-14 rounded-full border border-slate-200 bg-white flex items-center justify-center overflow-hidden">
+                  {b.logo ? (
+                    <img src={applyCloudinaryTransform(b.logo, IMAGE_PRESETS.PRODUCT_THUMB)} alt="" className="w-11 h-11 object-contain" />
+                  ) : (
+                    <span className="text-xl font-bold text-slate-600">{String(b.name).charAt(0).toUpperCase()}</span>
+                  )}
+                </span>
+                <span className="w-full truncate text-[11px] font-semibold text-slate-900 text-center">{b.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 4. Suggestions / Recent Searches List */}
       <main className="max-w-4xl mx-auto w-full bg-white divide-y divide-slate-100">
         {suggestions.map((item, index) => {
           return (
@@ -296,7 +300,7 @@ const SearchPage = () => {
             >
               <div className="flex items-center gap-3.5 min-w-0 flex-1">
                 {/* Left Icon or Product Thumbnail */}
-                <div className="w-8 h-8 shrink-0 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden">
+                <div className="w-11 h-11 shrink-0 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden">
                   {item.image ? (
                     <img
                       src={applyCloudinaryTransform(item.image, IMAGE_PRESETS.PRODUCT_THUMB)}
@@ -325,6 +329,9 @@ const SearchPage = () => {
                     <span className="text-[12px] font-medium text-blue-600 truncate leading-tight mt-0.5">
                       {item.categoryName}
                     </span>
+                  )}
+                  {item.price > 0 && (
+                    <span className="text-[13px] font-bold text-slate-900 leading-tight mt-0.5">₹{item.price.toLocaleString('en-IN')}</span>
                   )}
                 </div>
               </div>
@@ -357,6 +364,17 @@ const SearchPage = () => {
             </div>
           );
         })}
+        {typed && liveProducts.length > 0 && (
+          <div className="p-4">
+            <button
+              type="button"
+              onClick={() => executeSearch(typed)}
+              className="w-full py-3 px-4 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-[13px] font-bold truncate cursor-pointer"
+            >
+              See all results for &quot;{typed}&quot;
+            </button>
+          </div>
+        )}
       </main>
 
       {/* Voice Search Modal */}

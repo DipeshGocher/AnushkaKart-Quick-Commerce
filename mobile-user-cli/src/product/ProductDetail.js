@@ -114,10 +114,11 @@ export default function ProductDetail() {
     let alive = true;
     const loc = locRef.current;
     const hasLoc = Number.isFinite(loc?.latitude) && Number.isFinite(loc?.longitude);
-    const load = () => customerApi.getProductById(idParam, hasLoc ? { lat: loc.latitude, lng: loc.longitude } : {});
-    // one quiet retry: a single failed request must not leave the short (old looking) copy on screen
-    load()
-      .catch(() => new Promise((resolve) => setTimeout(resolve, 1200)).then(() => (alive ? load() : null)))
+    const load = (id) => customerApi.getProductById(id, hasLoc ? { lat: loc.latitude, lng: loc.longitude } : {});
+    // one quiet retry: a single failed request must not leave the short (old looking) copy on screen.
+    // The retry asks by the product's id when the list gave one (an older server fails on the name for logged in customers).
+    load(idParam)
+      .catch(() => new Promise((resolve) => setTimeout(resolve, 1200)).then(() => (alive ? load(String(getCachedProduct(idParam)?._id || idParam)) : null)))
       .then((res) => {
         if (!res) return;
         if (!alive) return;

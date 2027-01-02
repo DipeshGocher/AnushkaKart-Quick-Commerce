@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Pressable, FlatList, StyleSheet } from "react-native";
+import { View, Text, Pressable, FlatList, ScrollView, StyleSheet } from "react-native";
 import TextInput from "../components/TextInput";
 import { Image } from "../components/Img";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -10,7 +10,8 @@ import { customerApi } from "../api/customerApi";
 import { useOpenProduct } from "../product/openProduct";
 import VoiceSearchModal from "../components/VoiceSearchModal";
 import { applyCloudinaryTransform, IMAGE_PRESETS } from "../utils/imageUtils";
-import { extractItems } from "../utils/productUtils";
+import { extractItems, formatPrice, getProductPriceInfo } from "../utils/productUtils";
+import { suggestBrands } from "../utils/searchSuggest";
 import { fonts } from "../theme";
 import useLiveRefresh from "../live/useLiveRefresh";
 
@@ -29,6 +30,7 @@ export default function SearchScreen() {
   const [query, setQuery] = useState(incoming);
   const [liveProducts, setLiveProducts] = useState([]);
   const [liveCategories, setLiveCategories] = useState([]);
+  const [brands, setBrands] = useState([]);
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
   const [pastSearches, setPastSearches] = useState([]);
   const pastRef = useRef([]);
@@ -95,8 +97,16 @@ export default function SearchScreen() {
     }
     let current = true;
     const timer = setTimeout(async () => {
-      const [prodRes, catRes] = await Promise.allSettled([customerApi.getProducts({ search: trimmed, limit: 10 }), customerApi.getCategories()]);
+      const [prodRes, catRes, brandRes] = await Promise.allSettled([
+        customerApi.getProducts({ search: trimmed, limit: 12, sort: "relevance" }),
+        customerApi.getCategories(),
+        customerApi.getBrands(),
+      ]);
       if (!current) return;
+      if (brandRes.status === "fulfilled") {
+        const list = brandRes.value?.data?.result || brandRes.value?.data?.results;
+        setBrands(Array.isArray(list) ? list : []);
+      }
       if (prodRes.status === "fulfilled") setLiveProducts(extractItems(prodRes.value));
       if (catRes.status === "fulfilled") {
         const raw = catRes.value?.data?.categories || catRes.value?.data?.results || catRes.value?.data?.result || catRes.value?.data || [];
@@ -110,20 +120,49 @@ export default function SearchScreen() {
     };
   }, [query, liveKey]);
 
+  // Typed: brand row, then the matching categories, then the matching products. Empty box: recent searches.
+  const typed = query.trim();
+  const brandRow = useMemo(() => suggestBrands(typed, brands, liveProducts), [typed, brands, liveProducts]);
   const suggestions = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    if (trimmed) {
-      const items = [{ term: query.trim(), categoryName: "", image: null, type: "exact" }];
-      liveCategories.forEach((cat) => items.push({ term: cat.name, categoryName: `in ${cat.name}`, image: cat.image, type: "category" }));
+    if (typed) {
+      const items = [{ term: typed, type: "exact" }];
+      liveCategories.forEach((cat) => items.push({ term: cat.name, categoryName: "Category", image: cat.image, type: "category" }));
       liveProducts.forEach((p) => {
-        const img = p.image || p.mainImage || p.variants?.[0]?.images?.[0];
-        const catName = p.categoryName || p.categoryId?.name;
-        items.push({ term: p.name || "", categoryName: catName ? `in ${catName}` : "", image: img, type: "product", product: p });
+        const img = p.mainImage || p.image || p.variants?.[0]?.images?.[0];
+        items.push({ term: p.name || "", price: getProductPriceInfo(p).currentPrice, image: img, type: "product", product: p });
       });
-      return items.slice(0, MAX_RECENT_SEARCHES);
+      return items;
     }
     return pastSearches.slice(0, MAX_RECENT_SEARCHES).map((term) => ({ term, isRecent: true }));
-  }, [query, liveProducts, liveCategories, pastSearches]);
+  }, [typed, liveProducts, liveCategories, pastSearches]);
+
+  const openBrand = (brand) => {
+    saveSearch(brand.name);
+    router.push({ pathname: "/brand/[slug]", params: { slug: brand.slug } });
+  };
+
+  const brandHeader =
+    typed && brandRow.length > 0 ? (
+      <View style={styles.brandBlock}>
+        <Text style={styles.blockTitle}>Brands</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.brandRow}>
+          {brandRow.map((b) => (
+            <Pressable key={b.slug} onPress={() => openBrand(b)} style={styles.brand}>
+              <View style={styles.brandLogo}>
+                {b.logo ? (
+                  <Image source={{ uri: applyCloudinaryTransform(b.logo, IMAGE_PRESETS.PRODUCT_THUMB) }} style={{ width: 44, height: 44 }} contentFit="contain" />
+                ) : (
+                  <Text style={styles.brandLetter}>{String(b.name).charAt(0).toUpperCase()}</Text>
+                )}
+              </View>
+              <Text style={styles.brandName} numberOfLines={1}>
+                {b.name}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    ) : null;
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/"));
   const hasQuery = !!query.trim();
@@ -136,7 +175,7 @@ export default function SearchScreen() {
       <View style={styles.rowLeft}>
         <View style={styles.thumb}>
           {item.image ? (
-            <Image source={{ uri: applyCloudinaryTransform(item.image, IMAGE_PRESETS.PRODUCT_THUMB) }} style={{ width: 32, height: 32 }} contentFit="contain" />
+            <Image source={{ uri: applyCloudinaryTransform(item.image, IMAGE_PRESETS.PRODUCT_THUMB) }} style={{ width: 44, height: 44 }} contentFit="contain" />
           ) : item.isRecent ? (
             <History size={16} color="#64748B" />
           ) : (
@@ -152,6 +191,7 @@ export default function SearchScreen() {
               {item.categoryName}
             </Text>
           )}
+          {item.price > 0 && <Text style={styles.price}>{formatPrice(item.price)}</Text>}
         </View>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 8 }}>
@@ -231,6 +271,14 @@ export default function SearchScreen() {
         data={suggestions}
         keyExtractor={(item, index) => `${item.term}-${index}`}
         renderItem={renderItem}
+        ListHeaderComponent={brandHeader}
+        ListFooterComponent={
+          typed && liveProducts.length > 0 ? (
+            <Pressable onPress={() => executeSearch(typed)} style={styles.seeAll}>
+              <Text style={styles.seeAllText} numberOfLines={1}>{`See all results for "${typed}"`}</Text>
+            </Pressable>
+          ) : null
+        }
         ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: "#F1F5F9" }} />}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: 64 }}
@@ -262,7 +310,17 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 12, fontFamily: fonts.regular, color: "#94A3B8", textAlign: "center", maxWidth: 240 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12 },
   rowLeft: { flexDirection: "row", alignItems: "center", gap: 14, flex: 1, minWidth: 0 },
-  thumb: { width: 32, height: 32, borderRadius: 8, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#F1F5F9", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  thumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: "#F8FAFC", borderWidth: 1, borderColor: "#F1F5F9", alignItems: "center", justifyContent: "center", overflow: "hidden" },
   term: { fontSize: 14, fontFamily: fonts.semibold, color: "#0F172A", lineHeight: 19 },
   cat: { fontSize: 12, fontFamily: fonts.medium, color: "#2563EB", marginTop: 2 },
+  price: { fontSize: 13, fontFamily: fonts.bold, color: "#0F172A", marginTop: 2 },
+  brandBlock: { paddingTop: 12, paddingBottom: 10, borderBottomWidth: 8, borderBottomColor: "#F8FAFC" },
+  blockTitle: { fontSize: 12, fontFamily: fonts.bold, color: "#475569", paddingHorizontal: 16, marginBottom: 10 },
+  brandRow: { paddingHorizontal: 16, gap: 14 },
+  brand: { width: 64, alignItems: "center", gap: 6 },
+  brandLogo: { width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: "#E2E8F0", backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  brandLetter: { fontSize: 20, fontFamily: fonts.bold, color: "#475569" },
+  brandName: { fontSize: 11, fontFamily: fonts.semibold, color: "#0F172A", textAlign: "center" },
+  seeAll: { margin: 16, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: "#BFDBFE", backgroundColor: "#EFF6FF", alignItems: "center" },
+  seeAllText: { fontSize: 13, fontFamily: fonts.bold, color: "#1D4ED8" },
 });

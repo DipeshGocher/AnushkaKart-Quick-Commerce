@@ -88,18 +88,9 @@ const SYNONYMS = {
   "aashirwad": ["blessings", "blessing", "aashirvaad", "aashirwad"]
 };
 
-function buildSearchRegexWithSynonyms(word) {
-  const normalized = word.toLowerCase().trim();
-  const list = [word];
-  if (SYNONYMS[normalized]) {
-    list.push(...SYNONYMS[normalized]);
-  }
-  const escapedList = list.map(item => item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const pattern = escapedList.length > 1 ? `(${escapedList.join("|")})` : escapedList[0];
-  return {
-    $regex: pattern,
-    $options: "i"
-  };
+function buildSearchRegexWithSynonyms(word, options) {
+  const synonyms = SYNONYMS[word.toLowerCase().trim()] || [];
+  return { $regex: wordPattern(word, synonyms, options), $options: "i" };
 }
 
 import { slugify } from "../utils/slugify.js";
@@ -131,6 +122,7 @@ import {
   resolveProductApprovalStatus,
 } from "../services/productModerationService.js";
 import { buildSearchRegex } from "../utils/regex.js";
+import { rankProducts, wordPattern, categoryPattern } from "../services/product/searchRank.js";
 import { getErrorStatus } from "../utils/httpError.js";
 
 // Phase 3 P3-5: when search term is reasonably specific and the env flag
@@ -395,6 +387,7 @@ export const getProducts = async (req, res) => {
         ];
       }
     }
+    let rankTerms = []; // what the best matches are measured against (sort=relevance)
     if (search) {
       const term = String(search).trim();
       if (term) {
@@ -431,10 +424,7 @@ export const getProducts = async (req, res) => {
           });
         }
 
-        const searchRegexForCat = new RegExp(
-          (cleanedTerm || term).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-          "i"
-        );
+        const searchRegexForCat = new RegExp(categoryPattern(cleanedTerm || term), "i");
         let matchedCategoryIds = [];
         try {
           const matchedCats = await Category.find({
@@ -460,12 +450,16 @@ export const getProducts = async (req, res) => {
         const originalWords = effectiveTerm.split(/\s+/).filter(Boolean);
         const englishWords = englishTerm.split(/\s+/).filter(Boolean);
         const orClauses = [];
+        rankTerms = [effectiveTerm, englishTerm];
 
-        const buildFieldOr = (regex) => [
-          { name: regex },
-          { brand: regex },
-          { tags: regex },
-          { description: regex },
+        const buildFieldOr = (word) => {
+          const loose = buildSearchRegexWithSynonyms(word, { spaced: true });
+          return [
+          { name: loose },
+          { brand: loose },
+          { tags: loose },
+          // 1-2 letters would match almost every description
+          ...(word.length >= 3 ? [{ description: buildSearchRegexWithSynonyms(word) }] : []),
           ...(matchedCategoryIds.length > 0
             ? [
                 { categoryId: { $in: matchedCategoryIds } },
@@ -473,23 +467,18 @@ export const getProducts = async (req, res) => {
                 { headerId: { $in: matchedCategoryIds } }
               ]
             : [])
-        ];
+          ];
+        };
 
         if (originalWords.length > 0) {
           orClauses.push({
-            $and: originalWords.map((word) => {
-              const regex = buildSearchRegexWithSynonyms(word);
-              return { $or: buildFieldOr(regex) };
-            })
+            $and: originalWords.map((word) => ({ $or: buildFieldOr(word) }))
           });
         }
 
         if (englishWords.length > 0 && englishTerm.toLowerCase() !== effectiveTerm.toLowerCase()) {
           orClauses.push({
-            $and: englishWords.map((word) => {
-              const regex = buildSearchRegexWithSynonyms(word);
-              return { $or: buildFieldOr(regex) };
-            })
+            $and: englishWords.map((word) => ({ $or: buildFieldOr(word) }))
           });
         }
 
@@ -789,21 +778,31 @@ export const getProducts = async (req, res) => {
       discount: { isTopDeal: -1, createdAt: -1 },
     };
     const sortQuery = sortMap[String(sort || "newest").toLowerCase()] || sortMap.newest;
+    // a customer's search: best match first instead of newest first
+    const byRelevance = enforceRadius && rankTerms.length > 0 && String(sort || "").toLowerCase() === "relevance";
 
     const fetchFn = async () => {
       const baseSummaryQuery = { ...finalQuery };
       delete baseSummaryQuery.status;
 
-      const [rawProducts, total, activeCount, lowStockCount, outOfStockCount] = await Promise.all([
-        Product.find(finalQuery)
-          .select(
-            "name slug description sku price salePrice stock brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole hiddenByAdmin isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
-          )
+      const listFields =
+        "name slug description sku price salePrice stock brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole hiddenByAdmin isFeatured isTopDeal variants variantOptions draftReasons highlights conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote";
+
+      const readPage = async () => {
+        if (!byRelevance) {
           // No .populate() — names resolved via cache-backed entityNameCache
-          .sort(sortQuery)
-          .skip(skip)
-          .limit(limit)
-          .lean(),
+          return Product.find(finalQuery).select(listFields).sort(sortQuery).skip(skip).limit(limit).lean();
+        }
+        // rank every match by its name and brand, then read only the products of the asked page
+        const matches = await Product.find(finalQuery).select("name brand tags createdAt").lean();
+        const ids = rankProducts(matches, rankTerms).slice(skip, skip + limit).map((p) => p._id);
+        const docs = await Product.find({ _id: { $in: ids } }).select(listFields).lean();
+        const byId = new Map(docs.map((d) => [String(d._id), d]));
+        return ids.map((id) => byId.get(String(id))).filter(Boolean);
+      };
+
+      const [rawProducts, total, activeCount, lowStockCount, outOfStockCount] = await Promise.all([
+        readPage(),
         Product.countDocuments(finalQuery),
         Product.countDocuments({ ...baseSummaryQuery, status: "active" }),
         Product.countDocuments({
@@ -2417,7 +2416,7 @@ export const getProductById = async (req, res) => {
 
       const existingReview = await Review.findOne({
         userId,
-        productId: id
+        productId: product._id
       });
       payload.hasReviewed = !!existingReview;
     }

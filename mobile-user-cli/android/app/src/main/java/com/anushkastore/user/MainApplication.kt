@@ -1,6 +1,7 @@
 package com.anushkastore.user
 
 import android.app.Application
+import android.content.Context
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -21,8 +22,13 @@ class MainApplication : Application(), ReactApplication {
     )
   }
 
+  override fun attachBaseContext(base: Context) {
+    super.attachBaseContext(UiScale.wrap(base))
+  }
+
   override fun onCreate() {
     super.onCreate()
+    UiScale.applyToReactNative(this) // before React Native reads the screen size
     loadReactNative(this)
   }
 }

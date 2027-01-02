@@ -166,6 +166,7 @@ const ProductsPage = () => {
 
         if (debouncedQuery.trim()) {
           params.search = debouncedQuery.trim();
+          if (activeSort === 'relevance') params.sort = 'relevance'; // best match on top
         }
 
         if (selectedHeaderId && selectedHeaderId !== 'all') {
@@ -236,6 +237,7 @@ const ProductsPage = () => {
 
       if (debouncedQuery.trim()) {
         params.search = debouncedQuery.trim();
+          if (activeSort === 'relevance') params.sort = 'relevance'; // best match on top
       }
 
       if (selectedHeaderId && selectedHeaderId !== 'all') {

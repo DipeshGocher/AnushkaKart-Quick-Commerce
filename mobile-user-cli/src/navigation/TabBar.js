@@ -77,7 +77,7 @@ export default function TabBar({ state, navigation }) {
                 <Icon active={false} />
               </View>
             )}
-            <Text style={[styles.label, focused ? { fontFamily: fonts.bold, color: "#1D4ED8" } : { fontFamily: fonts.semibold, color: "#475569" }]}>{item.label}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.label, focused ? { fontFamily: fonts.bold, color: "#1D4ED8" } : { fontFamily: fonts.semibold, color: "#475569" }]}>{item.label}</Text>
           </Pressable>
         );
       })}
