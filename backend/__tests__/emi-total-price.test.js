@@ -1,5 +1,6 @@
 import { describe, it, expect } from "@jest/globals";
 import { calculateEmi, DEFAULT_EMI_CONFIG } from "../app/utils/financeCalculator.js";
+import { buildQuotationMessage } from "../app/services/finance/emiService.js";
 
 // Everything here is counted in whole paise, separately from the calculator's own rounding.
 const p = (n) => Math.round(Number(n) * 100);
@@ -39,5 +40,40 @@ describe("total price on EMI = down payment + every EMI = price + interest + fin
       }
     }
     expect(checked).toBe(3200);
+  });
+});
+
+describe("one finance charge: what the customer is shown", () => {
+  // Client's example: Rs 18,000 mobile, Rs 8,000 paid now, Rs 10,000 financed for 4 months.
+  const run = (over) => calculateEmi({ price: 18000, downPayment: 8000, months: 4, config: cfg(over), now });
+
+  it("10,000 for 4 months with the default 5% and slab charge", () => {
+    const flat = run({ interestType: "flat" });
+    expect([flat.totalPayable, flat.monthlyEmi, flat.totalPrice]).toEqual([13500, 3375, 21500]); // 10,000 + 2,000 + 1,500
+    const reducing = run({ interestType: "reducing" });
+    expect(reducing.schedule.map((s) => s.amount)).toEqual([3375, 3250, 3125, 3000]); // 10,000 + 1,250 + 1,500
+  });
+
+  it("with the slab charge set to 0 only the 5% is charged, and with no charge at all it is loan / months", () => {
+    const noSlab = { fileChargeSlabs: [{ upTo: null, fileCharge: 0 }] };
+    expect([run(noSlab).totalPayable, run(noSlab).monthlyEmi]).toEqual([12000, 3000]);
+    const free = run({ ...noSlab, interestRatePerMonth: 0 });
+    expect([free.totalPayable, free.monthlyEmi]).toEqual([10000, 2500]);
+  });
+
+  it("the WhatsApp message has one finance charge line and no interest line", () => {
+    for (const interestType of ["flat", "reducing"]) {
+      const result = run({ interestType });
+      const message = buildQuotationMessage({
+        quoteId: "FQ-TEST",
+        customer: { name: "Test", phone: "9999999999" },
+        product: { name: "Phone" },
+        result,
+      });
+      const total = interestType === "flat" ? "3,500.00" : "2,750.00";
+      expect(message).toMatch(new RegExp(`^Finance charge: .*${total}$`, "m"));
+      expect(message.match(/Finance charge/g)).toHaveLength(1);
+      expect(message).not.toMatch(/interest/i);
+    }
   });
 });

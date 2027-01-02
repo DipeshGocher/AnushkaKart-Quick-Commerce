@@ -1,4 +1,4 @@
-import { emiTotalPrice } from "./emiForm";
+import { emiTotalPrice, emiFinanceCharge } from "./emiForm";
 // EMI quotation -> PDF. Same page as the web (frontend/src/shared/utils/emiPdf.js): compact sheet with Hindi labels.
 // The web draws it with html2canvas + jsPDF; the app turns the same HTML into a PDF file with expo-print and
 // opens the share sheet (save / WhatsApp / Drive ...). Docs: docs.expo.dev/versions/v58.0.0/sdk/print and /sharing.
@@ -75,9 +75,7 @@ export function buildEmiPdfHtml({ quote, print }) {
     ${row("मोबाइल की कीमत", emiMoney(r.price))}
     ${row("डाउन पेमेंट", emiMoney(r.downPayment))}
     ${row("फाइनेंस रकम", emiMoney(r.financeAmount))}
-    ${row("ब्याज का प्रकार", r.interestType === "reducing" ? "रिड्यूसिंग" : "फ्लैट")}
-    ${row("फाइनेंस चार्ज", emiMoney(r.fileCharge))}
-    ${row("ब्याज", emiMoney(r.interest ?? r.remainingInterest))}
+    ${row("फाइनेंस चार्ज", emiMoney(emiFinanceCharge(r)))}
     ${row("कुल देय रकम", emiMoney(r.totalPayable))}
     ${row("EMI अवधि", r.months + " महीने")}
     ${row(r.emiVaries ? "पहली EMI" : "मासिक EMI", emiMoney(r.monthlyEmi))}

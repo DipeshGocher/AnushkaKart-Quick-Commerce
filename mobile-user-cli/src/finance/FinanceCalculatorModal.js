@@ -9,7 +9,7 @@ import { apiErrorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { toast } from "../utils/toast";
 import { emiMoney, emiDate, shareEmiPdf } from "./emiPdf";
-import { validateEmiForm, checkDownPayment, defaultDownPaymentAmount, emiTotalPrice } from "./emiForm";
+import { validateEmiForm, checkDownPayment, defaultDownPaymentAmount, emiTotalPrice, emiFinanceCharge } from "./emiForm";
 import { openWhatsappChat } from "./whatsappLink";
 import { fonts } from "../theme";
 import SlideModal from "../components/SlideModal";
@@ -116,7 +116,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
     return () => clearTimeout(timer);
   }, [info, productId, variantKey, downPayment, dp.ok]);
 
-  // Until the customer taps a duration, the shortest one is chosen so the interest box is never empty.
+  // Until the customer taps a duration, the shortest one is chosen so the finance charge box is never empty.
   useEffect(() => {
     const list = calc.options;
     if (!list || !list.length) return;
@@ -184,7 +184,6 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
 
   const r = calc.loading ? null : selected?.result || null;
   const loanAmount = dp.ok ? price - Number(downPayment) : null;
-  const fileCharge = dp.ok && calc.options?.length ? calc.options[0].result.fileCharge : null;
   const close = () => {
     if (!working) onClose();
   };
@@ -251,23 +250,20 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                     {dp.error ? <Text style={styles.dpError}>{dp.error}</Text> : minPercent > 0 ? <Text style={styles.dpHint}>{`Minimum down payment: ${emiMoney(dp.minAmount)} (${minPercent}%)`}</Text> : null}
                   </View>
                   <View style={styles.pairRow}>
-                    <View style={[styles.tile, { padding: 12 }]}>
+                    <View style={[styles.tile, { padding: 14 }]}>
                       <Text style={styles.tileLabel}>Down Payment</Text>
-                      <Text style={styles.tileValue}>{downPayment === "" ? "—" : `${dp.percent.toFixed(2)}%`}</Text>
+                      <Text style={[styles.tileValue, { fontSize: 19 }]}>{downPayment === "" ? "—" : `${dp.percent.toFixed(2)}%`}</Text>
                     </View>
-                    <View style={[styles.tile, { padding: 12 }]}>
-                      <Text style={styles.tileLabel}>{`Interest${selected ? ` · ${selected.months} ${selected.months === 1 ? "Month" : "Months"}` : ""}`}</Text>
-                      <Text style={styles.tileValue}>{dp.ok && selected && !calc.loading ? emiMoney(selected.interest ?? selected.result.interest) : "—"}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.pairRow}>
                     <View style={[styles.tile, { padding: 14 }]}>
                       <Text style={styles.tileLabel}>Loan Amount</Text>
                       <Text style={[styles.tileValue, { fontSize: 19 }]}>{loanAmount === null ? "—" : emiMoney(loanAmount)}</Text>
                     </View>
+                  </View>
+                  {/* Total finance charge of the duration chosen below; it changes when another duration is tapped. */}
+                  <View style={styles.pairRow}>
                     <View style={[styles.tile, { padding: 14 }]}>
-                      <Text style={styles.tileLabel}>Finance Charge</Text>
-                      <Text style={[styles.tileValue, { fontSize: 19 }]}>{fileCharge === null ? "—" : emiMoney(fileCharge)}</Text>
+                      <Text style={styles.tileLabel}>{`Finance Charge${r ? ` · ${r.months} ${r.months === 1 ? "Month" : "Months"}` : ""}`}</Text>
+                      <Text style={[styles.tileValue, { fontSize: 19 }]}>{dp.ok && r ? emiMoney(emiFinanceCharge(r)) : "—"}</Text>
                     </View>
                   </View>
                   {/* What the mobile finally costs with the chosen duration: down payment + all EMIs. */}
@@ -278,8 +274,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                       <View style={styles.totalRows}>
                         {[
                           ["Mobile price", r.price],
-                          ["+ Interest", r.interest],
-                          ["+ Finance charge", r.fileCharge],
+                          ["+ Finance charge", emiFinanceCharge(r)],
                         ].map(([label, amount]) => (
                           <View key={label} style={styles.totalRow}>
                             <Text style={styles.totalRowText}>{label}</Text>
@@ -326,7 +321,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                       <Text style={styles.total}>
                         {"Total payable: "}
                         <Text style={{ fontFamily: fonts.bold, color: "#1E293B" }}>{emiMoney(r.totalPayable)}</Text>
-                        {" (loan + interest + finance charge)"}
+                        {" (loan + finance charge)"}
                       </Text>
                       <Pressable onPress={() => setShowSchedule((s) => !s)} style={styles.scheduleBtn}>
                         <Text style={styles.scheduleBtnText}>{`${showSchedule ? "Hide" : "Show"} all instalments`}</Text>

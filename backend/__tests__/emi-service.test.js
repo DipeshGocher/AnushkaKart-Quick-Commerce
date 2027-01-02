@@ -162,8 +162,9 @@ describe("WhatsApp quotation message", () => {
     expect(msg).toContain("Galaxy A15 (6/128 GB)");
     expect(msg).not.toContain("IMEI");
     expect(msg).toContain("Down payment: Rs 5,000");
-    expect(msg).toContain("Finance charge: Rs 2,000");
-    expect(msg).toContain("Interest (flat): Rs 5,500");
+    // one figure: 32,500 in EMIs - 25,000 loan (interest and slab charge together)
+    expect(msg).toContain("Finance charge: Rs 7,500");
+    expect(msg).not.toMatch(/interest/i);
     expect(msg).toContain("Total payable in EMIs: Rs 32,500");
     expect(msg).toContain("Total price with EMI: Rs 37,500.00"); // 5,000 down + 32,500 in EMIs
     expect(msg).toContain("PAN: ABCDE****F");
@@ -181,7 +182,7 @@ describe("WhatsApp quotation message", () => {
   it("reducing interest (every EMI different) is still fully listed and the link stays short", () => {
     const schedule = Array.from({ length: 24 }, (_, i) => ({ no: i + 1, amount: 6000 - i * 37, dueDate: `2027-${String((i % 12) + 1).padStart(2, "0")}-10` }));
     const msg = buildQuotationMessage(quote({ result: { ...quote().result, months: 24, interestType: "reducing", schedule } }));
-    expect(msg).toContain("Interest (reducing)");
+    expect(msg).toContain("Finance charge: Rs 7,500");
     expect(msg).toContain("First EMI:");
     expect(msg.match(/EMI \d+:/g)).toHaveLength(24);
     expect(buildWhatsappUrl("919999999999", msg).length).toBeLessThan(4500);

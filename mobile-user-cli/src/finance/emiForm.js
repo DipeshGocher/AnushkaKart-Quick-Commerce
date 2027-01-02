@@ -44,8 +44,17 @@ export function validateEmiForm({ name, phone, pan, aadhaar }, { hasResult = tru
 }
 
 /**
+ * The ONE "Finance charge" the customer sees: everything paid on top of the loan
+ * (the monthly rate set by the admin, flat or reducing, plus the slab charge).
+ */
+export function emiFinanceCharge(result) {
+  if (!result) return null;
+  return (Math.round(Number(result.totalPayable) * 100) - Math.round(Number(result.financeAmount) * 100)) / 100;
+}
+
+/**
  * What the mobile finally costs on EMI: the down payment paid now plus every EMI
- * (= price + interest + finance charge). Added in paise so no float dust shows up.
+ * (= price + finance charge). Added in paise so no float dust shows up.
  */
 export function emiTotalPrice(result) {
   if (!result) return null;

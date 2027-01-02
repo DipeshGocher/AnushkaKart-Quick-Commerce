@@ -1,5 +1,5 @@
 import { buildEmiPdfHtml, choosePageBreaks, emiDate, emiMoney } from "../../shared/utils/emiPdf.js";
-import { validateEmiForm, checkDownPayment, minDownPaymentAmount, defaultDownPaymentAmount } from "../../shared/utils/emiForm.js";
+import { validateEmiForm, checkDownPayment, minDownPaymentAmount, defaultDownPaymentAmount, emiFinanceCharge, emiTotalPrice } from "../../shared/utils/emiForm.js";
 import { isFinanceHeader } from "../../modules/customer/services/emiHeaders.js";
 
 
@@ -44,22 +44,40 @@ describe("formatting", () => {
   });
 });
 
+describe("finance charge", () => {
+  it("is everything paid on top of the loan, exact to the paisa", () => {
+    expect(emiFinanceCharge({ totalPayable: 13500, financeAmount: 10000 })).toBe(3500);
+    expect(emiFinanceCharge({ totalPayable: 17010.3, financeAmount: 14100.1 })).toBe(2910.2);
+    expect(emiFinanceCharge(null)).toBeNull();
+    // mobile price + finance charge = total price on EMI
+    expect(18000 + emiFinanceCharge(baseResult) - 0).toBe(emiTotalPrice(baseResult));
+  });
+});
+
 describe("PDF page", () => {
   it("shows the shop, customer, product, every figure and every instalment", () => {
     const html = buildEmiPdfHtml({ quote: quote(), print });
     for (const text of [
       "Anushka Mobile Gallery", "8808802020", "FQ-ABC123DEF4", "Rahul Verma", "9999999999",
-      "Galaxy A15 (6/128 GB)", "₹18,000", "₹3,000", "₹15,000", "₹1,500", "₹19,500",
-      "3 महीने", "फ्लैट", "01 Dec 2026", "01 Jan 2027", "01 Feb 2027", "Pay on time.", "₹590",
+      "Galaxy A15 (6/128 GB)", "₹18,000", "₹3,000", "₹15,000", "₹4,500", "₹19,500",
+      "3 महीने", "01 Dec 2026", "01 Jan 2027", "01 Feb 2027", "Pay on time.", "₹590",
     ]) {
       expect(html).toContain(text);
     }
     expect(html.match(/<tr><td>\d+<\/td>/g)).toHaveLength(3);
   });
 
-  it("reducing loans are labelled and the first EMI is called 'first'", () => {
+  it("shows ONE finance charge (total paid on top of the loan) and never an interest line", () => {
+    for (const interestType of ["flat", "reducing"]) {
+      const html = buildEmiPdfHtml({ quote: quote({ result: { interestType } }), print });
+      expect(html).toContain("<b>फाइनेंस चार्ज</b> ₹4,500.00");
+      expect(html.match(/फाइनेंस चार्ज/g)).toHaveLength(1);
+      expect(html).not.toContain("ब्याज");
+    }
+  });
+
+  it("a loan whose EMIs differ calls the first EMI 'first'", () => {
     const html = buildEmiPdfHtml({ quote: quote({ result: { interestType: "reducing", emiVaries: true } }), print });
-    expect(html).toContain("रिड्यूसिंग");
     expect(html).toContain("पहली EMI");
   });
 

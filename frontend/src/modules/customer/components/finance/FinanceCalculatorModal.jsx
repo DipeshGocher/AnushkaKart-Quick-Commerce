@@ -5,7 +5,7 @@ import { customerApi } from "../../services/customerApi";
 import { useAuth } from "@core/context/AuthContext";
 import { useToast } from "@shared/components/ui/Toast";
 import { downloadEmiPdf, emiDate, emiMoney } from "@shared/utils/emiPdf";
-import { validateEmiForm, checkDownPayment, defaultDownPaymentAmount, emiTotalPrice } from "@shared/utils/emiForm";
+import { validateEmiForm, checkDownPayment, defaultDownPaymentAmount, emiTotalPrice, emiFinanceCharge } from "@shared/utils/emiForm";
 import { openWhatsappChat, isMobileDevice } from "@shared/utils/whatsappLink";
 import { copyText } from "@shared/utils/clipboard";
 import { toast } from "sonner";
@@ -136,7 +136,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
     return () => clearTimeout(timer);
   }, [info, productId, variantKey, downPayment, dp.ok]);
 
-  // Until the customer taps a duration, the shortest one is chosen so the interest box is never empty.
+  // Until the customer taps a duration, the shortest one is chosen so the finance charge box is never empty.
   useEffect(() => {
     const list = calc.options;
     if (!list || !list.length) return;
@@ -216,7 +216,6 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
 
   const r = calc.loading ? null : selected?.result || null;
   const loanAmount = dp.ok ? price - Number(downPayment) : null;
-  const fileCharge = dp.ok && calc.options?.length ? calc.options[0].result.fileCharge : null;
 
   return createPortal(
     <div className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center">
@@ -298,34 +297,25 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                     )}
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-xl bg-emerald-50 p-3 text-center">
-                      <p className="text-[11px] text-slate-500 mb-0.5">Down Payment</p>
-                      <p className="text-[16px] font-extrabold text-emerald-800">{downPayment === "" ? "—" : `${dp.percent.toFixed(2)}%`}</p>
+                    <div className="rounded-xl bg-emerald-50 p-3.5 text-center">
+                      <p className="text-[11.5px] text-slate-500 mb-0.5">Down Payment</p>
+                      <p className="text-[19px] font-extrabold text-emerald-800">{downPayment === "" ? "—" : `${dp.percent.toFixed(2)}%`}</p>
                     </div>
-                    {/* The interest of the duration chosen below; it changes when another duration is tapped. */}
-                    <div className="rounded-xl bg-emerald-50 p-3 text-center" data-testid="interest-box">
-                      <p className="text-[11px] text-slate-500 mb-0.5">
-                        Interest{selected ? <> · {selected.months} {selected.months === 1 ? "Month" : "Months"}</> : null}
-                      </p>
-                      <p className="text-[16px] font-extrabold text-emerald-800" data-testid="interest-amount">
-                        {dp.ok && selected && !calc.loading ? emiMoney(selected.interest ?? selected.result.interest) : "—"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
                     <div className="rounded-xl bg-emerald-50 p-3.5 text-center">
                       <p className="text-[11.5px] text-slate-500 mb-0.5">Loan Amount</p>
                       <p className="text-[19px] font-extrabold text-emerald-800" data-testid="loan-amount">
                         {loanAmount === null ? "—" : emiMoney(loanAmount)}
                       </p>
                     </div>
-                    {/* The finance charge depends only on the loan amount, so it is the same for every duration. */}
-                    <div className="rounded-xl bg-emerald-50 p-3.5 text-center">
-                      <p className="text-[11.5px] text-slate-500 mb-0.5">Finance Charge</p>
-                      <p className="text-[19px] font-extrabold text-emerald-800" data-testid="file-charge">
-                        {fileCharge === null ? "—" : emiMoney(fileCharge)}
-                      </p>
-                    </div>
+                  </div>
+                  {/* Total finance charge of the duration chosen below; it changes when another duration is tapped. */}
+                  <div className="rounded-xl bg-emerald-50 p-3.5 text-center">
+                    <p className="text-[11.5px] text-slate-500 mb-0.5">
+                      Finance Charge{r ? <> · {r.months} {r.months === 1 ? "Month" : "Months"}</> : null}
+                    </p>
+                    <p className="text-[19px] font-extrabold text-emerald-800" data-testid="finance-charge">
+                      {dp.ok && r ? emiMoney(emiFinanceCharge(r)) : "—"}
+                    </p>
                   </div>
                   {/* What the mobile finally costs with the chosen duration: down payment + all EMIs. */}
                   <div className="rounded-xl bg-emerald-700 text-white p-4" data-testid="total-price-box">
@@ -338,8 +328,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                     {dp.ok && r && (
                       <div className="mt-2.5 pt-2.5 border-t border-white/25 space-y-1 text-[12.5px]">
                         <p className="flex justify-between gap-3"><span>Mobile price</span><span>{emiMoney(r.price)}</span></p>
-                        <p className="flex justify-between gap-3"><span>+ Interest</span><span>{emiMoney(r.interest)}</span></p>
-                        <p className="flex justify-between gap-3"><span>+ Finance charge</span><span>{emiMoney(r.fileCharge)}</span></p>
+                        <p className="flex justify-between gap-3"><span>+ Finance charge</span><span>{emiMoney(emiFinanceCharge(r))}</span></p>
                         <p className="text-[11.5px] text-emerald-100 pt-1" data-testid="total-price-split">
                           You pay {emiMoney(r.downPayment)} now and {emiMoney(r.totalPayable)} in EMIs.
                         </p>
@@ -392,7 +381,7 @@ export default function FinanceCalculatorModal({ productId, variantKey, onClose 
                 {r && (
                   <div className="mt-3.5">
                     <p className="text-[12.5px] text-slate-500" data-testid="total-payable">
-                      Total payable: <span className="font-bold text-slate-800">{emiMoney(r.totalPayable)}</span> (loan + interest + finance charge)
+                      Total payable: <span className="font-bold text-slate-800">{emiMoney(r.totalPayable)}</span> (loan + finance charge)
                     </p>
                     <button
                       type="button"

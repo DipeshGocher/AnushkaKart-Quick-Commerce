@@ -17,7 +17,7 @@ import { DEFAULT_EMI_CONFIG, calculateEmi } from "../../utils/financeCalculator.
 import { encryptPii, decryptPii, maskAadhaar, maskPan } from "../../utils/piiCrypto.js";
 
 const DEFAULT_TERMS = [
-  "मोबाइल की कुल रकम में सहमत शुल्क/ब्याज शामिल हैं; डाउन पेमेंट घटाने के बाद बची रकम EMI के माध्यम से जमा करनी होगी।",
+  "मोबाइल की कुल रकम में सहमत फाइनेंस चार्ज शामिल है; डाउन पेमेंट घटाने के बाद बची रकम EMI के माध्यम से जमा करनी होगी।",
   "सभी EMI तय तारीख पर जमा करना ग्राहक की जिम्मेदारी है।",
   "देय EMI तारीख पर किस्त जमा न होने पर विलंब पेनाल्टी लागू होगी, जहाँ यह लागू कानून और ग्राहक को पहले से बताई गई शर्तों के अनुसार अनुमत हो।",
   "मोबाइल का स्वामित्व/पूर्ण अधिकार ग्राहक को सभी तय EMI और देय रकम पूरी जमा होने के बाद मिलेगा; यह शर्त लागू कानून के अधीन होगी।",
@@ -340,8 +340,8 @@ export function buildQuotationMessage(quote) {
     `Product price: ${fmtMoney(r.price)}`,
     `Down payment: ${fmtMoney(r.downPayment)}`,
     `Finance amount: ${fmtMoney(r.financeAmount)}`,
-    `Finance charge: ${fmtMoney(r.fileCharge)}`,
-    `Interest (${r.interestType === "reducing" ? "reducing" : "flat"}): ${fmtMoney(r.remainingInterest)}`,
+    // one figure for the customer: everything paid on top of the loan
+    `Finance charge: ${fmtMoney(Math.round((r.totalPayable - r.financeAmount) * 100) / 100)}`,
     `Total payable in EMIs: ${fmtMoney(r.totalPayable)}`,
     `*Total price with EMI: ${fmtMoney(Math.round((r.downPayment + r.totalPayable) * 100) / 100)}* (down payment + EMIs)`,
     `EMI duration: ${r.months} months`,

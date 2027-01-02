@@ -4,7 +4,7 @@ import { Calculator, CheckCircle2, Download, Eye, EyeOff, Loader2, RotateCcw, Se
 import { useToast } from "@shared/components/ui/Toast";
 import { adminEmiApi } from "../services/api/emiApi";
 import { downloadEmiPdf, emiDate, emiMoney } from "@shared/utils/emiPdf";
-import { emiTotalPrice } from "@shared/utils/emiForm";
+import { emiTotalPrice, emiFinanceCharge } from "@shared/utils/emiForm";
 
 // Three views: everything, not yet followed up, and followed up.
 // "Followed up" is stored as the "contacted" status, so no data change was needed.
@@ -147,8 +147,7 @@ function Detail({ id, onClose, onChanged, onDelete }) {
                   ["Down payment", emiMoney(quote.result.downPayment)],
                   ["Finance amount", emiMoney(quote.result.financeAmount)],
                   ["Interest type", quote.result.interestType === "reducing" ? "Reducing" : "Flat"],
-                  ["Finance charge", emiMoney(quote.result.fileCharge)],
-                  ["Interest", emiMoney(quote.result.interest ?? quote.result.remainingInterest)],
+                  ["Finance charge", emiMoney(emiFinanceCharge(quote.result))],
                   ["Total payable", emiMoney(quote.result.totalPayable)],
                   ["Total price on EMI", emiMoney(emiTotalPrice(quote.result))],
                   ["Duration", `${quote.result.months} months`],
