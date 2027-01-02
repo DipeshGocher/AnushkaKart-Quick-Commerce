@@ -2344,12 +2344,18 @@ export const getProductById = async (req, res) => {
       nearbySellerSet = new Set(nearbySellerIds.map(String));
     }
 
-    const cacheKey = buildKey("catalog", "product", id);
+    // One cached copy per product, always under its id: every save drops only the id copy. A copy kept under
+    // the name in the link (the apps open a product by it) would go on showing the old price for 5 minutes.
+    const cacheId = isObjectId ? id : (await Product.findOne({ slug: id }).select("_id").lean())?._id;
+    if (!cacheId) {
+      return handleResponse(res, 404, "Product not found");
+    }
+
+    const cacheKey = buildKey("catalog", "product", String(cacheId));
     const product = await getOrSet(
       cacheKey,
       async () => {
-        const query = isObjectId ? { _id: id } : { slug: id };
-        return Product.findOne(query)
+        return Product.findById(cacheId)
           .select(
             "name slug description sku price salePrice stock lowStockAlert brand brandId weight length breadth height shelfLife countryOfOrigin fssaiLicense mainImage galleryImages headerId categoryId subcategoryId sellerId isMonthlyKit status approvalStatus approvalRequestedAt approvalReviewedAt approvalReviewedBy approvalNote lastSubmittedByRole isFeatured isTopDeal variants variantOptions draftReasons highlights specifications dynamicAttributes trustBadges conditionType refurbishedDetails createdAt deliveryMode isReturnable returnWindowDays returnPolicyNote",
           )
